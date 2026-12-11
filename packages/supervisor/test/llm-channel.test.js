@@ -119,7 +119,12 @@ async function runOnce(mode, opts = {}) {
         const r =
           opts.stream === false
             ? await ChatAskService.of().askModel({prompt: "照做", cwd: dir, host: "codebuddy"})
-            : await ChatAskService.of().askModelStream({prompt: "照做", cwd: dir, host: "codebuddy", onDelta: (d) => deltas.push(d)});
+            : await ChatAskService.of().askModelStream({
+              prompt: "照做",
+              cwd: dir,
+              host: "codebuddy",
+              onDelta: (d) => deltas.push(d)
+            });
         return {
           result: projectResult(r, opts.stream === false ? null : deltas),
           argv: normArgv(JSON.parse(readFileSync(argvFile, "utf8"))),
@@ -157,6 +162,10 @@ test("对话通道：已被抢占的信号不发起模型调用", async () => {
   const ctl = new AbortController();
   ctl.abort();
   const deltas = [];
-  const r = await ChatAskService.of().askModelStream({prompt: "不会发出", signal: ctl.signal, onDelta: (d) => deltas.push(d)});
+  const r = await ChatAskService.of().askModelStream({
+    prompt: "不会发出",
+    signal: ctl.signal,
+    onDelta: (d) => deltas.push(d)
+  });
   assert.deepEqual(projectResult(r, deltas), GOLDEN.preAborted, "直接返回 aborted，不读增量");
 });

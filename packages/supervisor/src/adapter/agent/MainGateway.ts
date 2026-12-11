@@ -2,7 +2,7 @@
 /**
  * Hook 入口，由宿主进程调用：`capitalist-hook <event> [--agent <id>]` 处理一个事件，`--selftest` 只打印事件映射。
  * 事件名可写原生名（`PreToolUse`）或中性名（`action`），安装器写原生名。退出码 0 放行（内部错误也退 0），2 给忽略结构化输出的宿主。
- * 例外是“监工已不在了”：由 `orphanGuard` 判定，写一行说明进 worker 日志后退出 1——不是 hook 错误，是 worker 该结束了。
+ * 例外是“监工已不在了”：由 `orphanGuard` 判定，先向工作进程日志写入一行说明再退出 1——这不属于 hook 出错，而应由工作进程自行结束。
  */
 
 import {HostDetectGateway} from "./HostDetectGateway";
@@ -101,7 +101,7 @@ export class MainGateway {
    *
    * TTY（手工执行）时直接给空对象。非 TTY 时最多等 {@link LIMITS.stdinWaitMs}：
    * 收齐后立即返回，超时则用已收到的部分，未收到则返回空对象。
-   * 未取得完整事件时按空事件处理，走放行，不阻断宿主。
+   * 未取得完整事件时按空事件处理，直接放行，不阻断宿主。
    */
   private readStdin(): Promise<string> {
     if (process.stdin.isTTY) return Promise.resolve("{}");
@@ -190,7 +190,7 @@ export class MainGateway {
         payload = parsed as NativePayload;
       }
     } catch {
-      payload = {}; // payload 坏了也要能继续：按空事件处理，走放行
+      payload = {}; // payload 解析失败也按空事件处理，直接放行：hook 自身故障不应阻断宿主
     }
 
     const mapped = impl.hook.pointFor(args.event);
@@ -198,8 +198,8 @@ export class MainGateway {
 
     /*
      * 状态注入只在工作进程内有意义：注入把监工状态与待处理插话送入模型上下文。
-     * 监工探测与用户手工打开的一次性会话走同一条启动路径，却不需要这段注入；
-     * 宿主需等待 hook 返回，整条命令会表现为阻塞。
+     * 监工探测与用户手工打开的一次性会话沿用同一条启动路径，注入对这两类会话既无意义又有代价——
+     * 组装简报要读任务状态与插话记录，而宿主需等 hook 返回，多余注入只会拉长每次交互的耗时。
      * 判据沿用 hook 体系既有约定：工作进程带 CAPITALIST_WORKER_ID。
      */
     if (mapped === "on_idle" && !process.env.CAPITALIST_WORKER_ID) return 0;

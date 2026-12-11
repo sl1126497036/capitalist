@@ -99,7 +99,7 @@ export class LoopQueriesService {
   }
 
   // 仍在进行中的派单：已派出但尚未结束（暂停中的派单仍是 `open`，算作进行中）。
-  liveDispatches<T extends {status?: unknown}>(rows: readonly T[]): T[] {
+  liveDispatches<T extends { status?: unknown }>(rows: readonly T[]): T[] {
     return rows.filter((d) => LIVE_DISPATCH_STATUS.has(String(d.status ?? "")));
   }
 }

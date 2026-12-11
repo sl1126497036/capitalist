@@ -11,7 +11,7 @@ export interface RevokableDirective {
   action?: string;
   consumed?: boolean;
   revoked_at?: string;
-  result?: {dispatch?: string} | undefined;
+  result?: { dispatch?: string } | undefined;
 }
 
 

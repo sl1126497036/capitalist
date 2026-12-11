@@ -156,7 +156,7 @@ export class WrapUpService {
     root: string,
     items: WrapUpPendingItem[],
     why: string,
-    ctx: {repeated: boolean; batch: string; state: WrapUpState},
+    ctx: { repeated: boolean; batch: string; state: WrapUpState },
   ): WrapUpResult {
     const {repeated, batch, state} = ctx;
     const askId = InboxModel.of().appendAsk(root, {
@@ -234,7 +234,7 @@ export class WrapUpService {
    * 这条答复只决定是否补派，不写下一步、不重开派单，由本模块认领，`AnswerService` 不再转发。
    * @returns 认领并处理了这条答复时为 true；不是收尾补派的待确认问题时为 false。
    */
-  answerGapAsk(root: string, askId: string, input: {choice?: string; text?: string}): boolean {
+  answerGapAsk(root: string, askId: string, input: { choice?: string; text?: string }): boolean {
     const state = WrapUpStateModel.of().read(root);
     const pending = state.pending;
     if (!pending || pending.ask !== askId) return false;
@@ -245,13 +245,19 @@ export class WrapUpService {
       const ids = WrapUpService.of().queueRound(root, items, pending.why);
       // 待确认轮次已答复，只留批次标记：这一批不再自动补。
       WrapUpStateModel.of().save(root, {filled_batch: WrapUpService.of().batchKey(root)});
-      LedgerModel.of().recordEvent(root, "wrapup_gap_confirmed", {ask: askId, directives: ids, count: ids.length, why: pending.why});
+      LedgerModel.of().recordEvent(root, "wrapup_gap_confirmed", {
+        ask: askId,
+        directives: ids,
+        count: ids.length,
+        why: pending.why
+      });
       return true;
     }
     WrapUpStateModel.of().save(root, state.filled_batch ? {filled_batch: state.filled_batch} : {});
     LedgerModel.of().recordEvent(root, "wrapup_gap_declined", {ask: askId, answer});
     // 用户决定不补派，这一轮就此收尾；总结在后台写，答复接口先返回。
-    void SummaryService.of().summarizeRun(root, () => {}).catch((err) => {
+    void SummaryService.of().summarizeRun(root, () => {
+    }).catch((err) => {
       LedgerModel.of().recordEvent(root, "wrapup_summary_failed", {error: TextUtils.errText(err)});
     });
     return true;

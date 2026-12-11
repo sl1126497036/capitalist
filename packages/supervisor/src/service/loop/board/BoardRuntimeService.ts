@@ -216,7 +216,7 @@ export class BoardRuntimeService {
           );
           return served.url;
         } catch {
-          // 旧版也恢复失败，走下面的统一失败提示。
+          // 旧版恢复同样失败：放弃恢复，转入下方的统一失败提示。
         }
       }
       c.out(Lang.of().t(`[supervisor] host not started: ${message}`, `[监工] 看板未启动：${message}`));

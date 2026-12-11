@@ -9,7 +9,7 @@ import {computed, ref, watch} from "vue";
 import {anchorPos} from "../../lib/anchor.js";
 import {attemptRows} from "../../lib/status.js";
 
- // 弹层定位：锚点矩形与视口尺寸在本模块读取，lib/anchor.js 只做换算。
+// 弹层定位：锚点矩形与视口尺寸在本模块读取，lib/anchor.js 只做换算。
 function popoverAt(el) {
   const rect = el?.getBoundingClientRect?.() || null;
   return anchorPos(rect, {vh: window.innerHeight, vw: window.innerWidth});

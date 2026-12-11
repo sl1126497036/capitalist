@@ -47,9 +47,19 @@ function apply(root, id, decision, say = SAY) {
   VerdictService.of().applyVerdict({
     root,
     state: {},
-    msg: {id: `${id}-msg`, from: "W", dispatch: id, shard: id, lineage: id, kind: "question", needs: "decision", text: SAY},
+    msg: {
+      id: `${id}-msg`,
+      from: "W",
+      dispatch: id,
+      shard: id,
+      lineage: id,
+      kind: "question",
+      needs: "decision",
+      text: SAY
+    },
     verdict: {decision, why: `判定为 ${decision}`, say, fallback: false},
-    out: () => {},
+    out: () => {
+    },
   });
 }
 

@@ -201,7 +201,10 @@ export class TreeCommand {
     try {
       raw = readFileSync(file, "utf8");
     } catch (e) {
-      return {ok: false, error: `无法读取计划文件 ${file}：${TextUtils.oneLine(String((e as Error).message ?? e), 120)}`};
+      return {
+        ok: false,
+        error: `无法读取计划文件 ${file}：${TextUtils.oneLine(String((e as Error).message ?? e), 120)}`
+      };
     }
     let parsed: unknown;
     try {

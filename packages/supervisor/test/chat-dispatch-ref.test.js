@@ -51,7 +51,14 @@ test("对话层建出的派单不再单独出卡，重派沿用同一链也一�
     dispatchRow("D-a2", {lineage: "D-a"}),
   ]);
   writeDirectives(root, [
-    {id: "S1", at: new Date(Date.now() - 60_000).toISOString(), text: "dispatch [misc] 做事 D-a", action: "dispatch", arg: "做事 D-a", result: {ok: true, dispatch: "D-a"}},
+    {
+      id: "S1",
+      at: new Date(Date.now() - 60_000).toISOString(),
+      text: "dispatch [misc] 做事 D-a",
+      action: "dispatch",
+      arg: "做事 D-a",
+      result: {ok: true, dispatch: "D-a"}
+    },
   ]);
 
   const log = SupervisorLogService.of().buildSupervisorLog(root, {});

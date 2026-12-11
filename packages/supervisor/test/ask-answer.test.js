@@ -104,7 +104,12 @@ test("自由作答没有关联派单：答复写进下一步", () => {
   JsonFileUtils.of().writeJsonl(join(root, ".capitalist", "inbox", "qa.jsonl"), [
     {type: "ask", id: "Q2", status: "open", at: new Date().toISOString(), text: "整根要不要暂停"},
   ]);
-  JsonFileUtils.of().writeJson(join(root, ".capitalist", "runtime", "state.json"), {rev: 1, policy: "safe", goal: "x", next_action: ""});
+  JsonFileUtils.of().writeJson(join(root, ".capitalist", "runtime", "state.json"), {
+    rev: 1,
+    policy: "safe",
+    goal: "x",
+    next_action: ""
+  });
 
   const res = AnswerService.of().answerQuestion(root, "Q2", {text: "先暂停", by: "user"});
   assert.strictEqual(res.ok, true, res.why);

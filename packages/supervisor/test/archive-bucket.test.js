@@ -29,6 +29,7 @@ const {ThreadsService} = require("../dist/service/board/thread/ThreadsService.js
 const {ThreadBucketService} = require("../dist/service/board/thread/ThreadBucketService.js");
 const {RemoveScopeService} = require("../dist/service/board/thread/RemoveScopeService.js");
 const {CommandRouterService} = require("../dist/service/board/command/CommandRouterService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-bucket-"));
   for (const d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive"]) {

@@ -59,9 +59,9 @@ export interface HookFacet {
   /**
    * 未指定 `--agent` 时用于猜测宿主的优先级，越大越先。
    *
-   * 这张表决定“用户当前在哪个宿主里”。`WorkerFacet.detectPriority` 决定“哪些 impl 可作为
-   * 工作进程”，两者互不影响：桌面端能运行 hook，但不能当工作进程。判断错误时判定会关联到另一个
-   * impl 的事件映射上。
+   * 该表决定“用户当前在哪个宿主里”。`WorkerFacet.detectPriority` 决定“哪些 impl 可作为
+   * 工作进程”，两者互不影响：桌面端能运行 hook，但不能当工作进程。宿主判定错误时，原生事件会套用
+   * 另一个 impl 的事件映射，判定随之错位，因此优先级表必须把最可靠的宿主特征放在前面。
    */
   readonly guessPriority?: number;
   // 注入是否真的到达模型上下文。false 表示只有 stderr / 日志，能力矩阵会显示缺失。

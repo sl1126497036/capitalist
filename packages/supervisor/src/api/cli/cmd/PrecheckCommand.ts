@@ -101,10 +101,15 @@ export class PrecheckCommand {
     const del = LocalGuardRules.of().localDeleteCheck(policy, root, text);
     if (del.decision !== "deny") return null;
     if (CommandArgs.of().flagBool(p, "json")) {
-      OutputUtils.write(`${JSON.stringify({decision: "BLOCK", reason: "local_delete", mode, hits: del.hits}, null, 2)}\n`);
+      OutputUtils.write(`${JSON.stringify({
+        decision: "BLOCK",
+        reason: "local_delete",
+        mode,
+        hits: del.hits
+      }, null, 2)}\n`);
       return 3;
     }
-    OutputUtils.write("本机边界拦截：删除范围限于任务根以内。\n");
+    OutputUtils.write("本机边界拦截：删除范围须限于任务根以内。\n");
     for (const h of del.hits) OutputUtils.write(`  ${h.path}\n    ${h.why}\n`);
     OutputUtils.write("\n只删除任务根以内的路径；如需修改任务根以外的路径，请先征得用户同意。\n");
     return 3;

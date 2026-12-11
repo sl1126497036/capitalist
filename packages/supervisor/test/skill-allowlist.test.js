@@ -14,6 +14,7 @@ const {join, resolve} = require("node:path");
 const PKG = resolve(__dirname, "..");
 const {LocalGuardRules} = require("../dist/model/rules/LocalGuardRules.js");
 const {SkillsService} = require("../dist/service/SkillsService.js");
+
 /** 只带本机边界配置的最小守卫。 */
 function policy(extra = {}) {
   return {name: "白名单测试", localGuard: {allow_roots: [], ...extra}};

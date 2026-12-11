@@ -57,12 +57,20 @@ export class CliMain {
   }
 
   async main(): Promise<number> {
-    // 版本与帮助两个通用开关先归一：`-v` / `-h` 不带双横线，解析器会当成命令名，
-    // 落到“未知命令”分支上。
-    const argv = process.argv.slice(2).map((a) => (a === "-h" ? "--help" : a));
+    // 版本、帮助与语言三个通用开关先归一：单横线写法没有 `--`，解析器会将其视为命令名或位置参数，
+    // 进入“未知命令”分支，或被安装器识别为宿主名。
+    const argv = process.argv.slice(2).map((a) => {
+      if (a === "-h") return "--help";
+      if (a === "-cn") return "--lang=cn";
+      if (a === "-en") return "--lang=en";
+      return a;
+    });
     if (argv.includes("--version") || argv.includes("-v") || argv.includes("-V")) return CliMain.of().printVersion();
 
     const p = CommandArgs.of().parse(argv);
+    // 显式语言开关对所有命令生效；未给定时保持各命令原有默认，安装器在自身入口另按系统语言判定。
+    const lang = CommandArgs.of().flagString(p, "lang");
+    if (lang !== undefined) Lang.of().select(lang);
     if (!p.cmd) {
       OutputUtils.write(HELP);
       return 0;

@@ -1,11 +1,13 @@
 /** 安装与卸载的交互式选择：只在交互终端显示菜单；脚本、CI、管道与显式 `--agent` 调用不显示，回落到自动探测。
- *  同族宿主合并为一个菜单项——各宿主分别写入自己的配置目录，共用同一套 hook 协议与登录态。 */
+ *  同族宿主合并为一个菜单项：各宿主分别写入各自的配置目录，共用同一套 hook 协议与登录态。
+ *  菜单与提示按 `Lang` 选定的语言输出，中英文逐条对应；中文是原文，英文按英文语序另写。 */
 
 import {createInterface} from "node:readline/promises";
 
 
 import type {HostId} from "../agent/ContractGateway";
 import {AgentRegistry} from "../agent/AgentRegistry";
+import {Lang} from "../../kernel/Lang";
 import {VERSION} from "../../model/VersionModel";
 import {InstallRunner} from "./InstallRunner";
 
@@ -131,32 +133,47 @@ export class PromptGateway {
     action: "install" | "uninstall";
     root: string;
   }): Promise<HostId[] | null> {
-    const verb = opts.action === "install" ? "安装" : "卸载";
+    const lang = Lang.of();
+    const isInstall = opts.action === "install";
+    const last = AGENT_GROUPS.length + 1;
     // 缩进统一两格：标题、版本行、选项、输入提示同基准。
     const lines: string[] = ["", BANNER, ""];
     if (VERSION) lines.push(`  capitalist ${VERSION}`);
-    lines.push("", `  选择要${verb}的宿主（可多选，编号以英文逗号分隔）`, "");
+    // 标题整句给出：中英文语序不同，只替换动词会写出半截英文。
+    const headline = isInstall
+      ? lang.t(
+        "Choose the hosts to install (multiple choices allowed; separate numbers with commas or spaces)",
+        "选择要安装的宿主（可多选，编号之间用空格或逗号分隔）",
+      )
+      : lang.t(
+        "Choose the hosts to uninstall (multiple choices allowed; separate numbers with commas or spaces)",
+        "选择要卸载的宿主（可多选，编号之间用空格或逗号分隔）",
+      );
+    lines.push("", `  ${headline}`, "");
     // 标签按最大宽度加 2 补齐，最短与最长标签同标记至少隔 4 个空格，标记列保持对齐。
     const labelWidth = Math.max(...AGENT_GROUPS.map((group) => group.label.length));
+    const mark = lang.t("✓ installed", "✓ 已安装");
     AGENT_GROUPS.forEach((group, index) => {
-      const mark = PromptGateway.of().groupInstalled(group, opts.root) ? "✓ 已安装" : "";
-      lines.push(`  ${index + 1}) ${group.label.padEnd(labelWidth + 2, " ")}  ${mark}`.trimEnd());
+      const installed = PromptGateway.of().groupInstalled(group, opts.root) ? mark : "";
+      lines.push(`  ${index + 1}) ${group.label.padEnd(labelWidth + 2, " ")}  ${installed}`.trimEnd());
     });
-    lines.push(`  ${AGENT_GROUPS.length + 1}) 全部${verb}`);
-    lines.push("  0) 取消");
+    const allLabel = isInstall ? lang.t("Install all hosts", "全部安装") : lang.t("Uninstall all hosts", "全部卸载");
+    lines.push(`  ${last}) ${allLabel}`);
+    lines.push(`  0) ${lang.t("Cancel", "取消")}`);
     lines.push("");
     process.stdout.write(`${lines.join("\n")}\n`);
 
     const rl = createInterface({input: process.stdin, output: process.stdout});
+    const prompt = `  ${lang.t(`Select a number [0-${last}]: `, `请输入编号 [0-${last}]：`)}`;
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const raw = await rl.question(`  请输入编号 [0-${AGENT_GROUPS.length + 1}]：`);
+        const raw = await rl.question(prompt);
         const picked = PromptGateway.of().parseSelection(raw);
         if (picked.kind === "cancel") return null;
         if (picked.kind === "agents") return picked.ids;
-        process.stdout.write("  编号无法识别，请重新输入。\n");
+        process.stdout.write(`  ${lang.t("Unrecognized number; try again.", "编号无法识别，请重新输入。")}\n`);
       }
-      process.stdout.write("  连续三次输入无效，已取消。\n");
+      process.stdout.write(`  ${lang.t("Three invalid entries in a row; canceled.", "连续三次输入无效，已取消。")}\n`);
       return null;
     } finally {
       rl.close();
@@ -188,7 +205,10 @@ export class PromptGateway {
 
     const names = AGENT_GROUPS.flatMap((group) => [...group.ids]);
     process.stderr.write(
-      `未指定宿主：用 --agent 指定（${names.join(" / ")}），或 --all 安装到全部已检测宿主。\n`,
+      Lang.of().t(
+        `No host selected: specify one with --agent (${names.join(" / ")}), or use --all to install to every detected host.\n`,
+        `未指定宿主：用 --agent 指定（${names.join(" / ")}），或用 --all 安装到全部已检测的宿主。\n`,
+      ),
     );
     return null;
   }

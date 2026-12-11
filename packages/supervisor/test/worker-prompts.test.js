@@ -58,7 +58,11 @@ test("blockerLines：超长素材截断但保留下限", () => {
 
 test("blockerInfoOf / retryContextOf：字段压缩与取值", () => {
   assert.deepEqual(BlockerPromptService.of().blockerInfoOf(null), {});
-  assert.deepEqual(BlockerPromptService.of().blockerInfoOf({note: " 多\n行 "}), {note: "多 行", retry_why: "", review_note: ""});
+  assert.deepEqual(BlockerPromptService.of().blockerInfoOf({note: " 多\n行 "}), {
+    note: "多 行",
+    retry_why: "",
+    review_note: ""
+  });
   assert.equal(BlockerPromptService.of().retryContextOf({retry_context: "  卡点 "}), "卡点");
   assert.equal(BlockerPromptService.of().retryContextOf(null), "");
 });
@@ -133,5 +137,8 @@ test("buildSkillsBlock：临时任务根无技能时不占位", () => {
 });
 
 test("findPreviousBlocker：任务根没有记录时返回 null", () => {
-  assert.equal(BlockerPromptService.of().findPreviousBlocker("/nonexistent-capitalist-root", {id: "D-1", shard: "S1"}), null);
+  assert.equal(BlockerPromptService.of().findPreviousBlocker("/nonexistent-capitalist-root", {
+    id: "D-1",
+    shard: "S1"
+  }), null);
 });

@@ -26,6 +26,7 @@ const {TasksModel} = require("../dist/model/record/TasksModel.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {TurnDispatchService} = require("../dist/service/board/chat/TurnDispatchService.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-thread-action-"));
   RootInitModel.of().createTaskRoot({target: "派单归属测试", policySpec: "minimal", root: base});
@@ -76,7 +77,13 @@ test("全局对话：新建派单保持 dispatch，不改动作与正文", () =>
 
 test("会话内：明确说另开一张派单时新建", () => {
   for (const text of ["另开一单处理导出", "新派一个单看日志", "追加派单：把缓存清掉", "再补一张单做回归"]) {
-    const r = TurnDispatchService.of().resolveThreadAction({...base, text, talkTarget: "17-1", talkNo: "17", status: "done"});
+    const r = TurnDispatchService.of().resolveThreadAction({
+      ...base,
+      text,
+      talkTarget: "17-1",
+      talkNo: "17",
+      status: "done"
+    });
     assert.strictEqual(r.action, "dispatch", `“${text}”应按新建处理`);
     assert.strictEqual(r.arg, "做一件新事");
   }
@@ -95,7 +102,13 @@ test("会话内：带树字段的要求按新建处理，不折算追加", () =>
 
 test("会话内：明确的补充要求归到原派单", () => {
   for (const text of ["补充一下：按钮改小一点", "这里改成蓝色", "更正：验收标准是两条都要过"]) {
-    const r = TurnDispatchService.of().resolveThreadAction({...base, text, talkTarget: "17-1", talkNo: "17", status: "done"});
+    const r = TurnDispatchService.of().resolveThreadAction({
+      ...base,
+      text,
+      talkTarget: "17-1",
+      talkNo: "17",
+      status: "done"
+    });
     assert.strictEqual(r.action, "amend", `“${text}”应归到原派单`);
     assert.match(String(r.arg), /^#17 /);
     assert.ok(!("reopenFirst" in r), "折算后不再额外下发重开");
@@ -103,7 +116,12 @@ test("会话内：明确的补充要求归到原派单", () => {
 });
 
 test("会话内：无法判定时按新建处理，不推测为追加", () => {
-  const r = TurnDispatchService.of().resolveThreadAction({...base, text: "加一个按钮", talkTarget: "17-1", talkNo: "17"});
+  const r = TurnDispatchService.of().resolveThreadAction({
+    ...base,
+    text: "加一个按钮",
+    talkTarget: "17-1",
+    talkNo: "17"
+  });
   assert.strictEqual(r.action, "dispatch");
 });
 
@@ -212,17 +230,32 @@ test("会话内补充已结束的派单：只下发 amend 一条动作，不额�
 });
 
 test("会话内：用户点名当前任务号即归到原派单，不靠补充词", () => {
-  const r = TurnDispatchService.of().resolveThreadAction({...base, text: "改一下 #17 的间距", talkTarget: "17-1", talkNo: "17"});
+  const r = TurnDispatchService.of().resolveThreadAction({
+    ...base,
+    text: "改一下 #17 的间距",
+    talkTarget: "17-1",
+    talkNo: "17"
+  });
   assert.strictEqual(r.action, "amend");
   assert.match(String(r.arg), /^#17 /);
 });
 
 test("会话内：指代当前派单的说法作为辅助信号", () => {
-  const r = TurnDispatchService.of().resolveThreadAction({...base, text: "这个按钮再小两像素", talkTarget: "17-1", talkNo: "17"});
+  const r = TurnDispatchService.of().resolveThreadAction({
+    ...base,
+    text: "这个按钮再小两像素",
+    talkTarget: "17-1",
+    talkNo: "17"
+  });
   assert.strictEqual(r.action, "amend");
 });
 
 test("会话内：词表比对忽略空白", () => {
-  const r = TurnDispatchService.of().resolveThreadAction({...base, text: "补 充一下：标题换成两行", talkTarget: "17-1", talkNo: "17"});
+  const r = TurnDispatchService.of().resolveThreadAction({
+    ...base,
+    text: "补 充一下：标题换成两行",
+    talkTarget: "17-1",
+    talkNo: "17"
+  });
   assert.strictEqual(r.action, "amend");
 });

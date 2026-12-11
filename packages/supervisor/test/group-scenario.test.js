@@ -29,6 +29,7 @@ const {GroupOpsModel} = require("../dist/model/dispatch/GroupOpsModel.js");
 const {DependencyRules} = require("../dist/model/rules/DependencyRules.js");
 const {GroupGraphRules} = require("../dist/model/rules/GroupGraphRules.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
+
 function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-scene-"));
   fs.mkdirSync(path.join(root, ".capitalist", "inbox"), {recursive: true});
@@ -115,7 +116,10 @@ test("场景一：前后端并行成组，联调挂在组上，测试挂在联�
     make(root, "4-1", "重做页面", {group: gid, parent: "3-1", reason: "原型在 #03 定稿"});
 
     /* 第二条：后端，加入同一组。 */
-    const joined = GroupOpsModel.of().joinGroup(root, "#G1", {parentId: toId("#03"), rows: DispatchReadsModel.of().readDispatches(root)});
+    const joined = GroupOpsModel.of().joinGroup(root, "#G1", {
+      parentId: toId("#03"),
+      rows: DispatchReadsModel.of().readDispatches(root)
+    });
     assert.strictEqual(joined.ok, true, joined.error);
     assert.strictEqual(joined.id, gid, "#G1 必须解析到同一个组");
     make(root, "5-1", "重做接口", {group: joined.id, parent: "3-1", reason: "与页面同源"});
@@ -189,7 +193,11 @@ test("场景一续：组内全部完成才放行联调；少一份不放行", ()
     rows = DispatchReadsModel.of().readDispatches(root);
     idx = GroupsModel.of().groupIndexOf(rows, GroupsModel.of().readGroups(root));
     assert.strictEqual(DependencyRules.of().isReady(rows.find((d) => d.id === "6-1"), rows, idx), true, "两份都完成才放行");
-    assert.deepStrictEqual(GroupGraphRules.of().groupSettled(g.group.id, rows, idx), {settled: true, pending: [], failed: []});
+    assert.deepStrictEqual(GroupGraphRules.of().groupSettled(g.group.id, rows, idx), {
+      settled: true,
+      pending: [],
+      failed: []
+    });
   } finally {
     dropRoot(root);
   }
@@ -332,7 +340,11 @@ test("组解散：挂在组上的下游按已收尾放行", () => {
     const rows = DispatchReadsModel.of().readDispatches(root);
     const idx = GroupsModel.of().groupIndexOf(rows, GroupsModel.of().readGroups(root));
     assert.strictEqual(DependencyRules.of().isReady(rows.find((d) => d.id === "2-1"), rows, idx), true, "解散后不再等");
-    assert.deepStrictEqual(GroupGraphRules.of().groupSettled(g.group.id, rows, idx), {settled: true, pending: [], failed: []});
+    assert.deepStrictEqual(GroupGraphRules.of().groupSettled(g.group.id, rows, idx), {
+      settled: true,
+      pending: [],
+      failed: []
+    });
   } finally {
     dropRoot(root);
   }
@@ -350,7 +362,11 @@ test("成员人工结束（closed）：不阻塞放行，也不计为完成", ()
     DispatchWriteModel.of().settle(root, "1-2", "failed");
     JsonFileUtils.of().writeJsonl(
       DispatchReadsModel.of().dispatchPath(root),
-      DispatchReadsModel.of().readDispatches(root).map((d) => (d.id === "1-2" ? {...d, status: "closed", closed_by: "user"} : d)),
+      DispatchReadsModel.of().readDispatches(root).map((d) => (d.id === "1-2" ? {
+        ...d,
+        status: "closed",
+        closed_by: "user"
+      } : d)),
     );
 
     const rows = DispatchReadsModel.of().readDispatches(root);
@@ -428,7 +444,10 @@ test("LLM 混写组号：GROUP: #G01 / G01 / g1 归入同一个组", () => {
     const g = GroupsModel.of().issueGroupNo(root, {title: "并行改造", created_by: "llm"});
     /* 三条消息分别照抄显示形态、去 # 形态、小写形态。 */
     for (const [i, ref] of ["#G01", "G01", "g1"].entries()) {
-      const joined = GroupOpsModel.of().joinGroup(root, ref, {parentId: "", rows: DispatchReadsModel.of().readDispatches(root)});
+      const joined = GroupOpsModel.of().joinGroup(root, ref, {
+        parentId: "",
+        rows: DispatchReadsModel.of().readDispatches(root)
+      });
       assert.strictEqual(joined.ok, true, `${ref}: ${joined.error}`);
       assert.strictEqual(joined.id, g.group.id, `${ref} 必须归入 G1`);
       make(root, `1-${i + 1}`, `成员${i + 1}`, {group: joined.id});

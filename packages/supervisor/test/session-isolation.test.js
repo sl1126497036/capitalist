@@ -136,7 +136,13 @@ test("心跳链路一条都不进监工流，异常只留记录", () => {
   const root = sandbox();
   threeWorkers(root);
   for (const name of HEARTBEAT) {
-    LedgerModel.of().recordEvent(root, name, {shard: "a", dispatch: "D-iso-a", worker: "W-iso-a", stale: true, limit: 3});
+    LedgerModel.of().recordEvent(root, name, {
+      shard: "a",
+      dispatch: "D-iso-a",
+      worker: "W-iso-a",
+      stale: true,
+      limit: 3
+    });
   }
   LedgerModel.of().recordEvent(root, "dispatch_failed", {dispatch: "D-iso-b", shard: "b", note: "真的失败了"});
 

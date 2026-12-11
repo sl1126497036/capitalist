@@ -14,12 +14,6 @@ import {IdLockModel} from "./IdLockModel";
 import type {Dispatch} from "./DispatchReadsModel";
 // 本模块的可变状态。模块外不可见。
 const state = {
-  /**
-   * 读全部组记录，按文件顺序返回。格式错误的行跳过。
-   *
-   * 与派单记录同样按 `size + mtime` 缓存：看板每几秒轮询一次，监工每轮均要读取一次，
-   * 重复解析没有必要。写路径立即让缓存失效，写入后可立即读到新值。
-   */
   groupsCache: null as { root: string; key: string; rows: Group[] } | null,
 };
 /**
@@ -82,6 +76,12 @@ export class GroupsModel {
     return inbox.groups(root);
   }
 
+  /**
+   * 读全部组记录，按文件顺序返回。格式错误的行跳过。
+   *
+   * 与派单记录同样按 `size + mtime` 缓存：看板每几秒轮询一次，监工每轮均要读取一次，
+   * 重复解析没有必要。写路径立即让缓存失效，写入后可立即读到新值。
+   */
   readGroups(root: string): Group[] {
     const file = this.groupsPath(root);
     let key = "";

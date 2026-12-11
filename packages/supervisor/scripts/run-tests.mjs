@@ -300,6 +300,7 @@ function cleanup() {
   clearTimeout(timeoutTimer);
   if (!settled) killGroup("SIGKILL");
 }
+
 process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {

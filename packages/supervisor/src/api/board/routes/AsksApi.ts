@@ -48,7 +48,10 @@ export class AsksApi {
       worker: String(ask.worker ?? ""),
       shard,
       standalone,
-      thread: standalone ? SUPERVISOR_THREAD : DirectiveRefRules.of().laneKeyOf({shard, lineage: lanes.get(dispatch) ?? ""}),
+      thread: standalone ? SUPERVISOR_THREAD : DirectiveRefRules.of().laneKeyOf({
+        shard,
+        lineage: lanes.get(dispatch) ?? ""
+      }),
       by: String(ask.by ?? ""),
       at: String(ask.at ?? ""),
       // 挂起的任务号：界面按任务号显示答复将恢复哪些任务；未显示时仅提示存在待答问题。

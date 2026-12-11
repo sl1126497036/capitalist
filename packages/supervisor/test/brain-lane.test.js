@@ -69,8 +69,14 @@ test("树边只在单动作时生效：多个动作时写 PARENT 会被忽略", 
 
 test("节流：窗口内只落一条，到期后的第一条带上累计次数", () => {
   const root = tmpRoot("throttle");
-  const hit1 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 60_000});
-  const hit2 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 60_000});
+  const hit1 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {
+    key: "k",
+    windowMs: 60_000
+  });
+  const hit2 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {
+    key: "k",
+    windowMs: 60_000
+  });
   assert.equal(hit1, true);
   assert.equal(hit2, false, "窗口内不应再写");
 
@@ -78,7 +84,10 @@ test("节流：窗口内只落一条，到期后的第一条带上累计次数",
   assert.equal(rows.length, 1);
 
   /* windowMs=0：下一次调用已在窗口外，将累积的 1 次一并写入。 */
-  const hit3 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 0});
+  const hit3 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {
+    key: "k",
+    windowMs: 0
+  });
   assert.equal(hit3, true);
   rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 2);
@@ -87,8 +96,14 @@ test("节流：窗口内只落一条，到期后的第一条带上累计次数",
 
 test("节流按 key 分开：不同 key 各自记一条", () => {
   const root = tmpRoot("throttle2");
-  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-1"}, {key: "D-1", windowMs: 60_000});
-  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-2"}, {key: "D-2", windowMs: 60_000});
+  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-1"}, {
+    key: "D-1",
+    windowMs: 60_000
+  });
+  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-2"}, {
+    key: "D-2",
+    windowMs: 60_000
+  });
   const rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 2);
 });

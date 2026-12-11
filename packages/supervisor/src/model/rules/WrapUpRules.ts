@@ -8,10 +8,10 @@ import {DISPATCH_STATUS} from "../record/DispatchStatusModel";
 
 // 补派走向。
 export type GapRoute =
-  // 直接补派一轮。
-  | {mode: "auto"}
+// 直接补派一轮。
+  | { mode: "auto" }
   // 先问用户；`repeated` 表示本批已自动补派过一轮，问句需说明该情况。
-  | {mode: "confirm"; repeated: boolean};
+  | { mode: "confirm"; repeated: boolean };
 
 export interface GapRouteInput {
   // 自动补派开关。
@@ -33,7 +33,7 @@ export class WrapUpRules {
    * 本批任务是否自然完成：上一轮进行中的派单里有落到 `done` / `failed` 的。用户取消与清空归档
    * 均不算完成——属于用户主动放弃，按旧要求再补一个派单只会使清理与新增反复发生。
    */
-  finishedOf(prevLive: readonly string[], rows: readonly {id?: unknown; status?: unknown}[]): boolean {
+  finishedOf(prevLive: readonly string[], rows: readonly { id?: unknown; status?: unknown }[]): boolean {
     if (prevLive.length === 0) return false;
     const status = new Map(rows.map((r) => [String(r.id ?? ""), String(r.status ?? "")]));
     return prevLive.some((id) => {

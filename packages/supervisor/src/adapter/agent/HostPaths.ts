@@ -20,7 +20,7 @@ export class HostPaths {
    *
    * 守卫文件随技能包分发，按名查找守卫时也从这些目录里找。
    *
-   * 不存在的目录会被过滤，重复目录只保留第一个。
+   * 过滤不存在的目录，重复目录只保留首个：技能与守卫按目录顺序逐一探测，缺失与重复目录只会拉长查找过程并造成重复命中。
    */
   skillDirs(repoRootHint?: string): string[] {
     const env = process.env.CAPITALIST_SKILLS_DIR;

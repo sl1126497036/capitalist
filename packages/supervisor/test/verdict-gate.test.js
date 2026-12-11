@@ -60,7 +60,8 @@ function apply(root, id, decision, kind) {
     state: {},
     msg: msgOf(id, kind),
     verdict: {decision, why: `判定为 ${decision}`, fallback: false},
-    out: () => {},
+    out: () => {
+    },
   });
 }
 

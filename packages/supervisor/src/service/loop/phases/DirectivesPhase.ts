@@ -101,7 +101,11 @@ export class DirectivesPhase {
     for (const d of pending) {
       // 已被用户撤回：不执行，只写回撤回结论，与撤回命令写入的内容一致。
       if (d.revoked_at) {
-        DirectService.of().markSupervisorDirective(args.root, d.id, {ok: false, reason: "用户撤回", detail: "指令已撤回，未派单"});
+        DirectService.of().markSupervisorDirective(args.root, d.id, {
+          ok: false,
+          reason: "用户撤回",
+          detail: "指令已撤回，未派单"
+        });
         continue;
       }
       if (DirectivesPhase.moduleState.executedDirectiveIds.has(d.id)) {

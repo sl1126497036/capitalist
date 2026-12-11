@@ -15,7 +15,7 @@ import {LedgerModel} from "./LedgerModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
 import {DISPATCH_STATUS} from "./DispatchStatusModel";
 import {WORKER_STATUS, WorkersModel} from "./WorkersModel";
-import {DispatchReadsModel, Dispatch} from "./DispatchReadsModel";
+import {DispatchReadsModel, Dispatch, type PauseScope} from "./DispatchReadsModel";
 
 
 // `.capitalist/runtime/pause.json` 的内容。
@@ -125,7 +125,7 @@ export class PauseModel {
     at: string,
     by: string,
     reason: string,
-    holdSlot = false,
+    opts: { holdSlot?: boolean; scope?: PauseScope | undefined } = {},
   ): Dispatch {
     const origin = PauseModel.of().pauseOriginOf(root, cur);
     const next: Dispatch = {
@@ -133,9 +133,10 @@ export class PauseModel {
       paused_at: at,
       paused_by: by,
       paused_reason: reason,
+      paused_scope: opts.scope ?? "all",
       paused_from: origin,
     };
-    if (holdSlot && origin === "running") next.slot_held = true;
+    if (opts.holdSlot && origin === "running") next.slot_held = true;
     if (String(cur.status ?? "") === DISPATCH_STATUS.claimed) {
       next.status = DISPATCH_STATUS.open;
       next.note = "调度暂停：进程已停止，恢复后继续执行";
@@ -156,16 +157,23 @@ export class PauseModel {
    * @param opts.holdSlot 是否给正在运行的派单保留并发名额。单任务/批量暂停要留，恢复时不必再排队；
    *   调度暂停不留——整轮调度已被门闩挡住，保留名额只会让单独唤醒的派单无法启动。
    * @param opts.since 本次暂停写入文件的时刻，只用于判断谁在暂停之后被唤醒。
+   * @param opts.scope 标记来源。默认按调度暂停处理：调用方不指定时，标记随门闩一起解除。
    */
   pauseLiveDispatches(
     root: string,
     by: string,
     reason: string,
-    opts: {since?: string | undefined; only?: readonly string[] | null; holdSlot?: boolean} = {},
+    opts: {
+      since?: string | undefined;
+      only?: readonly string[] | null;
+      holdSlot?: boolean;
+      scope?: PauseScope | undefined;
+    } = {},
   ): PauseMarks {
     const at = new Date().toISOString();
     const only = opts.only ? new Set(opts.only) : null;
     const holdSlot = opts.holdSlot === true;
+    const scope = opts.scope ?? "all";
     const origins: Record<PauseOrigin, number> = {running: 0, retry: 0, queued: 0, review: 0};
     let marked = 0;
     DispatchModel.of().mutateRows(root, (rows) => {
@@ -175,7 +183,7 @@ export class PauseModel {
         if (!PAUSABLE_STATUS.has(String(cur.status ?? "")) || DispatchReadsModel.of().dispatchPaused(cur)) continue;
         // 同毫秒按“暂停之后唤醒”处理：wakeDispatch 只在已暂停的派单上调用，后者必然在后。
         if (opts.since && String(cur.wake_at ?? "") >= opts.since) continue;
-        const next = PauseModel.of().markPausedRow(root, cur, at, by, reason, holdSlot);
+        const next = PauseModel.of().markPausedRow(root, cur, at, by, reason, {holdSlot, scope});
         rows[i] = next;
         origins[next.paused_from ?? "queued"] += 1;
         marked += 1;
@@ -215,8 +223,12 @@ export class PauseModel {
    * 覆盖终态派单：取消、关闭时不保证清过标记，残留会让“已取消”看起来仍在暂停。
    * 唯一例外是进程仍未退出的运行中派单：此时将其放回调度会与残留进程并行运行，保留标记并写明原因，
    * 由用户先中断进程再恢复。
+   *
+   * @param opts.onlyGate 只清除调度暂停留下的标记。恢复调度、门闩被手工删除后的兜底清理沿用该路径：
+   *   用户暂停、按问题挂起与等用户决策各有解除入口，不能随门闩一起消失。
    */
-  clearPauseMarks(root: string): ClearPauseMarks {
+  clearPauseMarks(root: string, opts: { onlyGate?: boolean } = {}): ClearPauseMarks {
+    const onlyGate = opts.onlyGate === true;
     const kept: KeptPaused[] = [];
     let cleared = 0;
     DispatchModel.of().mutateRows(root, (rows) => {
@@ -224,6 +236,10 @@ export class PauseModel {
       for (let i = 0; i < rows.length; i += 1) {
         const cur = rows[i] as Dispatch;
         if (!DispatchReadsModel.of().dispatchPaused(cur)) continue;
+        if (onlyGate && !PauseModel.of().gateMark(cur)) {
+          kept.push({id: cur.id, reason: PauseModel.of().ownPauseReason(cur)});
+          continue;
+        }
         const block = PauseModel.of().keepPausedReason(root, cur);
         if (block) {
           kept.push({id: cur.id, reason: block});
@@ -245,6 +261,7 @@ export class PauseModel {
         delete next.paused_at;
         delete next.paused_by;
         delete next.paused_reason;
+        delete next.paused_scope;
         delete next.paused_from;
         delete next.slot_held;
         rows[i] = next;
@@ -254,6 +271,18 @@ export class PauseModel {
       return changed ? rows : null;
     });
     return {cleared, kept};
+  }
+
+  // 标记是否由调度暂停写下。旧记录没有来源字段，按调度暂停处理，保持升级前的清理行为。
+  private gateMark(d: Dispatch): boolean {
+    return (d.paused_scope ?? "all") === "all";
+  }
+
+  // 保留标记的原因：写明是谁的意图，用户据此知道该去哪里解除。
+  private ownPauseReason(d: Dispatch): string {
+    if (d.paused_scope === "ask") return "按问题挂起，答复送达后自动恢复";
+    if (d.paused_scope === "user") return "等用户决策，答复送达后唤醒";
+    return "用户暂停，需由本人恢复";
   }
 
   // 保留暂停的原因；空串表示可以恢复。

@@ -127,7 +127,8 @@ export class AnswerService {
       DispatchPatchModel.of().patchDispatch(root, d.id, {
         paused_at: undefined,
         paused_by: undefined,
-        paused_reason: undefined
+        paused_reason: undefined,
+        paused_scope: undefined,
       });
     }
     return String(fresh?.id ?? d.id);
@@ -164,7 +165,7 @@ export class AnswerService {
      */
     AskHoldService.of().release(root, ask.id);
     // 收尾补派的确认由 WrapUpService 认领：答复只决定补不补，不写下一步，也不重开派单。
-    const gap: {choice?: string; text?: string} = {};
+    const gap: { choice?: string; text?: string } = {};
     if (input.choice !== undefined) gap.choice = input.choice;
     if (input.text !== undefined) gap.text = input.text;
     if (WrapUpService.of().answerGapAsk(root, ask.id, gap)) {

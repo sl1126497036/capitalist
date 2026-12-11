@@ -44,6 +44,11 @@ export interface ThreadContext {
   workers: WorkerRecord[];
   directives: Directive[];
   /*
+   * 批次动作：键为 `批次|序号`，值是监工指令卡上写下的动作。
+   * 早期插话记录没有 `action` 字段，按批次回查同一批指令卡补上，界面才不会把这类记录当成无动作的插话。
+   */
+  batchActions: Map<string, string>;
+  /*
    * 事件按归属键取行，不整表载入：记录是全局追加文件，整段读进内存既受窗口限制
    * 又会随历史增长变慢。取到哪条由投影决定，交给记录索引按需读回。
    */
@@ -71,6 +76,18 @@ export interface ThreadMessageOptions {
 
 // 插话记录的一条记录。
 type DirectiveRecord = ThreadContext["directives"][number];
+
+/*
+ * 批次键：`批次|序号`。
+ *
+ * 同一处追加在监工指令卡与下发给工作进程的插话上是同一组批次字段；
+ * 早期插话没写动作，按该键回查指令卡。缺批次或序号时返回空串，不猜。
+ */
+export const batchKeyOf = (r: { batch_id?: unknown; batch_seq?: unknown }): string => {
+  const batch = String(r.batch_id ?? "").trim();
+  const seq = Number(r.batch_seq ?? 0);
+  return batch && Number.isFinite(seq) && seq > 0 ? `${batch}|${Math.trunc(seq)}` : "";
+};
 
 // 工作进程视图块：占位说明、工具行、思考、输出与引擎记录共用的时间轴。
 interface WorkerView {
@@ -341,7 +358,16 @@ export class ThreadMessageProjection {
       : logTouched > 0
         ? logTouched
         : SourcesService.of().atTs(worker.heartbeat_at) || t0 + lines.length;
-    return {worker, events, lines, taskNo, procNo: this.nextProcNo(taskNo, Math.round(t0 * 1000)), t0, t1, span: Math.max(t1 - t0, 1)};
+    return {
+      worker,
+      events,
+      lines,
+      taskNo,
+      procNo: this.nextProcNo(taskNo, Math.round(t0 * 1000)),
+      t0,
+      t1,
+      span: Math.max(t1 - t0, 1)
+    };
   }
 
   // 日志与工具行均无内容时给一条占位，说明进程是仍在运行还是已经结束。
@@ -774,6 +800,10 @@ export class ThreadMessageProjection {
       const dirQuote = String((r as { quote?: unknown }).quote ?? "").trim();
       const dirQuoteText = String((r as { quote_text?: unknown }).quote_text ?? "").trim();
       const atts = SourcesService.of().attachmentsOf(r);
+      // 技能名单随发送时落盘，气泡按所选名单出标签；正文里的技能行不参与展示。
+      const skills = Array.isArray(r.skills) ? r.skills.map((s) => String(s)).filter(Boolean) : [];
+      // 动作取自记录自身的字段；早期记录未写入该字段，按批次回查同一批监工指令卡。
+      const action = String(r.action ?? "") || this.ctx.batchActions.get(batchKeyOf(r)) || "";
       // 缺号的旧记录按过程块处理：归属取所指向的派单，取不到时归监工面板。
       let id = dirMsgId;
       if (!id) {
@@ -800,9 +830,11 @@ export class ThreadMessageProjection {
         status: this.deliveryLabel(r),
         delivery,
         audience: toWorker ? "worker" : "user",
+        ...(action ? {action} : {}),
         ...(tookNo ? {no: tookNo} : {}),
         thread: this.tid,
         ...(atts.length ? {atts} : {}),
+        ...(skills.length ? {skills} : {}),
       });
     }
   }

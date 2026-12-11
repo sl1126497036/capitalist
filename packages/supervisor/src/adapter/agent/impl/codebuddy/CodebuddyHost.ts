@@ -2,6 +2,7 @@
 
 import {existsSync} from "node:fs";
 import {join} from "node:path";
+import {Lang} from "../../../../kernel/Lang";
 import type {HostImpl, WorkerSession} from "../../ContractGateway";
 import {ClaudeStyleHook} from "../shared/ClaudeStyleHook";
 import {TRUST_PRESET, DirTrustGateway} from "../shared/DirTrustGateway";
@@ -12,9 +13,6 @@ import {TENCENT_SESSION_ENV_DROP_NAMES} from "../shared/TencentEnv";
 import {CodebuddyArgvRules} from "./CodebuddyArgvRules";
 
 const LABEL = "CodeBuddy";
-
-const POST_INSTALL_NOTICE =
-  "CodeBuddy 在 Windows 上强制用 Git Bash 执行 hook（cmd/PowerShell 不支持）。路径已按 POSIX 写法生成；若未生效，先确认 Git Bash 可用。";
 
 /**
  * CodeBuddy 的宿主实现。
@@ -47,12 +45,25 @@ const impl: HostImpl = {
 
   install: SettingsHookPlanGateway.of().settingsHookInstall("codebuddy", {
     // 后置提示只对 Windows 成立（Git Bash 执行 hook 的前置条件），其他平台不适用。
-    notice: () => (process.platform === "win32" ? POST_INSTALL_NOTICE : null),
+    notice: () =>
+      process.platform === "win32"
+        ? Lang.of().t(
+          "CodeBuddy runs hooks through Git Bash on Windows (cmd and PowerShell are not supported)."
+          + " Hook commands are written as POSIX paths; if hooks do not fire, check that Git Bash is available.",
+          "CodeBuddy 在 Windows 上通过 Git Bash 执行 hook（cmd 与 PowerShell 不支持）。"
+          + "hook 命令已按 POSIX 路径生成；若未生效，请先确认 Git Bash 可用。",
+        )
+        : null,
     // hook 命令是 node 绝对路径的直调，cmd 与 PowerShell 均能执行。宿主若以 Git Bash
     // 为 hook 执行器，本机缺 bash 时条目仍在但不会触发，这种情形只有装完才能发现。
     preconditions: (ctx) =>
       ctx.platform === "win32" && !WorkerCommonGateway.of().gitBashAvailable(ctx.platform)
-        ? ["本机未见 bash.exe：宿主若经 Git Bash 执行 hook，条目会写入但不触发；改用其他宿主，或安装 Git for Windows"]
+        ? [Lang.of().t(
+          "bash.exe not found: if this host runs hooks through Git Bash, the entries are written but never fire."
+          + " Use another host, or install Git for Windows.",
+          "本机缺少 bash.exe：宿主若经 Git Bash 执行 hook，条目会写入但不会触发；"
+          + "请改用其他宿主，或安装 Git for Windows。",
+        )]
         : [],
   }),
 

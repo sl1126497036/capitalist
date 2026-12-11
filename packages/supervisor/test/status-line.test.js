@@ -19,6 +19,7 @@ const {PauseModel} = require("../dist/model/record/PauseModel.js");
 const {PauseService} = require("../dist/service/loop/PauseService.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {StatusLineService} = require("../dist/service/StatusLineService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-status-line-"));
   RootInitModel.of().createTaskRoot({target: "状态行", policySpec: "minimal", root});

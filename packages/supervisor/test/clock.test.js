@@ -6,6 +6,7 @@ const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const {ClockUtils} = require("../dist/kernel/util/ClockUtils.js");
+
 /* 用本地时区构造期望值，测试本身不绑定跑在哪个时区（CI 可能是 UTC）。 */
 function localExpect(date) {
   const p2 = (n) => String(n).padStart(2, "0");

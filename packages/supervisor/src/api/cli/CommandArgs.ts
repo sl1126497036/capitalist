@@ -64,6 +64,13 @@ export class CommandArgs {
     return typeof v === "string" ? ParseUtils.asText(v) : undefined;
   }
 
+  /** 取逗号分隔的名单选项：技能名一类短名单用一处选项写完，空白项与重复项不返回。 */
+  flagList(p: Parsed, key: string): string[] {
+    const raw = CommandArgs.of().flagString(p, key);
+    if (!raw) return [];
+    return [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
+  }
+
   /**
    * 取开关选项。
    *

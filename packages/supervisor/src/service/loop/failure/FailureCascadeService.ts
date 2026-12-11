@@ -71,7 +71,7 @@ export class FailureCascadeService {
      */
     redispatchLimit: 3,
     /**
-     * 硬停阈值：连续失败到这个次数才真正停止自动重派并登记 ask。
+     * 硬停阈值：连续失败达到该次数即停止自动重派并登记 ask。
      * 达到 {@link LIMITS.redispatchLimit} 后仍继续派单并升级诊断，以区分偶发失败与守卫本身无法完成。
      */
     hardStopFailures: 8,
@@ -159,7 +159,7 @@ export class FailureCascadeService {
     return `工作进程退出（code 0）`;
   }
 
-    // 判定失败结束，并将是否重试交给模型裁决：先写 `retry_verdict: "pending"`（调度层见 pending 不派），
+  // 判定失败结束，并将是否重试交给模型裁决：先写 `retry_verdict: "pending"`（调度层见 pending 不派），
   // 附重试历史与卡点，模型给出结论后写入 retry / give_up。失败原因无法由存活时长或次数机械区分；登录态不可用属例外，直接 give_up。
   failDispatchAndJudge(
     root: string,

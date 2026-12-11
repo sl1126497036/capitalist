@@ -89,8 +89,8 @@ class ClaudeStyleHook implements HookFacet {
   /**
    * 解析 payload。
    *
-   * 字段名按参照协议读取，缺失时回落到 cwd 或空值，不抛出异常。hook 抛异常在多数宿主中
-   * 表现为 hook 失败。
+   * 字段名按参照协议读取，缺失时按字段语义回落（`cwd` 用进程当前工作目录，其余取空值），不抛出异常：
+   * hook 抛异常在多数宿主中表现为 hook 失败，会阻断正常会话。
    */
   parse(payload: NativePayload, native: string): UnifiedEvent {
     const toolInput = ContractGateway.of().obj(payload.tool_input ?? payload.toolInput);
@@ -138,7 +138,7 @@ class ClaudeStyleHook implements HookFacet {
   /**
    * 注入上下文。
    *
-   * 提交输入类事件认 `additionalContext`，其余事件用 systemMessage。
+   * 提交输入类事件（on_idle / on_start）使用 `additionalContext` 字段送达上下文，其余事件使用 `systemMessage` 字段。
    */
   inject(context: string, point: LifecyclePoint, _sessionId: string): HookDecision {
     if (point === "on_idle" || point === "on_start") {

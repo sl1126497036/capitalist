@@ -12,6 +12,7 @@ const {ViolationLedgerModel} = require("../dist/model/record/ViolationLedgerMode
 const {ReviewLedgerModel} = require("../dist/model/record/ReviewLedgerModel.js");
 const {SessionLedgerModel} = require("../dist/model/record/SessionLedgerModel.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
+
 function tmpRoot(extra = {}) {
   const root = mkdtempSync(join(tmpdir(), "capitalist-ledger-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});

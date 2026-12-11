@@ -10,6 +10,7 @@ const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {WorkerRegistryService} = require("../dist/service/worker/WorkerRegistryService.js");
 const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-wno-"));
   RootInitModel.of().createTaskRoot({target: "进程编号测试", policySpec: "minimal", root: base});

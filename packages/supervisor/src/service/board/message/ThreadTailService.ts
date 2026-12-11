@@ -52,7 +52,7 @@ export class ThreadTailService {
    * 取值变化表示列表中的对应行已过期（工具结果、送达状态等），需要取数。
    */
   sigOf(n: number, last: ThreadMessage): Sig {
-    const {text, ...rest} = last as ThreadMessage & {text?: string};
+    const {text, ...rest} = last as ThreadMessage & { text?: string };
     return {n, id: String(last.id ?? ""), text: String(text ?? "").length, aux: JSON.stringify(rest).length};
   }
 
@@ -84,11 +84,11 @@ export class ThreadTailService {
     let prev: Sig | null = null;
 
     // 列表为空时不推：没有正文可打，结构变化由取数负责。
-    const sample = (): {n: number; last: ThreadMessage | undefined} => {
+    const sample = (): { n: number; last: ThreadMessage | undefined } => {
       const page = MessageStreamService.of().messages(root, thread, shard, {limit: 300});
       return {n: page.messages.length, last: page.messages[page.messages.length - 1]};
     };
-    const read = (): {sig: Sig; last: ThreadMessage} | null => {
+    const read = (): { sig: Sig; last: ThreadMessage } | null => {
       const {n, last} = sample();
       return last ? {sig: this.sigOf(n, last), last} : null;
     };

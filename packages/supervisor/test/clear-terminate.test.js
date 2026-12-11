@@ -63,7 +63,15 @@ function dropRoot(root) {
 function put(root, id, shard, status = "open") {
   NewDispatchModel.of().commitDispatch(
     root,
-    NewDispatchModel.of().composeDispatch({id, shard, title: id, action: `做 ${id}`, status, source: "adhoc", attempt: 1}),
+    NewDispatchModel.of().composeDispatch({
+      id,
+      shard,
+      title: id,
+      action: `做 ${id}`,
+      status,
+      source: "adhoc",
+      attempt: 1
+    }),
   );
 }
 
@@ -90,7 +98,12 @@ function addWorker(root, id, dispatchId, shard, status) {
 function tick(root, out = () => {
 }) {
   return __testing.step({
-    root, policy: POLICY, host: "claude", capacity: 1, wopts: {cmd: workerCmd(root)}, throttle: new SchedulingThrottle(),
+    root,
+    policy: POLICY,
+    host: "claude",
+    capacity: 1,
+    wopts: {cmd: workerCmd(root)},
+    throttle: new SchedulingThrottle(),
   });
 }
 
@@ -133,7 +146,15 @@ test("清空：执行中的进程先终止，排队派单不再执行，连续�
     /* 一张执行中（真实进程）、一张排队，构成“含执行中与排队项”的清空场景。 */
     put(root, "D-run", "s-run");
     put(root, "D-queue", "s-queue");
-    __testing.fillSlots({root: root, policy: POLICY, state: TaskStateModel.of().load(root), host: "claude", capacity: 1, wopts: {cmd: workerCmd(root)}, throttle: new SchedulingThrottle()});
+    __testing.fillSlots({
+      root: root,
+      policy: POLICY,
+      state: TaskStateModel.of().load(root),
+      host: "claude",
+      capacity: 1,
+      wopts: {cmd: workerCmd(root)},
+      throttle: new SchedulingThrottle()
+    });
 
     const before = DispatchReadsModel.of().readDispatches(root);
     assert.deepEqual(before.map((d) => `${d.id}=${d.status}`).sort(), ["D-queue=open", "D-run=claimed"]);
@@ -214,7 +235,15 @@ test("按桶清空只终止本桶的执行中进程，桶外的排队派单保�
   try {
     put(root, "D-run", "s-run");
     put(root, "D-other", "s-other");
-    __testing.fillSlots({root: root, policy: POLICY, state: TaskStateModel.of().load(root), host: "claude", capacity: 1, wopts: {cmd: workerCmd(root)}, throttle: new SchedulingThrottle()});
+    __testing.fillSlots({
+      root: root,
+      policy: POLICY,
+      state: TaskStateModel.of().load(root),
+      host: "claude",
+      capacity: 1,
+      wopts: {cmd: workerCmd(root)},
+      throttle: new SchedulingThrottle()
+    });
     const running = WorkersModel.of().listWorkers(root).find((w) => w.dispatch === "D-run");
     assert.ok(running && running.pid > 0);
     pids.push(running.pid);

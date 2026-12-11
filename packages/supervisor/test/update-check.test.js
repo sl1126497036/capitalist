@@ -14,6 +14,7 @@ const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 
 const {UpdateCheckService} = require("../dist/service/UpdateCheckService.js");
+
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-upd-"));
   const file = join(dir, "update-check.json");

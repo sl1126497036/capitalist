@@ -53,13 +53,6 @@ import {type ChatPromptInput, type ContextBlocks, ChatPromptService} from "./Cha
 import {TurnDispatchService, type DispatchOutcome} from "./TurnDispatchService";
 
 
-/**
- * 会携带技能的动作：所列动作最终将正文下发成派单，技能名随正文一起下发。
- * `skip` / `set-next` 等不改派单正文的动作不追加，避免写入无关记录。
- */
-const SKILL_ACTIONS = new Set(["dispatch", "amend", "fix", "diagnose"]);
-
-
 // `/api/capitalist-chat` 的请求体：正文、会话键与界面选中的引用与技能。
 export interface ChatTurnBody {
   text?: string;
@@ -100,7 +93,6 @@ export interface TurnRequest {
   quote: string;
   quoteFallback: string;
   skills: string[];
-  skillLine: string;
 }
 
 
@@ -202,8 +194,7 @@ export class ChatTurnService {
       ? body.skills.map((s) => String(s ?? "").trim()).filter(Boolean).slice(0, 5)
       : [];
     if (!text) throw new ApiError(API_CODE.bad_request, "没有内容");
-    const skillLine = ChatPromptService.of().skillLineOf(skills);
-    return {text, thread, via, quote, quoteFallback, skills, skillLine};
+    return {text, thread, via, quote, quoteFallback, skills};
   }
 
   // 读取任务根当前状态，组装提示词入参与会话归属；各段字面量在 chatPrompt.ts。
@@ -328,6 +319,20 @@ export class ChatTurnService {
   }
 
   /**
+   * 对话提示词里的技能段：按技能名解析 SKILL.md 的绝对路径。
+   *
+   * 名单来自界面选择，扫描范围与监工一致；解析不到的技能写明缺失，不当作已加载。
+   */
+  private skillBlockOfPrompt(root: string, skills: readonly string[]): string {
+    if (skills.length === 0) return "";
+    const entries = skills.map((name) => ({
+      name,
+      path: SkillsService.of().findSkill(root, name)?.path ?? "",
+    }));
+    return ChatPromptService.of().skillBlockOf(entries);
+  }
+
+  /**
    * 已结束派单的普通消息：在对应派单的原会话中续接回复。
    * 会话 id 取自最近一次执行记录；抢占、通道失败与成功收尾分别落对应帧。
    */
@@ -347,7 +352,8 @@ export class ChatTurnService {
     ).trim();
     const sessionId =
       liveSession || CommandRouterService.of().workerSessionId(String(talkDispatch ?? ""));
-    const prompt = ChatPromptService.of().endedDispatchPrompt(promptInput);
+    const prompt = ChatPromptService.of().endedDispatchPrompt(promptInput) +
+      ChatTurnService.of().skillBlockOfPrompt(root, req.skills);
     const replyId = MsgIdModel.of().replyMsgIdOf("worker", userMsg.id);
     const r = await ChatTurnService.of().streamReply({
       root, prompt, sessionId, statusText: "正在续接会话", replyId, from: "worker",
@@ -366,7 +372,13 @@ export class ChatTurnService {
        * 本轮结束后状态行随即被完成文案覆盖，用户看到的是“发了未回”。
        */
       const hurt = quota ? r.text : `对话通道不可用：${r.text}${SettingsService.of().chatAuthHint(root)}`;
-      finish({from: "supervisor", reply: hurt, applied: "", error: hurt, failure: ChatTurnService.of().chatFailureOf(hurt)});
+      finish({
+        from: "supervisor",
+        reply: hurt,
+        applied: "",
+        error: hurt,
+        failure: ChatTurnService.of().chatFailureOf(hurt)
+      });
       return;
     }
     QuotaService.of().clearQuotaExhausted(root);
@@ -400,14 +412,14 @@ export class ChatTurnService {
    */
   private registerWorkerSay(
     root: string, req: TurnRequest, facts: TurnFacts,
-    userMsg: ReturnType<MessageWriteService["recordUserMessage"]>, sayText: string,
+    userMsg: ReturnType<MessageWriteService["recordUserMessage"]>, body: string,
     target: { dispatch: string; lineage: string },
   ): SayOutcome {
-    const {text, thread, quote} = req;
+    const {text, thread, quote, skills} = req;
     const {me, quoteText} = facts;
     if (quote) {
       const ok = CmdQuoteService.of().writeQuotedDirect(root, {
-        text: sayText,
+        text: body,
         shard: String(me?.shard ?? ""),
         thread,
         quote,
@@ -415,16 +427,18 @@ export class ChatTurnService {
         msgId: userMsg.id,
         ...(target.lineage ? {lineage: target.lineage} : {}),
         ...(target.dispatch ? {target: target.dispatch} : {}),
+        ...(skills.length ? {skills} : {}),
       });
       return ok ? {ok: true, err: ""} : {ok: false, err: "指令写入失败"};
     }
     const args = CmdQuoteService.of().sayArgsOf({
-      text: sayText,
+      text: body,
       thread,
       msgId: userMsg.id,
       shard: String(me?.shard ?? ""),
       lineage: target.lineage,
       dispatch: target.dispatch,
+      ...(skills.length ? {skills} : {}),
     });
     args.push("--root", root);
     const said = CmdQuoteService.of().runCli(args);
@@ -489,17 +503,17 @@ export class ChatTurnService {
     input: ChatTurnInput, req: TurnRequest, facts: TurnFacts, sink: ChatSink, signal: AbortSignal,
   ): Promise<void> {
     const {root} = input;
-    const {text, thread, skills, skillLine} = req;
+    const {text, thread} = req;
     const {me, threadDispatch} = facts;
 
     /*
-     * 技能随补充内容一起注入。
+     * 技能分两条路下发，用户原文都不改写。
      *
-     * 经 `say` 下发，正文并入目标派单动作，工作进程在下一个动作间隙收到；正文含技能名时，
-     * 工作进程按名加载对应 SKILL.md。消息流记录原文，技能另记一份，
-     * 气泡据此展示，技能行不写入正文。
+     * 派单仍在执行：经 `say` 登记，正文并入目标派单动作，进程在下一个动作间隙获取该消息；
+     * 技能名随记录另存，投递时补上 SKILL.md 绝对路径——执行中进程无法取得派单提示词里的
+     * 技能块，仅提供名字时仍需自行查找。
+     * 派单已结束：沿原会话续答，技能段直接拼进续答提示词，见 `resumeWorkerConversation`。
      */
-    const sayText = skills.length ? `${text}${skillLine}` : text;
     const userMsg = ChatTurnService.of().recordChatMessage(root, req, facts);
     const target = ChatTurnService.of().workerTargetOf(root, me, threadDispatch, text);
     const sse = (obj: unknown): void => sink.data(obj);
@@ -508,7 +522,7 @@ export class ChatTurnService {
     const finish = (args: WorkerFinishArgs): void =>
       ChatTurnService.of().finishWorkerTurn(root, req, userMsg, sse, sink.end, args);
     // 提示由监工侧写出：只登记了要求、没有对话正文，发起方不是工作进程。
-    const ack = (applied: string, extra: {dispatch?: string; error?: string} = {}): void =>
+    const ack = (applied: string, extra: { dispatch?: string; error?: string } = {}): void =>
       finish({from: "supervisor", reply: "", applied, ...extra});
     if (text.length > GUARD_LIMITS.maxSayChars) {
       ack(`消息共 ${text.length} 字，超出单次派单可携带的上限，请分段发送`, {error: "超出单条上限"});
@@ -527,7 +541,7 @@ export class ChatTurnService {
       target.record,
     );
     if (stage) {
-      const said = ChatTurnService.of().registerWorkerSay(root, req, facts, userMsg, sayText, target);
+      const said = ChatTurnService.of().registerWorkerSay(root, req, facts, userMsg, text, target);
       if (!said.ok) {
         ack(`登记失败：${said.err}`, {dispatch: target.dispatch, error: said.err});
         return;
@@ -731,11 +745,16 @@ export class ChatTurnService {
       memory: MemoryService.of().memoryLines(root, `${text} ${mine.join(" ")}`),
       severe: ReloadGuardService.of().severeSupervisorEventLines(root),
       skillCatalog: ChatPromptService.of().skillCatalogLines(SkillsService.of().listSkills(root)),
-      selectedSkills: skills.map((s) => ({name: s, path: SkillsService.of().findSkill(root, s)?.path ?? ""})),
+      selectedSkills: ChatTurnService.of().selectedSkillEntries(root, skills),
     };
     const contextLines = ChatPromptService.of().supervisorContextLines(i, blocks);
     const prompt = ChatPromptService.of().supervisorChatPrompt(i, {...blocks, contextLines});
     return {userMsg, shots, prompt, turnSession};
+  }
+
+  /** 界面选中的技能：名字与 SKILL.md 绝对路径，按名字解析，解析不到留空路径。 */
+  private selectedSkillEntries(root: string, skills: readonly string[]): { name: string; path: string }[] {
+    return skills.map((name) => ({name, path: SkillsService.of().findSkill(root, name)?.path ?? ""}));
   }
 
   // 监工全局对话（含会话内监工介入）的一轮：组装提示词、调模型、解析动作并写入指令后收尾。
@@ -743,8 +762,13 @@ export class ChatTurnService {
     input: ChatTurnInput, req: TurnRequest, facts: TurnFacts, sink: ChatSink, signal: AbortSignal,
   ): Promise<void> {
     const {root, token, host} = input;
-    const {text, thread, skillLine} = req;
+    const {text, thread} = req;
     const {me} = facts;
+    /*
+     * 技能行按根解析路径：监工摘进正文的是要点，路径由该行补齐。
+     * 派单与转发的正文都经该技能行下发，工作进程按路径读全文，不凭技能名自行查找。
+     */
+    const skillLine = ChatPromptService.of().skillLineOf(ChatTurnService.of().selectedSkillEntries(root, req.skills));
     const {userMsg, shots, prompt, turnSession} = ChatTurnService.of().prepareSupervisorPrompt(root, req, facts);
 
     sink.head();

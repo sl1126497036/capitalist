@@ -23,6 +23,7 @@ const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
 const {SchedulingThrottle} = require("../dist/service/loop/phases/scheduling/SchedulingThrottle.js");
 const {ThreadBucketService} = require("../dist/service/board/thread/ThreadBucketService.js");
 const {ThreadsService} = require("../dist/service/board/thread/ThreadsService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-pause-"));
   RootInitModel.of().createTaskRoot({target: "暂停测试", policySpec: "minimal", root});
@@ -80,7 +81,15 @@ test("暂停的派单不被领取，也不参与填槽", () => {
   assert.ok(DispatchReadsModel.of().pausedDispatches(root).some((d) => d.id === "D-a"));
 
   const policy = {name: "minimal", data: {}, stages: [{id: "S1", name: "执行"}]};
-  __testing.fillSlots({root: root, policy: policy, state: TaskStateModel.of().load(root), host: "claude", capacity: 1, wopts: {}, throttle: new SchedulingThrottle()});
+  __testing.fillSlots({
+    root: root,
+    policy: policy,
+    state: TaskStateModel.of().load(root),
+    host: "claude",
+    capacity: 1,
+    wopts: {},
+    throttle: new SchedulingThrottle()
+  });
   assert.strictEqual(rowOf(root, "D-a").status, "open", "填槽必须跳过暂停的派单");
   assert.strictEqual(WorkersModel.of().listWorkers(root).length, 0, "暂停的派单不拉起工作进程");
 });
@@ -159,7 +168,15 @@ test("启动后新派单不受旧派单暂停影响：仍可被领取与填槽",
   assert.strictEqual(DispatchTreeRules.of().firstOpenDispatch(root)?.id, "D-new", "暂停旧派单不妨碍新派单领取");
 
   const policy = {name: "minimal", data: {}, stages: [{id: "S1", name: "执行"}]};
-  __testing.fillSlots({root: root, policy: policy, state: TaskStateModel.of().load(root), host: "claude", capacity: 1, wopts: {}, throttle: new SchedulingThrottle()});
+  __testing.fillSlots({
+    root: root,
+    policy: policy,
+    state: TaskStateModel.of().load(root),
+    host: "claude",
+    capacity: 1,
+    wopts: {},
+    throttle: new SchedulingThrottle()
+  });
   assert.strictEqual(rowOf(root, "D-old").status, "open", "旧派单保持暂停");
   assert.strictEqual(rowOf(root, "D-new").status, "claimed", "新派单立即进入执行");
 });

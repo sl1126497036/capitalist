@@ -5,6 +5,7 @@
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
 import {dirname, join} from "node:path";
+import {Lang} from "../../kernel/Lang";
 import {TextUtils} from "../../kernel/util/TextUtils";
 
 
@@ -173,7 +174,7 @@ export class InstallRunner {
 
   /**
    * 读宿主配置为对象：文件不存在按空对象（首次安装）；存在但不是 JSON 对象时抛出带修复指引的错误，由调用方转成用户能理解的提示。
-   * 安装与卸载共用这一份——各写一份时，同一份损坏文件会在安装时报“拒绝覆盖”，在卸载时被当作空配置，于是报告成功而 hook 仍留在配置里。
+   * 安装与卸载共用同一套读取逻辑：两处重复实现时，同一份损坏文件会在安装时报“不是合法 JSON”，在卸载时按空配置处理，于是报告成功而 hook 仍留在配置里。
    * @throws 文件存在但不是合法 JSON 时抛出。
    */
   private readSettings(file: string): Record<string, unknown> {
@@ -182,7 +183,7 @@ export class InstallRunner {
     try {
       parsed = JSON.parse(readFileSync(file, "utf8"));
     } catch {
-      throw new Error(`${file} 不是合法 JSON，拒绝覆盖。请先手动修复或备份后重试。`);
+      throw new Error(`${file} 不是合法 JSON，已中止处理。请先修复该文件的 JSON 格式（可先备份原文件），再重新执行。`);
     }
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -235,7 +236,7 @@ export class InstallRunner {
     const template = {
       _说明:
         "自动纳管规则：当前工作目录的路径段连续匹配 match 时，将匹配段之后的第一级目录作为任务根。"
-        + "在匹配目录（或其子目录）中第一次发送消息就会建立任务根；建立任务根之后不需要 capitalist start。",
+        + "在匹配目录（或其子目录）中首次发送消息时即建立任务根；任务根建立后无需再执行 capitalist start。",
       _示例: {match: ["projects", "web"], policy: "minimal", exclude: ["node_modules", "dist"]},
       rules: [],
     };
@@ -246,27 +247,49 @@ export class InstallRunner {
     return file;
   }
 
+  // 名称与说明之间的分隔：中文用全角冒号，英文用冒号加空格。
+  private joinLabel(label: string, text: string): string {
+    return Lang.of().t(`${label}: ${text}`, `${label}：${text}`);
+  }
+
+  // 失败原因行：`原因：…` / `Reason: …`。
+  private reasonLine(text: string): string {
+    return this.joinLabel(Lang.of().t("Reason", "原因"), text);
+  }
+
+  // 未知宿主时的提示：安装与卸载同一份，可用取值来自注册表。
+  private unknownHostNotice(unknown: string[]): void {
+    const ids = AgentRegistry.of().all().map((impl) => impl.id).join(" | ");
+    process.stderr.write(
+      Lang.of().t(
+        `✗ Unknown host: ${unknown.join(" / ")}\n  Available: ${ids}\n`,
+        `✗ 未知的宿主：${unknown.join(" / ")}\n  可选：${ids}\n`,
+      ),
+    );
+  }
+
   // 移除已注册的 hook 与投放的 skill。
   // 卸载前置校验：宿主名与可卸载性。不通过时直接给出退出码。
   private precheckUninstall(opts: UninstallOptions): number | { impls: HostImpl[]; root: string } {
     const {impls, unknown} = this.resolveHosts(opts.hosts);
     if (unknown.length > 0) {
-      process.stderr.write(
-        `✗ 未知的宿主：${unknown.join(" / ")}\n  可用：${AgentRegistry.of().all().map((impl) => impl.id).join(" | ")}\n`,
-      );
+      this.unknownHostNotice(unknown);
       return 1;
     }
     if (impls.length === 0) {
+      const ids = AgentRegistry.of().all().map((impl) => impl.id).join(" | ");
       process.stderr.write(
-        "✗ 没有检测到可卸载的宿主\n" +
-        `  用 --agent 指定：${AgentRegistry.of().all().map((impl) => impl.id).join(" | ")}\n`,
+        Lang.of().t(
+          `✗ No uninstallable host detected\n  Specify one with --agent: ${ids}\n`,
+          `✗ 未检测到可卸载的宿主\n  用 --agent 指定：${ids}\n`,
+        ),
       );
       return 1;
     }
     return {impls, root: opts.root ?? process.cwd()};
   }
 
-  // 从项目级与用户级配置里摘掉自有 hook 条目；返回摘掉的条数与读写出错的条目。
+  // 从项目级与用户级配置里移除自有 hook 条目；返回移除的条数与读写出错的条目。
   private stripHooksOf(impl: HostImpl, root: string, details: string[]): { removedTotal: number; trouble: string[] } {
     const targets: string[] = [];
     const projectFile = this.hookSettingsFile(impl, root);
@@ -301,10 +324,15 @@ export class InstallRunner {
         if (touched) {
           JsonFileUtils.of().writeJson(file, data);
           removedTotal += removed;
-          details.push(`${impl.label}：摘除 ${removed} 条（${file}）`);
+          details.push(
+            Lang.of().t(
+              `${impl.label}: removed ${removed} entries from ${file}`,
+              `${impl.label}：从 ${file} 移除 ${removed} 条`,
+            ),
+          );
         }
       } catch (err) {
-        trouble.push(`${file}：${TextUtils.errText(err)}`);
+        trouble.push(this.joinLabel(file, TextUtils.errText(err)));
       }
     }
     return {removedTotal, trouble};
@@ -321,11 +349,11 @@ export class InstallRunner {
       if (!existsSync(skillDir)) continue;
       try {
         rmSync(skillDir, {recursive: true, force: true});
-        details.push(`${impl.label}：已删除手册 ${skillDir}`);
+        details.push(Lang.of().t(`${impl.label}: manual removed: ${skillDir}`, `${impl.label}：手册已删除：${skillDir}`));
       } catch (err) {
         failed.push({
-          label: `${impl.label} 手册`,
-          reasons: [`原因：${TextUtils.errText(err)}`],
+          label: Lang.of().t(`${impl.label} manual`, `${impl.label} 手册`),
+          reasons: [this.reasonLine(TextUtils.errText(err))],
         });
       }
     }
@@ -338,13 +366,18 @@ export class InstallRunner {
     details: string[],
     verbose: boolean,
   ): number {
+    const lang = Lang.of();
     if (done.length > 0) {
-      process.stdout.write(`✓ 卸载成功：${done.map((impl) => impl.label).join("、")}\n`);
-      process.stdout.write("  宿主重启后 hook 才停止加载\n");
-      process.stdout.write("  任务数据已保留；移除包本体：npm uninstall -g capitalist\n");
+      const labels = done.map((impl) => impl.label);
+      process.stdout.write(lang.t(`✓ Uninstalled: ${labels.join(", ")}\n`, `✓ 卸载成功：${labels.join("、")}\n`));
+      process.stdout.write(lang.t("  Hooks stop loading after the host restarts\n", "  宿主重启后 hook 才停止加载\n"));
+      process.stdout.write(lang.t(
+        "  Task data kept; to remove the package itself, run: npm uninstall -g capitalist\n",
+        "  任务数据已保留。如需移除本包，执行：npm uninstall -g capitalist\n",
+      ));
     }
     for (const f of failed) {
-      process.stderr.write(`✗ 卸载失败：${f.label}\n`);
+      process.stderr.write(lang.t(`✗ Uninstall failed: ${f.label}\n`, `✗ 卸载失败：${f.label}\n`));
       for (const line of f.reasons) process.stderr.write(`  ${line}\n`);
     }
     if (verbose && details.length > 0) {
@@ -367,9 +400,11 @@ export class InstallRunner {
       // 同时清理项目级与用户级配置中的 hook 条目。
       const {removedTotal, trouble} = this.stripHooksOf(impl, root, details);
       if (trouble.length > 0) {
-        failed.push({label: impl.label, reasons: trouble.map((line) => `原因：${line}`)});
+        failed.push({label: impl.label, reasons: trouble.map((line) => this.reasonLine(line))});
       } else {
-        if (removedTotal === 0) details.push(`${impl.label}：没有自有条目`);
+        if (removedTotal === 0) {
+          details.push(Lang.of().t(`${impl.label}: no entries written by capitalist`, `${impl.label}：没有 capitalist 写入的条目`));
+        }
         done.push(impl);
       }
       if (!opts.keepSkill) this.removeManualOf(impl, details, failed);
@@ -423,7 +458,7 @@ export class InstallRunner {
         // 没有项目级配置路径时不安装：写入用户级会使这台机器上所有会话均触发 hook。
         result.failed.push({
           id: impl.id,
-          message: "当前宿主只有用户级配置，已跳过（写用户级会污染所有会话的每次工具调用）",
+          message: "当前宿主只有用户级配置，已跳过（写入用户级会影响本机所有会话的每次工具调用）",
         });
         continue;
       }
@@ -481,7 +516,7 @@ export class InstallRunner {
    * impl 提供的文案可能已包含宿主名，直接拼接会出现重复的宿主名。
    */
   private withHost(impl: HostImpl, text: string): string {
-    return text.startsWith(impl.label) ? text : `${impl.label}：${text}`;
+    return text.startsWith(impl.label) ? text : this.joinLabel(impl.label, text);
   }
 
   // 前置校验：宿主名、可安装性、入口脚本。不通过时直接给出退出码。
@@ -492,30 +527,29 @@ export class InstallRunner {
     dryRun: boolean;
     verbose: boolean;
   } {
+    const lang = Lang.of();
     const {impls, unknown} = this.resolveHosts(opts.hosts);
     if (unknown.length > 0) {
-      process.stderr.write(
-        `✗ 未知的宿主：${unknown.join(" / ")}\n  可用：${AgentRegistry.of().all().map((impl) => impl.id).join(" | ")}\n`,
-      );
+      this.unknownHostNotice(unknown);
       return 1;
     }
 
     const installable = impls.filter((impl) => impl.install);
     if (installable.length === 0) {
-      process.stderr.write(
-        "✗ 没有检测到可安装的宿主\n" +
-        `  用 --agent 指定：${AgentRegistry.of().all().map((impl) => impl.id).join(" | ")}，或 --all 安装到全部已检测宿主\n`,
-      );
+      const ids = AgentRegistry.of().all().map((impl) => impl.id).join(" | ");
+      process.stderr.write(lang.t(
+        `✗ No installable host detected\n  Specify one with --agent: ${ids}, or use --all to install to every detected host\n`,
+        `✗ 未检测到可安装的宿主\n  用 --agent 指定：${ids}，或用 --all 安装到全部已检测的宿主\n`,
+      ));
       return 1;
     }
 
     const entry = this.hookEntryPath();
     if (!existsSync(entry)) {
-      process.stderr.write(
-        "✗ 安装失败\n" +
-        `  原因：入口脚本不存在（${entry}）\n` +
-        "  修复：在包目录执行 npm run build 后重试\n",
-      );
+      process.stderr.write(lang.t(
+        `✗ Install failed\n  Reason: hook entry script not found (${entry})\n  Fix: run npm run build in the package directory, then retry\n`,
+        `✗ 安装失败\n  原因：入口脚本不存在（${entry}）\n  修复：在包目录执行 npm run build 后重试\n`,
+      ));
       return 1;
     }
 
@@ -537,21 +571,27 @@ export class InstallRunner {
   ): void {
     const facet = impl.install;
     if (!facet) return;
+    const lang = Lang.of();
     // 未安装宿主时不预置配置：配置无对应读取方，且会在用户家目录创建空目录。
     if (!existsSync(join(homedir(), impl.configDir))) {
-      run.acc.notes.push(`${impl.label}：未检测到宿主，已跳过`);
+      run.acc.notes.push(lang.t(`${impl.label}: host not detected; skipped`, `${impl.label}：未检测到宿主，已跳过`));
       return;
     }
     const file = this.hookSettingsFile(impl, run.root);
     if (!file) {
-      run.acc.notes.push(`${impl.label}：没有项目级配置路径，已跳过`);
+      run.acc.notes.push(lang.t(
+        `${impl.label}: no project-level config path; skipped`,
+        `${impl.label}：没有项目级配置路径，已跳过`,
+      ));
       return;
     }
     try {
       const plan = facet.plan(ctx);
       const res = this.mergeSettings(file, plan, run.dryRun);
       run.acc.done.push(impl);
-      run.acc.details.push(`${impl.label}：${res.file}（新增 ${res.added} 条，保留原有 ${res.kept} 条）`);
+      run.acc.details.push(lang.t(
+        `${impl.label}: ${res.file} (added ${res.added}, kept ${res.kept})`,
+        `${impl.label}：${res.file}（新增 ${res.added} 条，保留原有 ${res.kept} 条）`,));
       // 前置条件记录安装完成后的待办步骤：不阻断安装，可在 --verbose 输出中查询。
       for (const p of facet.preconditions?.(ctx) ?? []) run.acc.notes.push(this.withHost(impl, p));
       const n = facet.notice?.() ?? null;
@@ -559,24 +599,28 @@ export class InstallRunner {
     } catch (err) {
       run.acc.failed.push({
         label: impl.label,
-        reasons: [`原因：${TextUtils.errText(err)}`],
+        reasons: [this.reasonLine(TextUtils.errText(err))],
       });
     }
   }
 
   // 自动纳管规则模板对应自然语言启动这一主要用法；缺少该模板时只能使用显式 capitalist start。
   private installWatchConfig(dryRun: boolean, acc: InstallAcc): void {
+    const lang = Lang.of();
     try {
       const created = this.ensureWatchConfig(dryRun);
-      if (created) acc.details.push(`自动纳管规则模板：${created}`);
+      if (created) acc.details.push(lang.t(`Auto-adopt rule template: ${created}`, `自动纳管规则模板：${created}`));
     } catch (err) {
       const target = HostPaths.of().watchConfigPath();
       acc.failed.push({
-        label: "自动纳管规则",
+        label: lang.t("Auto-adopt rules", "自动纳管规则"),
         reasons: [
-          `原因：${TextUtils.errText(err)}`,
-          `目标：${target}`,
-          `修复：确认 ${dirname(target)} 可写，或设 CAPITALIST_WATCH_CFG 指向可写路径后重试`,
+          this.reasonLine(TextUtils.errText(err)),
+          lang.t(`Target: ${target}`, `目标文件：${target}`),
+          lang.t(
+            `Fix: make the directory ${dirname(target)} writable, or point CAPITALIST_WATCH_CFG at a writable directory and retry`,
+            `修复：确认 ${dirname(target)} 目录可写，或将环境变量 CAPITALIST_WATCH_CFG 指向其他可写目录后重试`,
+          ),
         ],
       });
     }
@@ -584,33 +628,40 @@ export class InstallRunner {
 
   // 手册随安装投放：`npm i -g` 之后宿主要从自己的 skills 目录读到这份手册。
   private installManual(installable: HostImpl[], dryRun: boolean, acc: InstallAcc): void {
+    const lang = Lang.of();
+    const label = lang.t("Supervisor manual", "监工手册");
     try {
       const res = this.ensureSkillManual(installable, dryRun);
       // 逐条输出写入路径：宿主未读到手册时，可据此查询写入路径。
-      for (const p of res.placed) acc.details.push(`手册：${p}`);
-      if (res.cleaned.length > 0) acc.details.push(`旧版手册目录：已清理 ${res.cleaned.length} 处`);
-      for (const f of res.failed) acc.failed.push({label: "监工手册", reasons: [`原因：${f}`]});
+      for (const p of res.placed) acc.details.push(lang.t(`Manual: ${p}`, `手册路径：${p}`));
+      if (res.cleaned.length > 0) {
+        acc.details.push(lang.t(
+          `Legacy manual directories: ${res.cleaned.length} cleaned`,
+          `旧版手册目录：已清理 ${res.cleaned.length} 处`,
+        ));
+      }
+      for (const f of res.failed) acc.failed.push({label, reasons: [this.reasonLine(f)]});
     } catch (err) {
-      acc.failed.push({
-        label: "监工手册",
-        reasons: [`原因：${TextUtils.errText(err)}`],
-      });
+      acc.failed.push({label, reasons: [this.reasonLine(TextUtils.errText(err))]});
     }
   }
 
   // 收尾输出：成功清单、失败原因、--verbose 明细；返回退出码。
   private reportInstall(acc: InstallAcc, dryRun: boolean, verbose: boolean): number {
+    const lang = Lang.of();
     if (acc.done.length > 0) {
-      const label = acc.done.map((impl) => impl.label).join("、");
-      process.stdout.write(dryRun ? `（dry-run）将安装：${label}\n` : `✓ 安装成功：${label}\n`);
-      if (!dryRun) process.stdout.write("  重启宿主后生效\n");
+      const labels = acc.done.map((impl) => impl.label);
+      process.stdout.write(dryRun
+        ? lang.t(`(dry-run) Would install: ${labels.join(", ")}\n`, `（dry-run）将安装：${labels.join("、")}\n`)
+        : lang.t(`✓ Installed: ${labels.join(", ")}\n`, `✓ 安装成功：${labels.join("、")}\n`));
+      if (!dryRun) process.stdout.write(lang.t("  Restart the host for changes to take effect\n", "  重启宿主后生效\n"));
     } else if (acc.failed.length === 0) {
-      process.stderr.write("✗ 没有可安装的宿主\n");
+      process.stderr.write(lang.t("✗ No installable host detected\n", "✗ 未检测到可安装的宿主\n"));
       for (const line of acc.notes) process.stderr.write(`  ${line}\n`);
       return 1;
     }
     for (const f of acc.failed) {
-      process.stderr.write(`✗ 安装失败：${f.label}\n`);
+      process.stderr.write(lang.t(`✗ Install failed: ${f.label}\n`, `✗ 安装失败：${f.label}\n`));
       for (const line of f.reasons) process.stderr.write(`  ${line}\n`);
     }
     if (verbose && (acc.details.length > 0 || acc.notes.length > 0)) {
@@ -618,7 +669,7 @@ export class InstallRunner {
       for (const line of acc.details) process.stdout.write(`  - ${line}\n`);
       for (const line of acc.notes) process.stdout.write(`  - ${line}\n`);
     }
-    if (dryRun) process.stdout.write("\n（dry-run：以上改动未落盘）\n");
+    if (dryRun) process.stdout.write(lang.t("\n(dry-run: nothing above was written)\n", "\n（dry-run：以上改动均未落盘）\n"));
     return acc.failed.length > 0 ? 1 : 0;
   }
 
@@ -668,7 +719,7 @@ export class InstallRunner {
     const cleaned: string[] = [];
     const src = this.skillManualSource();
     if (!src) {
-      failed.push("找不到手册源文件（skill/SKILL.md）；包不完整，请重装 capitalist 后重试");
+      failed.push("找不到手册源文件（skill/SKILL.md），安装包可能不完整。请重新安装 capitalist 后重试。");
       return {placed, failed, cleaned};
     }
     const body = readFileSync(src, "utf8");

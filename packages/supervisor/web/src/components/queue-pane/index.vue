@@ -58,7 +58,10 @@ const supervisorTitle = computed(() => {
 
 
 // 暂停分类不提供清空：暂停任务的处理方式是唤醒或关闭，归档会使对应派单离开待办队列，语义与“清空列表”不同。
-const canClear = computed(() => filter.value !== "paused" && (counts.value[filter.value] || 0) > 0);
+// 待裁决同理：派单正等监工结论，归档后监工定位不到该派单，裁决会落空。
+const canClear = computed(
+  () => filter.value !== "paused" && filter.value !== "review" && (counts.value[filter.value] || 0) > 0,
+);
 const clearAsk = ref(false);
 
 // 清空只归档记录，不结束运行中的进程；数量按任务卡计算，与后端返回保持一致。
@@ -223,6 +226,8 @@ const FILTERS = computed(() => {
     {key: "all", label: tr("全部"), tone: ""},
     {key: "run", label: tr("运行中"), tone: "run"},
     {key: "queue", label: tr("排队"), tone: "warn"},
+    // 待裁决单独一类：等监工结论，与排队等名额不是同一件事。
+    {key: "review", label: tr("待裁决"), tone: "warn"},
     // 暂停分类在启动后固定列出，与队列状态无关。
     {key: "paused", label: tr("暂停中"), tone: "warn"},
     {key: "bad", label: tr("异常"), tone: "bad"},
@@ -270,6 +275,7 @@ const counts = computed(() => {
     all: numOr(s.total, 0),
     run: numOr(s.running, 0),
     queue: numOr(s.queued, 0),
+    review: numOr(s.review, 0),
     paused: numOr(s.paused, 0),
     bad: numOr(s.failed, 0),
     done: numOr(s.done, 0),
@@ -554,7 +560,7 @@ function clearConfirm(r) {
 // 卡片悬停显示结局原因、上下文与消耗，以空格分隔；消耗值统一由 spendOf 计算。
 function tipOf(t) {
   const parts = [];
-     // 状态位只有一个词，失败与取消的缘由放在悬停提示里，不必翻到右侧面板即可查看。
+  // 状态位只有一个词，失败与取消的缘由放在悬停提示里，不必翻到右侧面板即可查看。
   const why = String(t?.end_reason || "").trim();
   if (why) parts.push(tr("原因：{v}", {v: why}));
   const ctx = ctxOf(t);
@@ -597,8 +603,11 @@ const supervisorMeta = computed(() => {
   if (!s || !s.status) return "—";
   const alive = typeof s.running === "number" ? s.running : 0;
   const queued = typeof s.queued === "number" ? s.queued : 0;
+  const review = typeof s.tasks?.review === "number" ? s.tasks.review : 0;
   const bits = [alive > 0 ? tr("运行中 {n}", {n: alive}) : tr("空闲")];
   if (queued > 0) bits.push(tr("排队 {n}", {n: queued}));
+  // 待裁决数量单列：该状态不属于排队，卡片上写的是“待裁决”，计数需与卡片一致。
+  if (review > 0) bits.push(tr("待裁决 {n}", {n: review}));
   const used = supervisorUsage.value;
   if (used) bits.push(tr("累计 {v}", {v: used}));
   else if (s.usage && s.usage.unreported_runs > 0) bits.push(tr("累计：未上报"));

@@ -211,6 +211,10 @@ export class ThreadFlowService {
           ref: "",
           unread: false,
           thread: id,
+          // 技能随提问一同落盘，气泡按所选名单出标签；正文只保留用户原文。
+          ...(isAsk && Array.isArray((e as { skills?: unknown }).skills)
+            ? {skills: ((e as { skills: unknown[] }).skills ?? []).map((x) => String(x)).filter(Boolean)}
+            : {}),
           // 引用随事件原样下发，写入时已持久化，重建与实时发送同一规则。
           ...(isAsk && String((e as { quote?: unknown }).quote ?? "")
             ? {

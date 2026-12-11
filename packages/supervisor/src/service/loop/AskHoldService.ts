@@ -107,6 +107,8 @@ export class AskHoldService {
       holdSlot: true,
       // 这些派单需要保留状态等待答复后继续，停止进程会把暂停变成中断。
       stopWorkers: false,
+      // 来源记为问题挂起：答复解除之前，调度门闩移除也不应放行。
+      scope: "ask",
     });
     const tasks = [...new Set(ids.map((id) => AskHoldService.of().taskNoOf(id)))].filter((n) => n > 0);
     LedgerModel.of().recordEvent(root, "tasks_held_by_ask", {ask: askId, tasks, dispatches: ids});

@@ -31,7 +31,7 @@ export const RECOVER_ACTIONS = [
 ] as const;
 
 // 补救的下一步：执行一条指令，或说明监工做不到什么。
-export type Plan = {kind: "action"; cmd: string} | {kind: "escalate"; text: string};
+export type Plan = { kind: "action"; cmd: string } | { kind: "escalate"; text: string };
 
 export class DirectiveRecoveryService {
   private static instance: DirectiveRecoveryService | null = null;
@@ -155,7 +155,7 @@ export class DirectiveRecoveryService {
     return {kind: "action", cmd};
   }
 
-  private enqueue(job: {root: string; d: SupervisorDirective; cmd: string; n: number; reason: string}): void {
+  private enqueue(job: { root: string; d: SupervisorDirective; cmd: string; n: number; reason: string }): void {
     const {root, d, cmd, n, reason} = job;
     const action = /^([a-z]+)\b/i.exec(cmd)?.[1]?.toLowerCase() ?? "";
     const arg = cmd.slice(action.length).trim();
@@ -187,7 +187,7 @@ export class DirectiveRecoveryService {
   }
 
   // 达到上限或模型明确做不到：将卡点写进监工流，用户在此回复一条指令即可继续。
-  private escalate(job: {root: string; d: SupervisorDirective; reason: string; n: number; text?: string}): void {
+  private escalate(job: { root: string; d: SupervisorDirective; reason: string; n: number; text?: string }): void {
     const {root, d, reason, n, text} = job;
     const head = `${TermsService.of().zhCommandLabel(d.action || "")} ${d.arg || ""}`.trim();
     const tried = n > 0 ? `已换做法补救 ${n} 次仍未成功，` : "";

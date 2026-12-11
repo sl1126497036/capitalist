@@ -53,6 +53,8 @@ export class DispatchWriteModel {
         paused_at: new Date().toISOString(),
         paused_by: by,
         paused_reason: reason,
+        // 按单条派单暂停处理：调度门闩解除时不应一并放行，需由显式唤醒解除。
+        paused_scope: "dispatch",
       } as Dispatch;
       changed = true;
       return rows;
@@ -77,6 +79,7 @@ export class DispatchWriteModel {
       delete next.paused_at;
       delete next.paused_by;
       delete next.paused_reason;
+      delete next.paused_scope;
       delete next.paused_from;
       delete next.slot_held;
       if (from === DISPATCH_STATUS.failed) {
@@ -119,8 +122,8 @@ export class DispatchWriteModel {
    */
   sweepReported(
     root: string,
-    opts: {maxAgeMs?: number; awaiting?: ReadonlySet<string>; cap?: number} = {},
-  ): {reopened: Dispatch[]; capped: Dispatch[]} {
+    opts: { maxAgeMs?: number; awaiting?: ReadonlySet<string>; cap?: number } = {},
+  ): { reopened: Dispatch[]; capped: Dispatch[] } {
     const maxAgeMs = opts.maxAgeMs ?? 10 * 60_000;
     const cap = opts.cap ?? STALE_SWEEP_LIMIT;
     const awaiting = opts.awaiting ?? new Set<string>();
@@ -206,7 +209,7 @@ export class DispatchWriteModel {
     root: string,
     id: string,
     status: typeof DISPATCH_STATUS.done | typeof DISPATCH_STATUS.failed,
-    opts: {note?: string; by?: string} = {},
+    opts: { note?: string; by?: string } = {},
   ): Dispatch | null {
     const {note, by = ACTOR.supervisor} = opts;
     const got = DispatchModel.of().mutateRow(root, id, (cur) => {
@@ -225,6 +228,7 @@ export class DispatchWriteModel {
       delete next.paused_at;
       delete next.paused_by;
       delete next.paused_reason;
+      delete next.paused_scope;
       delete next.paused_from;
       delete next.slot_held;
       return next;
@@ -283,6 +287,7 @@ export class DispatchWriteModel {
       delete next.paused_at;
       delete next.paused_by;
       delete next.paused_reason;
+      delete next.paused_scope;
       delete next.paused_from;
       delete next.slot_held;
       return next;
@@ -303,7 +308,7 @@ export class DispatchWriteModel {
         status: DISPATCH_STATUS.open,
         wake_at: now,
         ...(note ? {note} : {}),
-      } as Dispatch & {wake_at?: string; by?: string};
+      } as Dispatch & { wake_at?: string; by?: string };
       delete next.done_at;
       // 重新排队之后“谁结束的”不再成立，由下一个终态重新写入。
       delete next.by;

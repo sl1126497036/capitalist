@@ -33,7 +33,7 @@ export class GroundingPromptService {
         ? `  4. 本派单作用对象为文件时：文件的修改时间晚于本派单创建时刻 ${at.iso}，按最新内容处理，不按旧快照覆盖。`
         : "  4. 本派单作用对象为文件时：文件在本派单创建之后被修改过，按最新内容处理，不按旧快照覆盖。",
       "  5. 现状与派单描述冲突、或读后无法对应：按【六】申报并写明冲突点，不猜测处理；",
-      "     还能继续做的用 capitalist notify question，必须停下等说法的用 capitalist ask（先交监工，监工判断不了才转用户）。",
+      "     还能继续推进的用 capitalist notify question，必须停下等待裁决的用 capitalist ask（先交监工，监工无法判断时再转用户）。",
     ];
   }
 }

@@ -53,12 +53,14 @@ export function stateRowBase(ctx) {
   }
   if (live.tone === "warn") return {text: live.text, bad: false, warn: true, dots: false};
   /*
-   * 结局以派单记录为准，排在过程文案之前：结束码非空时状态条只报结局与原因，
-   * 不再复述进程最后一帧动作，否则同一派单在卡片与状态条上会出现两种说法。
+   * 结局取派单记录，避免同一派单在卡片与状态条上出现两种说法。
+   * 等待回复期间不显示结局：已结束的会话接入新消息后由原会话续答，
+   * 状态条此时应显示过程文案（正在续接会话、正在生成回复），否则会一直停在“已完成”。
    */
   if (!supervisor && thread) {
     const end = endOf(thread);
-    if (end.kind) {
+    const replying = talkBusy.has(sel) || typing;
+    if (end.kind && !replying) {
       // 操作人只属于完成与取消，原因属于失败与等待；两者用括号并排，避免拼出不通顺的句子。
       const bits = [actorNote(thread).replace(/^，/, ""), String(thread.end_reason || "").trim()].filter(Boolean);
       return {
@@ -123,11 +125,11 @@ export function stateRowBase(ctx) {
   if (s === "queued") return null;
   // 暂停态与左栏任务卡共用同一词条：暂停中的派单既未运行也未退出，气泡显示等待唤醒状态。
   if (s === "paused") return {text: tr("暂停中"), bad: false, warn: true, dots: false};
-  // 会话结束后发起的新提问仍在等待回复，状态条保持生成中。
-  if (talkBusy.has(sel)) {
+  // 会话结束后发起的新提问仍在等待回复，状态条保持生成中；会话存活且最近动作未超时（typing）同样按生成中处理。
+  if (talkBusy.has(sel) || typing) {
     return {text: tr("正在生成回复"), bad: false, warn: false, run: true, dots: true};
   }
-     // 结束态已在上面按结束码给出，余下的只是记录缺失时的兜底。
+  // 结束态已按结束码给出，余下的只是记录缺失时的兜底。
   return {text: tr("进程已退出"), bad: false, warn: false, dots: false};
 }
 

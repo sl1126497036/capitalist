@@ -77,13 +77,14 @@ export {ThreadRowsService} from "./ThreadRowsService";
 
 // ---- 分桶与计数 ----
 
-export type TaskBucket = "run" | "queue" | "paused" | "bad" | "done" | "canceled";
+export type TaskBucket = "run" | "queue" | "review" | "paused" | "bad" | "done" | "canceled";
 
 
 // 与界面筛选项同一套词，避免同一状态出现两种叫法。
 export const TASK_BUCKET_WORD: Record<TaskBucket, string> = {
   run: "运行中",
   queue: "排队",
+  review: "待裁决",
   paused: "暂停中",
   bad: "异常",
   done: "已完成",
@@ -95,6 +96,7 @@ export const TASK_BUCKET_WORD: Record<TaskBucket, string> = {
 export const TASK_BUCKETS: readonly TaskBucket[] = [
   "run",
   "queue",
+  "review",
   "paused",
   "bad",
   "done",
@@ -111,6 +113,8 @@ export interface TaskCounts {
   total: number;
   running: number;
   queued: number;
+  // 待裁决：进程已上报、等监工结论。与排队分开计，两者等待的对象不同。
+  review: number;
   paused: number;
   failed: number;
   done: number;

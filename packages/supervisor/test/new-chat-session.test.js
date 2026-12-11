@@ -14,6 +14,7 @@ const {CommandRouterService} = require("../dist/service/board/command/CommandRou
 
 const {ReloadPathsModel} = require("../dist/model/context/ReloadPathsModel.js");
 const {ReloadCompareService} = require("../dist/service/context/ReloadCompareService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-session-"));
   for (const d of [

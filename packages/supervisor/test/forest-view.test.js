@@ -11,6 +11,7 @@ const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-forest-view-"));
   RootInitModel.of().createTaskRoot({target: "工作树看板", policySpec: "minimal", root: base});

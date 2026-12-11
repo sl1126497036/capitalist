@@ -49,7 +49,12 @@ test("带引用插话：落盘取回被引原文，领取时编号与原文一�
   const root = sandbox();
   const ref = seedDispatch(root);
 
-  const r = CommandRouterService.of().runCommand(root, {action: "say", id: "u1/s1", text: "照引用那条的正文来", quote: ref});
+  const r = CommandRouterService.of().runCommand(root, {
+    action: "say",
+    id: "u1/s1",
+    text: "照引用那条的正文来",
+    quote: ref
+  });
   assert.equal(r.ok, true, `登记失败：${JSON.stringify(r)}`);
 
   const [rec] = DirectivesModel.of().listDirectives(root);
@@ -97,7 +102,13 @@ test("带引用的插话同样唤醒已结束的派单", () => {
   const root = sandbox();
   const ref = seedDispatch(root, {status: "done"});
 
-  const r = CommandRouterService.of().runCommand(root, {action: "say", id: "u1/s1", shard: "s1", text: "继续改", quote: ref});
+  const r = CommandRouterService.of().runCommand(root, {
+    action: "say",
+    id: "u1/s1",
+    shard: "s1",
+    text: "继续改",
+    quote: ref
+  });
   assert.equal(r.ok, true);
   assert.equal(r.woke, "D-quote1", "带引用的插话须经与普通插话相同的唤醒路径");
   assert.equal(DispatchReadsModel.of().readDispatches(root)[0].status, "open", "原派单应恢复为 open 续跑");

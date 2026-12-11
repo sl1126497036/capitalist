@@ -71,11 +71,11 @@ test("结局说明：只有失败与等待重派带理由", () => {
   );
 });
 
-test("分桶：失败归异常，等裁决与等重派归排队", () => {
+test("分桶：失败归异常，等裁决单独一档，等重派归排队", () => {
   assert.strictEqual(S.bucketOfEnd("done"), "done");
   assert.strictEqual(S.bucketOfEnd("canceled"), "canceled");
   assert.strictEqual(S.bucketOfEnd("failed"), "bad");
-  assert.strictEqual(S.bucketOfEnd("judging"), "queue");
+  assert.strictEqual(S.bucketOfEnd("judging"), "review", "等监工给结论，与排队等名额不是同一件事");
   assert.strictEqual(S.bucketOfEnd("retry"), "queue");
   assert.strictEqual(S.bucketOfEnd(""), "", "没有结局时不参与分桶");
   /* 没有派单记录可查时按异常显示，不再把 exited 视为已完成。 */

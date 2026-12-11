@@ -317,7 +317,7 @@ const queuePane = store.queuePane;
 
   <!-- 任务树看板 Teleport 到 body；关闭时不发送请求。 -->
   <ForestPane :root="root" :open="forestOpen" @close="forestOpen = false"/>
-    <!-- 会话历史同样 Teleport；只读接口，打开时才获取。功能尚未完成，入口由 lib/features.js 关闭。 -->
+  <!-- 会话历史同样 Teleport；只读接口，打开时才获取。功能尚未完成，入口由 lib/features.js 关闭。 -->
   <HistoryPane v-if="HISTORY_PANE" :root="root" :open="historyOpen" @close="historyOpen = false"/>
 </template>
 
@@ -339,8 +339,8 @@ const queuePane = store.queuePane;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-     /* 左右两栏各自是完整圆角卡片，卡片顶边即分隔线；不再绘制整行横线，
-     否则会与两张卡片的边框形成两条平行线。底部留白使卡片下圆角不被窗口裁切。 */
+  /* 左右两栏各自是完整圆角卡片，卡片顶边即分隔线；不再绘制整行横线，
+  否则会与两张卡片的边框形成两条平行线。底部留白使卡片下圆角不被窗口裁切。 */
   padding-bottom: var(--s10);
 }
 
@@ -572,8 +572,12 @@ const queuePane = store.queuePane;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #4ec9a0) 18%, transparent);
 }
 
+/*
+ * 失败档取主题的 --bad：浮层底色跟 --raise 走，浅色主题下写死的浅红字压在近白底上读不出来。
+ * 三套主题里 --bad 都是深红系（浅色 #bf3a2c / #d33a2b，深色 #f0563f），字色与底色始终分得开。
+ */
 .page-toast.bad {
-  color: #ff9c9c;
+  color: var(--bad, #bf3a2c);
 }
 
 .page-toast.bad::before {

@@ -15,12 +15,20 @@ const CARDS = pathToFileURL(join(__dirname, "..", "web", "src", "store", "cards.
 /** 最小 DOM 桩：vue 运行时装在导入期会建模板容器，本用例不渲染组件。 */
 function fakeDoc() {
   return {
-    documentElement: {setAttribute: () => {}, style: {}},
-    createElement: () => ({style: {}, setAttribute: () => {}, appendChild: () => {}}),
+    documentElement: {
+      setAttribute: () => {
+      }, style: {}
+    },
+    createElement: () => ({
+      style: {}, setAttribute: () => {
+      }, appendChild: () => {
+      }
+    }),
     createTextNode: () => ({}),
     createComment: () => ({}),
     querySelector: () => null,
-    addEventListener: () => {},
+    addEventListener: () => {
+    },
   };
 }
 
@@ -31,7 +39,8 @@ function fakeStore() {
     shown,
     store: {
       postJson: async () => ({ok: true, data: {effective: "监工对话已换新会话"}}),
-      load: async () => {},
+      load: async () => {
+      },
       showToast: (text, bad) => shown.push({text, bad}),
       setNotice: (n) => shown.push({notice: n}),
       rebuildMessages: () => shown.push({rebuilt: true}),
@@ -45,7 +54,8 @@ test("新建会话：请求期间铺整页蒙版，响应后撤除", async () =>
   const {installCards} = await import(CARDS);
   installCards(store);
 
-  let release = () => {};
+  let release = () => {
+  };
   store.postJson = () => new Promise((r) => {
     release = () => r({ok: true, data: {effective: "监工对话已换新会话（x）"}});
   });
@@ -76,7 +86,8 @@ test("蒙版期间挡掉重复点击：再来一次直接忽略", async () => {
   const {installCards} = await import(CARDS);
   installCards(store);
   let calls = 0;
-  let release = () => {};
+  let release = () => {
+  };
   store.postJson = () => {
     calls += 1;
     return new Promise((r) => {

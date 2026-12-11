@@ -39,7 +39,14 @@ function seed(root) {
   });
   DispatchWriteModel.of().appendDispatch(root, {id: "3-3", ...base, status: "open"});
   DispatchWriteModel.of().appendDispatch(root, {
-    id: "4-1", ...base, lineage: "4-1", title: "另一件事", shard: "s4", status: "canceled", done_at: at, by: "supervisor", note: "监工作废",
+    id: "4-1", ...base,
+    lineage: "4-1",
+    title: "另一件事",
+    shard: "s4",
+    status: "canceled",
+    done_at: at,
+    by: "supervisor",
+    note: "监工作废",
   });
 }
 

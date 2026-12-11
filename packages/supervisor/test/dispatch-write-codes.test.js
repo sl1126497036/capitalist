@@ -18,6 +18,7 @@ const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {DispatchPatchModel} = require("../dist/model/dispatch/DispatchPatchModel.js");
 const {DispatchModel} = require("../dist/model/record/DispatchModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-codes-"));
   RootInitModel.of().createTaskRoot({target: "写失败码测试", policySpec: "minimal", root: base});

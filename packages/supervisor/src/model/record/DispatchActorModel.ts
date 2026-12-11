@@ -36,7 +36,7 @@ export class DispatchActorModel {
   }
 
   /** 用户发起的取消：监工不得自动重派，除非用户明确要求。 */
-  isUserCanceled(d: ActorFields & {status?: unknown}): boolean {
+  isUserCanceled(d: ActorFields & { status?: unknown }): boolean {
     if (DispatchStatusModel.of().canonical(String(d.status ?? "")) !== DISPATCH_STATUS.canceled) return false;
     return DispatchActorModel.of().actorOf(d) === ACTOR.user;
   }

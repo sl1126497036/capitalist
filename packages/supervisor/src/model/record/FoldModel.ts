@@ -145,8 +145,6 @@ const DISPATCH_SOURCE = "inbox/dispatch.jsonl";
 const REPORT_SOURCE = "mq/reports.jsonl";
 const DIRECT_SOURCE = "ledger/direct.jsonl";
 
-// ---------- 路径与 lane ----------
-
 // ---------- 索引 ----------
 
 export interface IndexState {
@@ -179,28 +177,6 @@ const SECTION_ORDER: readonly { type: FoldItemType; title: string }[] = [
   {type: "failure", title: "失败"},
   {type: "open", title: "未完成"},
 ];
-
-// ---------- 单点写入 ----------
-
-// ---------- 读取 ----------
-
-// ---------- 列表与检索 ----------
-
-/**
- * 列表：默认每个 lane 只给最新一代；指定 `lane` 时给该 lane 全部代次。
- *
- * 只读索引，不读摘要正文。`limit` 默认 20，上限 200。
- */
-
-/**
- * 检索：大小写不敏感的子串匹配，匹配面为条目正文与 `head`。
- *
- * 同一 `fold_id` 只返回一次；墓碑命中时返回墓碑行，`hit` 为空串。
- */
-
-// ---------- 文件删除与盘点 ----------
-
-// ---------- 归档目录 ----------
 
 export class FoldModel {
   private static instance: FoldModel | null = null;

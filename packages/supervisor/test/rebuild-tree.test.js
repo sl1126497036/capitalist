@@ -12,6 +12,7 @@ const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {RebuildTreeRules} = require("../dist/model/rules/RebuildTreeRules.js");
 const {TreeRebuildService} = require("../dist/service/loop/TreeRebuildService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-rebuild-"));
   RootInitModel.of().createTaskRoot({target: "存量重建树", policySpec: "minimal", root: base});

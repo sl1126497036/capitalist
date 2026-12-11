@@ -32,6 +32,11 @@ export class FoldQueryModel {
     return Number.isFinite(t) ? t : 0;
   }
 
+  /**
+   * 列表：默认每个 lane 只返回最新一代；指定 `lane` 时返回该 lane 全部代次。
+   *
+   * 只读索引，不读摘要正文。`limit` 默认 20，上限 200。
+   */
   listFolds(root: string, opts: ListOpts = {}): FoldIndexRow[] {
     const state = FoldModel.of().readIndexState(root, Boolean(opts.includeArchived));
     const since = this.sinceMs(opts.since);
@@ -64,6 +69,11 @@ export class FoldQueryModel {
       .slice(0, limit);
   }
 
+  /**
+   * 检索：大小写不敏感的子串匹配，匹配面为条目正文与 `head`。
+   *
+   * 同一 `fold_id` 只返回一次；墓碑命中时返回墓碑行，`hit` 为空串。
+   */
   searchFolds(root: string, keyword: string, opts: ListOpts = {}): SearchHit[] {
     const q = String(keyword ?? "").trim().toLowerCase();
     if (!q) return [];

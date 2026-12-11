@@ -8,13 +8,14 @@
 import {CustomPolicyRules} from "../../../model/rules/CustomPolicyRules";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
+import {DirectService} from "../../channel/DirectService";
 import {MqModel} from "../../../model/dispatch/MqModel";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {EventIndexService} from "./EventIndexService";
 import {MessageLogsService} from "./MessageLogsService";
 import {ThreadMessage} from "./MessageSnapshotService";
 import {SourcesService, LIMITS as SOURCES_LIMITS} from "./SourcesService";
-import {ThreadContext, ThreadMessageOptions, ThreadMessageProjection} from "./ThreadMessageProjection";
+import {ThreadContext, ThreadMessageOptions, ThreadMessageProjection, batchKeyOf} from "./ThreadMessageProjection";
 
 export class MessageStreamService {
   private static instance: MessageStreamService | null = null;
@@ -75,6 +76,17 @@ export class MessageStreamService {
     }
 
     /*
+     * 批次动作：监工指令卡上写着每条指令做什么，早期插话记录没有该字段。
+     * 按批次回查一遍，投影才能为这类插话标出「追加」等动作，而不用从正文反推。
+     */
+    const batchActions = new Map<string, string>();
+    for (const r of DirectService.of().listSupervisorDirectives(root)) {
+      const action = String(r.action ?? "").trim();
+      const key = batchKeyOf(r);
+      if (action && key && !batchActions.has(key)) batchActions.set(key, action);
+    }
+
+    /*
      * 事件不再整段读进两张表：按派单、进程向记录索引取行，取到哪条由投影决定。
      * 固定尾部窗口会把较早派单的事件挤出去，会话里的申报、回报与裁决随之消失。
      */
@@ -97,6 +109,7 @@ export class MessageStreamService {
       dispatches,
       workers,
       directives,
+      batchActions,
       eventsByDispatch: {
         get: (id) => [...index.byDispatch(root, id), ...(triageByDispatch.get(id) ?? [])],
       },

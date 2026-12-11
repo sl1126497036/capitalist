@@ -10,6 +10,7 @@ const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {AttachmentsRules} = require("../dist/model/rules/AttachmentsRules.js");
 const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-attlimit-"));
   RootInitModel.of().createTaskRoot({target: "附件不设上限", policySpec: "minimal", root: base});

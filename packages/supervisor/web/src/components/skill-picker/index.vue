@@ -51,7 +51,7 @@ async function load() {
   loading.value = true;
   note.value = "";
   try {
-         // 读取失败不应被当作“没有技能”：请求入口弹窗说明原因，本模块保留上一次清单，并在提示中就地写明。
+    // 读取失败不应被当作“没有技能”：请求入口弹窗说明原因，本模块保留上一次清单，并在提示中就地写明。
     const data = await apiGet("./api/skills", {quiet: false});
     list.value = Array.isArray(data?.skills) ? data.skills : [];
   } catch (e) {

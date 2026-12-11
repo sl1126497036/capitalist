@@ -34,7 +34,6 @@ export const MQ_NEEDS = Object.freeze({
 export type MqNeeds = (typeof MQ_NEEDS)[keyof typeof MQ_NEEDS];
 
 
-
 // 一条申报。
 export interface MqMessage {
   id: string;
@@ -118,12 +117,11 @@ export class MqModel {
     }
   }
 
-  // 记下消费位置。只前进，不回退，重放旧消息会将已处理过的结论再执行一次。
   /*
    * 该申报是否进判定。展示层也按同一判据区分「等结论」与「不必回」，
-   * 否则同一条规则会在两处各写一份，进度类申报会一直挂着待办。
+   * 否则同一条规则会在两处重复实现，进度类申报会一直挂着待办。
    */
-  needsTriage(m: {kind?: unknown; severity?: unknown; needs?: unknown}): boolean {
+  needsTriage(m: { kind?: unknown; severity?: unknown; needs?: unknown }): boolean {
     if (m.needs === MQ_NEEDS.decision || m.needs === MQ_NEEDS.intervention) return true;
     if (m.severity === MQ_SEVERITY.warn || m.severity === MQ_SEVERITY.critical) return true;
     return new Set(["stuck", "risk", "deviation", "quality", "done", "question"]).has(String(m.kind));
@@ -133,11 +131,12 @@ export class MqModel {
    * 申报的受理状态：申报在等监工答复，有 `mq_triage` 即为已答复。
    * 进度类申报不进判定，永远等不到答复，不挂待办。
    */
-  receiptState(m: {kind?: unknown; severity?: unknown; needs?: unknown}, triaged: boolean): string {
+  receiptState(m: { kind?: unknown; severity?: unknown; needs?: unknown }, triaged: boolean): string {
     if (triaged) return "done";
     return this.needsTriage(m) ? "pending" : "";
   }
 
+  // 记录消费位置。游标只前进、不回退，重放旧消息会把已处理的结论再执行一次。
   commitCursor(root: string, offset: number): void {
     const cur = MqModel.of().readCursor(root);
     if (offset <= cur) return;
@@ -150,13 +149,10 @@ export class MqModel {
   }
 
   /**
-   * 读尚未消费的申报，并给出新的消费位置。
+   * 读游标之后的申报，并返回新的消费位置。
    *
    * 逐行解析：畸形行跳过但不阻断后续行，同时报出“跳过了几行”。一条损坏的记录
    * 不该让整批申报均无法读取，也不应被静默忽略。
-   */
-  /**
-   * 读游标之后的申报。
    *
    * `from` 用于临时抬高读取位置：判定尚未得出结论时，落盘游标要保持在原处，但同一批不该每轮重读。
    */

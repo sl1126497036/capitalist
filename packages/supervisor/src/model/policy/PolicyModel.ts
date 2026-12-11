@@ -65,8 +65,6 @@ export type PolicySource =
   | { ok: true; file: string; raw: string; policy: Policy; mtimeMs: number }
   | { ok: false; error: string };
 
-// 租约的展示与告警信息，供 `capitalist status` 消费。
-
 export class PolicyModel {
   private static instance: PolicyModel | null = null;
 

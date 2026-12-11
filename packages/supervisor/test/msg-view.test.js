@@ -19,7 +19,12 @@ const REPLY =
   BODY;
 
 test("落成指令：叙述条不下发", () => {
-  const out = MsgViewService.of().supervisorReplyView({reply: REPLY, acted: true, applied: "已加入队列", dispatch_text: BODY});
+  const out = MsgViewService.of().supervisorReplyView({
+    reply: REPLY,
+    acted: true,
+    applied: "已加入队列",
+    dispatch_text: BODY
+  });
   assert.equal(out, "", "叙述不能单独成条，结构记录已经在流里");
 });
 
@@ -46,7 +51,12 @@ function scratch() {
 test("一次派单只有一条结构记录，补充说明并入这条结构记录；实时与重建一致", () => {
   const root = scratch();
   try {
-    const w = DirectService.of().appendSupervisorDirective(root, {action: "dispatch", arg: BODY, confirm: true, via: "capitalist"});
+    const w = DirectService.of().appendSupervisorDirective(root, {
+      action: "dispatch",
+      arg: BODY,
+      confirm: true,
+      via: "capitalist"
+    });
     assert.ok(w.ok, w.ok ? "" : w.error);
     const directiveId = w.ok ? w.rec.id : "";
     LedgerModel.of().recordEvent(root, "supervisor_reply", {

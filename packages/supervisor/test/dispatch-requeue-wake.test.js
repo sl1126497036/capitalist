@@ -18,6 +18,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {CmdQuoteService} = require("../dist/service/board/command/CmdQuoteService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-requeue-"));
   RootInitModel.of().createTaskRoot({target: "唤醒测试", policySpec: "minimal", root: base});

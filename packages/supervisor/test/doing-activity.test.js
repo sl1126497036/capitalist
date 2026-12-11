@@ -13,7 +13,10 @@ const toolResult = () => line({
 });
 
 test("模型正在写正文 -> reply", () => {
-  const parts = WorkerLogService.of().parseWorkerLog([assistant([{type: "text", text: "这一单已经改完。"}])], {stream: true});
+  const parts = WorkerLogService.of().parseWorkerLog([assistant([{
+    type: "text",
+    text: "这一单已经改完。"
+  }])], {stream: true});
   assert.deepStrictEqual(parts.lastAction, {phase: "reply", tool: "", command: ""});
   assert.strictEqual(ActivityService.of().doingOfAction(parts.lastAction), "reply");
 });
@@ -88,7 +91,10 @@ test("测试 / 构建命令的识别只认明确入口，不把普通脚本猜�
 });
 
 test("监工活动：按正在执行的动作出词，指令与待答申报依次兜底，最后才是空闲", () => {
-  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: "triage"}), {kind: "analyze", action: "triage"});
+  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: "triage"}), {
+    kind: "analyze",
+    action: "triage"
+  });
   assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: "chat", hasPendingReceipt: true}), {
     kind: "reply",
     action: "chat",
@@ -106,7 +112,10 @@ test("监工活动：按正在执行的动作出词，指令与待答申报依�
     kind: "analyze",
     action: "triage",
   });
-  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: ""}), {kind: "idle", action: ""}, "没有动作就是空闲，不臆造动作");
+  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: ""}), {
+    kind: "idle",
+    action: ""
+  }, "没有动作就是空闲，不臆造动作");
 });
 
 test("监工活动：队列清空后写总结单独成档，不被答复顶掉", () => {
@@ -114,7 +123,11 @@ test("监工活动：队列清空后写总结单独成档，不被答复顶掉",
     kind: "summary",
     action: "summary",
   });
-  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: "summary", hasPendingReceipt: true, running: 0}), {
+  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({
+    action: "summary",
+    hasPendingReceipt: true,
+    running: 0
+  }), {
     kind: "summary",
     action: "summary",
   });

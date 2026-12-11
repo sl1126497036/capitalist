@@ -69,7 +69,14 @@ function flood(r, bytes = 900_000) {
   const pad = "x".repeat(80);
   const rows = [];
   for (let i = 0; rows.length * 140 < bytes; i += 1) {
-    rows.push(JSON.stringify({at: new Date().toISOString(), at_ts: Date.now() / 1000, event: "supervisor_tick", kind: "supervisor_tick", n: i, pad}));
+    rows.push(JSON.stringify({
+      at: new Date().toISOString(),
+      at_ts: Date.now() / 1000,
+      event: "supervisor_tick",
+      kind: "supervisor_tick",
+      n: i,
+      pad
+    }));
   }
   appendFileSync(file, `${rows.join("\n")}\n`);
   return statSync(file).size;

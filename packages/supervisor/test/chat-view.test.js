@@ -210,13 +210,40 @@ test("⑫ 监工发给工作进程的派单与答复靠右，对用户的回话�
     {kind: "verdict", event: "mq_message", role: "worker", text: "核对任务根现状后按清单执行", expect: "mqin"},
     {kind: "verdict", event: "mq_triage", text: "处理结论：通过", expect: "supervisorcmd"},
     {kind: "verdict", event: "worker_start", text: "开始执行 #96-2", expect: "sys"},
-    {kind: "say", text: "已转告工作进程", expect: "supervisorsay"},
+    /*
+     * 对话层下发的追加：落盘时只写 kind: "say"，收件人靠编号方向段 `S2W` 认。
+     * 早期记录没有 audience 字段，只看 kind 会当成对用户的回话排到左侧。
+     */
+    {kind: "say", id: "158-S2W-1796991038504", text: "验证阶段禁止执行全量测试", expect: "supervisorcmd"},
   ];
   for (const c of cases) {
     const m = msg({thread: "88-P1", ...c});
     assert.equal(chatView.cls(m, {supervisor: false}), c.expect, `${c.kind}/${c.event || "-"} 在进程面板的类别`);
   }
   assert.equal(chatView.cls(msg({kind: "dispatch"}), {supervisor: true}), "supervisorsay", "监工面板里派单是监工发出的话");
+  // 监工面板只有用户的话靠右：监工发给工作进程的指令也归到监工这一侧。
+  assert.equal(
+    chatView.cls(msg({
+      kind: "say",
+      id: "163-S2W-1796991035352",
+      text: "追加 验证阶段禁止执行全量测试"
+    }), {supervisor: true}),
+    "supervisorsay",
+    "监工面板里发给工作进程的指令仍留在左侧",
+  );
+  // 投影对缺 audience 的记录一律写 "user"，进程面板按方向段再认一次收件人。
+  const legacy = chatView.viewOf(
+    [msg({
+      thread: "88-P1",
+      kind: "say",
+      id: "158-S2W-1796991038504",
+      audience: "user",
+      text: "验证阶段禁止执行全量测试"
+    })],
+    {supervisor: false},
+  );
+  assert.equal(legacy[0].c, "supervisorcmd", "历史记录缺 audience 时仍按方向段排到发件一侧");
+  assert.equal(chatRows.placementOf(legacy[0]), "end");
   assert.equal(chatRows.sideOf("supervisorcmd"), "capitalist", "右侧消息仍归监工一侧，换侧时分隔线照常出现");
   assert.equal(chatRows.bubblePlacement("supervisorcmd"), "end");
   assert.equal(chatRows.sideOf("mqin"), "worker", "申报靠工作进程一侧");
@@ -250,7 +277,13 @@ test("⑬ 转发给工作进程的话按收件方排列，前缀在进程面板�
 test("⑭ 身份一处算定：消息与播报可引用，工作进程的过程输出不挂图标", () => {
   const record = msg({id: "98-1", kind: "verdict", event: "supervisor_cmd", no: "98", text: "已派单"});
   const event = msg({id: "98-proc-1796000000000-event-1", view: true, no: "98", kind: "verdict", text: "进程提醒"});
-  const plain = msg({id: "S0-proc-1796000000000-event-1", view: true, kind: "say", event: "supervisor_reply", text: "复核发现缺口"});
+  const plain = msg({
+    id: "S0-proc-1796000000000-event-1",
+    view: true,
+    kind: "say",
+    event: "supervisor_reply",
+    text: "复核发现缺口"
+  });
   const out = msg({id: "98-proc-1796000000000-say-1", view: true, role: "worker", kind: "say", text: "输出一段"});
   const line = msg({id: "19-S2U-1796000000000", kind: "say", text: "监工回话"});
   const view = chatView.viewOf([record, event, plain, out, line], {supervisor: false});

@@ -112,7 +112,7 @@ export class ProcCommand {
     if (!Number.isFinite(startedAt) || !Number.isFinite(dispatchedAt) || startedAt <= dispatchedAt) {
       return Lang.of().t(
         `Same supervisor instance (pid ${capitalist?.pid ?? "?"}, started ${capitalist?.started_at ?? "unknown"}); no restart since this dispatch`,
-        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${capitalist?.started_at ?? "未知"}），派单之后未重启`,
+        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${capitalist?.started_at ?? "未知"}），本派单创建后未重启`,
       );
     }
     return "";
@@ -217,8 +217,9 @@ export class ProcCommand {
     if (outcomeRaw && outcomes.length === 0) {
       OutputUtils.die(
         Lang.of().t(
-          ` The outcome must be one of ${DIRECTIVE_OUTCOMES.join(" / ")} (a colon and a short note are allowed).`,
-          'outcome 格式不对。请写作 --outcome "<编号>=done"，多条用分号隔开；' +
+          `Invalid --outcome value. Write it as --outcome "<ref>=done"; separate multiple entries with semicolons.\n` +
+          `The outcome must be one of ${DIRECTIVE_OUTCOMES.join(" / ")} (a colon and a short note are allowed).`,
+          '--outcome 格式不对。请写作 --outcome "<编号>=done"，多条用分号隔开；' +
           `结论只能是 ${DIRECTIVE_OUTCOMES.join(" / ")}（可在结论后用冒号补充说明）。`,
         ),
       );
@@ -286,8 +287,8 @@ export class ProcCommand {
     for (const x of pending) {
       OutputUtils.write(`  - [${DirectiveRefRules.of().directiveShortRef(x)}] ${String(x.text ?? "").slice(0, 140)}\n`);
     }
-    OutputUtils.write(Lang.of().t('Report one outcome per directive, then run capitalist report --outcome "<ref>=done":\n', "逐条回报结论后再执行 capitalist report --outcome \"<编号>=done\"：\n"));
-    OutputUtils.write(Lang.of().t("Use not_mine for directives owned elsewhere (state the owner); use blocked and name the blocker.\n", "要求不属于本派单的填写 not_mine 并注明归属；无法执行的填写 blocked 并说明卡点。\n"));
+    OutputUtils.write(Lang.of().t("Report one outcome per directive, then run capitalist report --outcome \"<ref>=done\":\n", "逐条回报结论后再执行 capitalist report --outcome \"<编号>=done\"：\n"));
+    OutputUtils.write(Lang.of().t("For directives owned elsewhere, use not_mine and state the owner; for ones you cannot complete, use blocked and name the blocker.\n", "不属于本派单的要求填写 not_mine 并注明归属；无法执行的要求填写 blocked 并说明卡点。\n"));
     OutputUtils.write(Lang.of().t("If one is hard to judge, register it with capitalist ask; the gate lets registered questions pass.\n", "难以判断的，用 capitalist ask 登记说明；收工闸对已登记的问题放行。\n"));
     return 1;
   }
@@ -480,7 +481,7 @@ export class ProcCommand {
       source: rec?.host === "manual" ? "manual" : "report",
     });
     OutputUtils.write(Lang.of().t(`Reported ${id}: ${status}${note ? `, ${note}` : ""}\n`, `已上报 ${id}：${status}${note ? `，${note}` : ""}\n`));
-    if (rec) OutputUtils.write(Lang.of().t(`worker ${rec.id} marked failed\n`, `worker ${rec.id} 已标记为 failed\n`));
+    if (rec) OutputUtils.write(Lang.of().t(`worker ${rec.id} marked failed\n`, `工作进程 ${rec.id} 已标记为失败\n`));
     return 0;
   }
 
@@ -546,8 +547,7 @@ export class ProcCommand {
 
     const session = CommandArgs.of().flagString(p, "session") ?? WorkerRegistryService.of().newWorkerId(root, d.id);
     const claimed = DispatchWriteModel.of().claimDispatch(root, d.id, session, session);
-    if (!claimed) OutputUtils.die(Lang.of().t("Another worker just claimed it. Run capitalist next again.", "派单刚被其他 worker 领取，请重新执行 capitalist next"));
-
+    if (!claimed) OutputUtils.die(Lang.of().t("Another worker just claimed it. Run capitalist next again.", "派单刚由其他工作进程领取，请重新执行 capitalist next。"));
     const now = new Date().toISOString();
     WorkersModel.of().registerWorker(root, {
       id: session,
@@ -656,7 +656,7 @@ export class ProcCommand {
       return 0;
     }
     if (rows.length === 0) {
-      OutputUtils.write(Lang.of().t("No worker records\n", "没有 worker 记录\n"));
+      OutputUtils.write(Lang.of().t("No worker records\n", "没有工作进程记录\n"));
       return 0;
     }
     for (const w of rows) {
@@ -698,19 +698,19 @@ export class ProcCommand {
     const requeue = CommandArgs.of().flagBool(p, "requeue");
     const reason = CommandArgs.of().flagString(p, "reason") ?? "";
     const r = WorkerControlService.of().stopWorker(root, id, {requeue, ...(reason ? {reason} : {})});
-    if (!r) OutputUtils.die(Lang.of().t(`No such worker: ${id} (see capitalist workers)`, `没有 worker 记录：${id}（用 capitalist workers 查看现有 worker）`));
+    if (!r) OutputUtils.die(Lang.of().t(`No such worker: ${id} (see capitalist workers)`, `没有工作进程记录：${id}（用 capitalist workers 查看现有工作进程）`));
 
-    const termNote = r.killed ? Lang.of().t(", SIGTERM sent", "，已发送 SIGTERM") : r.alreadyTerminal ? Lang.of().t(", already terminal", "，进程已处于终态") : Lang.of().t(", process gone or unkillable", "，进程已不在或无法终止");
+    const termNote = r.killed ? Lang.of().t(", SIGTERM sent", "，已发送 SIGTERM") : r.alreadyTerminal ? Lang.of().t(", already in terminal state", "，进程已处于终态") : Lang.of().t(", process gone or unkillable", "，进程已不在或无法终止");
     OutputUtils.write(
       Lang.of().t(`Worker ${r.id} (pid ${r.pid}) stopped${termNote}.\n`, `已中断工作进程 ${r.id}（pid ${r.pid}）${termNote}。\n`) +
       (r.dispatch
         ? requeue
-          ? Lang.of().t(`Dispatch ${r.dispatch} requeued; it restarts next round.\n`, `派单 ${r.dispatch} 已退回待派，随后重新启动。\n`)
+          ? Lang.of().t(`Dispatch ${r.dispatch} requeued; it restarts next round.\n`, `派单 ${r.dispatch} 已退回待派，下一轮重新启动。\n`)
           : Lang.of().t(`Dispatch ${r.dispatch} canceled by user.\n`, `派单 ${r.dispatch} 已取消（操作者：用户）。\n`)
         : Lang.of().t("This worker had no open dispatch.\n", "工作进程没有进行中派单。\n")) +
       (requeue
-        ? Lang.of().t("Effect: the dispatch is re-dispatched next round; the session continues on the same thread with history intact.\n", "后果：派单随后重派，沿用原会话续接，历史不丢失。\n")
-        : Lang.of().t("Effect: the dispatch stays canceled; the supervisor will not re-dispatch it unless the user asks to.\n", "后果：派单保持已取消，监工不会重派；需要重运行时由用户明确要求重派。\n")),
+        ? Lang.of().t("Effect: the dispatch is re-dispatched next round; the session continues on the same thread with history intact.\n", "后果：派单下一轮重派，沿用原会话续接，历史不丢失。\n")
+        : Lang.of().t("Effect: the dispatch stays canceled; the supervisor will not re-dispatch it unless the user asks to.\n", "后果：派单保持已取消，监工不会重派；需要重新运行时由用户明确要求重派。\n")),
     );
     return 0;
   }
@@ -740,13 +740,13 @@ export class ProcCommand {
       OutputUtils.writeJson({ok: true, ...r});
       return 0;
     }
-    const where = r.shard ? `${r.shard}` : Lang.of().t("(whole task)", "整条任务");
+    const where = r.shard ? `${r.shard}` : Lang.of().t("(whole task)", "整个任务根");
     OutputUtils.write(
       Lang.of().t(`Canceled ${r.dispatch} (${where}), ${r.from} -> canceled.\n`, `已取消 ${r.dispatch}（${where}），原状态 ${r.from} -> canceled。\n`) +
       (r.worker
         ? Lang.of().t(`Worker ${r.worker} (pid ${r.pid}) ${r.killed ? "SIGTERM sent" : "already terminal or gone"}.\n`, `工作进程 ${r.worker}（pid ${r.pid}）${r.killed ? "已发送 SIGTERM" : "已处于终态或已不在"}。\n`)
         : Lang.of().t("It was still queued with no process and has been removed from the queue.\n", "派单还在排队，没有运行中的进程，已从队列撤下。\n")) +
-      Lang.of().t("Record: .capitalist/inbox/dispatch.jsonl now has it canceled (done_at / canceled_by / note), and directives aimed at it are no longer delivered (otherwise it would be set back to open); event dispatch_canceled written to .capitalist/ledger/events.jsonl.\n", "记录：.capitalist/inbox/dispatch.jsonl 中派单状态为 canceled（done_at / canceled_by / note），追加内容已标记不再投递（否则会被重新置为 open）；事件 dispatch_canceled 已写入 .capitalist/ledger/events.jsonl。\n") +
+      Lang.of().t("Record: .capitalist/inbox/dispatch.jsonl now has it canceled (done_at / canceled_by / note), and directives aimed at it are no longer delivered (otherwise the dispatch would be set back to open); event dispatch_canceled written to .capitalist/ledger/events.jsonl.\n", "记录：.capitalist/inbox/dispatch.jsonl 中派单状态为 canceled（done_at / canceled_by / note），指向本派单的追加内容已标记不再投递（否则该派单会重新置为 open）；事件 dispatch_canceled 已写入 .capitalist/ledger/events.jsonl。\n") +
       Lang.of().t("Effect: no re-dispatch. To reopen: capitalist update inbox/dispatch <id> status open.\n", "后果：监工不再重新派单；如需重开，请使用 capitalist update inbox/dispatch <id> status open。\n"),
     );
     return 0;
@@ -769,7 +769,7 @@ export class ProcCommand {
       OutputUtils.writeJson({...r});
       return 0;
     }
-    const where = r.shard ? `${r.shard}` : Lang.of().t("(whole task)", "整条任务");
+    const where = r.shard ? `${r.shard}` : Lang.of().t("(whole task)", "整个任务根");
     const live = WorkersModel.of().listWorkers(root).filter((w) => w.status === WORKER_STATUS.running || w.status === WORKER_STATUS.starting).length;
     const cap = Math.max(1, Number(SupervisorRecordModel.of().loadSupervisor(root)?.max_workers ?? 1) || 1);
     OutputUtils.write(

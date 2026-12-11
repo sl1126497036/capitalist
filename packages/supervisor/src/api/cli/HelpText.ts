@@ -94,7 +94,7 @@ const HELP_GROUPS: HelpGroup[] = [
       {
         cmd: "justify <路径> <理由>",
         brief: ["登记越界理由；有效期内指定路径放行，放行时记入待复核"],
-        opts: [{f: "--ttl 秒", d: ["有效期，默认 300 秒"]}],
+        opts: [{f: "--ttl <秒>", d: ["有效期，默认 300 秒"]}],
       },
     ],
   },
@@ -280,7 +280,7 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--worker-visible", d: ["为每个工作进程打开独立控制台窗口"]},
           {
             f: "--stuck-sec <秒>",
-            d: ["卡点观察窗口，默认 300（环境变量 CAPITALIST_STUCK_SEC）；", "心跳与日志均超过窗口未更新时判为卡点，任一在窗口内更新即视为存活"],
+            d: ["卡点观察窗口，默认 300（环境变量 CAPITALIST_STUCK_SEC）；", "心跳与日志均超过窗口时长未更新时判为卡点，任一在窗口内更新即视为存活"],
           },
           {f: "--no-spawn", d: ["只写派单，由另一个会话执行 capitalist next 领取"]},
           {f: "--no-board", d: ["不启动看板"]},
@@ -305,7 +305,10 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--json", d: ["输出 JSON"]},
         ],
       },
-      {cmd: 'pause ["<原因>"]', brief: ["暂停调度：不再拉起工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]},
+      {
+        cmd: 'pause ["<原因>"]',
+        brief: ["暂停调度：不再拉起工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]
+      },
       {
         cmd: "resume",
         brief: ["恢复调度：清除暂停标记，未结派单按原状态继续。", "进程未退出的派单保留暂停，先中断再恢复"],
@@ -375,6 +378,7 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--lineage <派生链>", d: ["按派生链定位派单"]},
           {f: "--shard <分片>", d: ["只对目标分片的派单生效"]},
           {f: "--thread <会话>", d: ["用于界面回显归属，不改变生效范围"]},
+          {f: "--skills <名单>", d: ["随消息携带的技能名，逗号分隔；", "气泡按所选名单出标签"]},
         ],
       },
       {
@@ -383,6 +387,7 @@ const HELP_GROUPS: HelpGroup[] = [
         opts: [
           {f: "--shard <分片>", d: ["同 say"]},
           {f: "--thread <会话>", d: ["同 say"]},
+          {f: "--skills <名单>", d: ["同 say"]},
         ],
       },
       {
@@ -392,7 +397,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {cmd: "release [<分片>]", brief: ["交还被接管的分片，恢复监工自动重派与自动验收"]},
       {
-        cmd: "stop-worker <id>",
+        cmd: "stop-worker <worker-id>",
         brief: ["中断指定工作进程：终止进程，并将派单置为已取消（操作者：用户）。", "加 --requeue 则退回待派、随后重新启动"],
       },
       {
@@ -480,7 +485,7 @@ const HELP_GROUPS: HelpGroup[] = [
         opts: [
           {f: "--req <文件>", d: ["请求体文件"]},
           {f: '--authorized "<授权原话>"', d: ["用户授权原文"]},
-          {f: "--gap 秒", d: ["限速间隔"]},
+          {f: "--gap <秒>", d: ["限速间隔"]},
         ],
       },
       {
@@ -510,6 +515,7 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--yes", d: ["跳过交互确认"]},
           {f: "--dry-run", d: ["只展示计划，不写入"]},
           {f: "--verbose", d: ["输出细节"]},
+          {f: "-cn / -en", d: ["菜单与结果用中文 / 英文；省略时依次取 CAPITALIST_LANG、系统语言"]},
         ],
       },
       {
@@ -520,6 +526,7 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--all", d: ["卸载全部已检测宿主"]},
           {f: "--keep-skill", d: ["保留用户目录手册"]},
           {f: "--verbose", d: ["输出细节"]},
+          {f: "-cn / -en", d: ["菜单与结果用中文 / 英文；省略时依次取 CAPITALIST_LANG、系统语言"]},
         ],
       },
       {

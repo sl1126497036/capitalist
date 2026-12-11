@@ -25,6 +25,7 @@ const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
 const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {TreeGroupCommand} = require("../dist/api/cli/cmd/TreeGroupCommand.js");
+
 /* 清理失败（本机安全策略会拦截删除）不应把已通过的断言判为失败。 */
 function cleanup(p) {
   try {

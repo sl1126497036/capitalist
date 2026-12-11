@@ -15,6 +15,7 @@ const {tmpdir} = require("node:os");
 
 const PKG = resolve(__dirname, "..");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
+
 /** 替身 CLI：把收到的 argv 写入 `DIAG_ARGV_FILE`，并向 stdout 回一段正文。 */
 function fakeCli(dir) {
   const file = join(dir, "fake-chat-cli.cjs");

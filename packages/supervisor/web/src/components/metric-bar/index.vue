@@ -11,7 +11,7 @@ import {get as apiGet, post as apiPost} from "../../api/client.js";
 import {loadModels, setSupervisorModel, setConcurrency} from "../../lib/models.js";
 
 const props = defineProps({
-     // `/api/supervisor`：running / queued / tasks / usage 均由本模块读取。
+  // `/api/supervisor`：running / queued / tasks / usage 均由本模块读取。
   capitalist: {type: Object, default: () => ({})},
   // 指令按任务根下发（/api/capitalist-command 的 root）；多监工时各面板只作用于各自的任务根。
   root: {type: String, default: ""},
@@ -208,7 +208,7 @@ onUnmounted(() => document.removeEventListener("pointerdown", onDocDown, true));
 
 async function pickSupervisorModel(m) {
   const val = String(m || "");
-     // 请求进行中不接受第二次点击：面板已被蒙版盖住，组件再拦截一次。
+  // 请求进行中不接受第二次点击：面板已被蒙版盖住，组件再拦截一次。
   if (modelBusy.value !== null) return;
   modelBusy.value = val;
   try {

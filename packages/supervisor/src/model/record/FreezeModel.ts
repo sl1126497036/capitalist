@@ -106,8 +106,3 @@ export class FreezeModel {
     JsonFileUtils.of().forgetJson(p);
   }
 }
-
-{
-  LIMITS
-}
-;

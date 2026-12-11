@@ -22,6 +22,7 @@ const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.
 const {IdLockTimeoutError, IdLockNestingError} = require("../dist/model/record/IdLockModel.js");
 const {IdLockModel} = require("../dist/model/record/IdLockModel.js");
 const {ThreadPageService} = require("../dist/service/board/thread/ThreadPageService.js");
+
 function sandbox(name) {
   const base = mkdtempSync(join(tmpdir(), `capitalist-idissue-${name}-`));
   RootInitModel.of().createTaskRoot({target: "取号回归", policySpec: "minimal", root: base});

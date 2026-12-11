@@ -10,6 +10,7 @@ const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {FirstPromptService} = require("../dist/service/worker/prompts/FirstPromptService.js");
 const {ResumePromptService} = require("../dist/service/worker/prompts/ResumePromptService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-wake-"));
   RootInitModel.of().createTaskRoot({target: "唤醒测试", policySpec: "minimal", root: base});

@@ -33,7 +33,13 @@ export class SkillsPromptService {
   buildSkillsBlock(root: string, actionText: string): string[] {
     const skills = SkillsService.of().listSkills(root);
     if (skills.length === 0) return [];
-    const named = skills.filter((s) => SkillsPromptService.of().mentionsSkill(actionText, s.name));
+    /*
+     * 正文已经写出路径的技能不再列一次：用户选定技能随正文下发的技能行带绝对路径，
+     * 重复列出已在正文中给出路径的技能属于冗余；只补充正文点名却缺少路径的情形。
+     */
+    const named = skills.filter(
+      (s) => SkillsPromptService.of().mentionsSkill(actionText, s.name) && !actionText.includes(s.path),
+    );
     if (named.length === 0) return [];
     const lines = [
       "【本派单技能】",

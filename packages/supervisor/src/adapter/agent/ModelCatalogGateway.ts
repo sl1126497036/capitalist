@@ -52,7 +52,7 @@ export class ModelCatalogGateway {
           }
           if (existsSync(join(dir, name))) return join(dir, name);
         } catch {
-          // 单个目录不可读时继续查找。
+          // PATH 里可能包含无权限或不存在的目录：单个目录出错只跳过，不中断整条 PATH 的查找。
         }
       }
     }

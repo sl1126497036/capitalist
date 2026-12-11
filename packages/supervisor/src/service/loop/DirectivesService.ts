@@ -54,6 +54,8 @@ export class DirectivesService {
       /** 会话键（{@link laneKeyOf} 的取值）。看板按会话发话时写入此字段，不写入 thread。 */
       lane?: string | undefined;
       atts?: string[];
+      // 随该插话下发的技能名；正文只存用户原文，界面按所选名单出标签。
+      skills?: string[];
       // 这条插话对应的用户消息标识（看板发送时生成）。
       msgId?: string;
       // 被引用的消息编号与原文摘要；引用随记录一并落盘。
@@ -67,6 +69,8 @@ export class DirectivesService {
       via?: "user" | "capitalist";
       // 收件人：`worker` 表示监工发给工作进程的调度指令，界面按转告口吻显示。
       audience?: "user" | "worker";
+      // 执行动作：界面据此在气泡上标出当前插话的动作类型，不从正文反推。
+      action?: string;
       // 批量追加的批次与序号（同一处追加展开成的多条记录共享批次）。
       batchId?: string;
       batchSeq?: number;
@@ -85,6 +89,8 @@ export class DirectivesService {
     // 附件按记录自身归属落盘：调用方提供则采用，否则从正文解析一次。
     const atts = input.atts?.length ? input.atts.map(String) : AttachmentsRules.of().attachmentsIn(text);
     if (atts.length) rec.atts = [...new Set(atts)];
+    const skills = (input.skills ?? []).map((x) => String(x ?? "").trim()).filter(Boolean);
+    if (skills.length) rec.skills = [...new Set(skills)];
     if (input.thread) rec.thread = input.thread;
     if (input.lane) rec.lane = input.lane;
     if (input.lineage) rec.lineage = input.lineage;
@@ -92,6 +98,7 @@ export class DirectivesService {
     if (input.via === "capitalist" || input.via === "user") rec.via = input.via;
     // 仅当收件人为工作进程时写入该字段。用户发言与旧记录均不含此字段，读取时按 `user` 处理。
     if (input.audience === "worker") rec.audience = "worker";
+    if (input.action) rec.action = String(input.action);
     // 批量追加的批次与序号：既有自动派单（`amend`）也带，便于按批回滚与查顺序。
     const batchId = String(input.batchId ?? "").trim();
     if (batchId) rec.batch_id = batchId;

@@ -129,7 +129,11 @@ function runCli(args) {
     return true;
   };
   try {
-    const code = HistoryCommand.of().cmdHistory({cmd: "history", positional: args.positional || [], flags: args.flags || {}});
+    const code = HistoryCommand.of().cmdHistory({
+      cmd: "history",
+      positional: args.positional || [],
+      flags: args.flags || {}
+    });
     return {code, text: chunks.join("")};
   } finally {
     process.stdout.write = orig;

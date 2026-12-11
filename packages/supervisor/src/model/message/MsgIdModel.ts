@@ -7,8 +7,6 @@ import {IdMapModel} from "../record/IdMapModel";
 import {IdFormatUtils} from "../../kernel/util/IdFormatUtils";
 
 
-// 消息方向。前六段是“发送方到接收方”，后三段只为兼容旧记录保留。
-
 // 本模块的可变状态。模块外不可见。
 const state = {
   /**
@@ -23,6 +21,7 @@ const state = {
 };
 
 
+// 消息方向。前六段是“发送方到接收方”，后三段只为兼容旧记录保留。
 export type MsgDirection = "U2W" | "U2S" | "W2S" | "S2W" | "S2U" | "W2U" | "W" | "S" | "SP";
 
 

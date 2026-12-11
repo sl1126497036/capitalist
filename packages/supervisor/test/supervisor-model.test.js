@@ -13,6 +13,7 @@ const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 
 const {SupervisorModelService} = require("../dist/service/judge/SupervisorModelService.js");
+
 function root(cfg) {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-supmodel-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(dir, ".capitalist", _d), {recursive: true});

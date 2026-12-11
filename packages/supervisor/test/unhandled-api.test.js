@@ -31,7 +31,11 @@ let boardSeq = 0;
 /** 启动一块临时看板，返回带 key 的请求函数。 */
 async function withBoard(root, fn) {
   /* 端口不能用 0：serveBoard 的 port 是“起始端口 + 顺延”，0 会让它把地址算成 :0。 */
-  const served = await BoardServer.of().serveBoard({root, port: 7900 + ((process.pid + boardSeq * 7) % 90), maxPortTries: 20});
+  const served = await BoardServer.of().serveBoard({
+    root,
+    port: 7900 + ((process.pid + boardSeq * 7) % 90),
+    maxPortTries: 20
+  });
   boardSeq += 1;
   const base = `http://127.0.0.1:${served.port}`;
   try {
@@ -58,7 +62,10 @@ test("接口：列出 -> 建单（原话预填、只带本条附件）-> 出列�
     atts: [".capitalist/attachments/old.png"],
     direction: SUPERVISOR_MSG
   });
-  const msg = MessageWriteService.of().recordUserMessage(root, {text: "新消息挪到中间，这里上方", direction: SUPERVISOR_MSG});
+  const msg = MessageWriteService.of().recordUserMessage(root, {
+    text: "新消息挪到中间，这里上方",
+    direction: SUPERVISOR_MSG
+  });
   ChatSettleService.of().settleChat(root, {msg_id: msg.id, verdict: "answered_only", text: "新消息挪到中间，这里上方"});
 
   await withBoard(root, async (call) => {

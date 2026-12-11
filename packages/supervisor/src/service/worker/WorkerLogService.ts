@@ -423,7 +423,7 @@ export class WorkerLogService {
     content: unknown,
     fromAssistant: boolean,
     ctx: StepContext,
-  ): {touched: boolean; action: WorkerAction | null} {
+  ): { touched: boolean; action: WorkerAction | null } {
     const {at, key, out} = ctx;
     let textSeq = 0;
     let thinkSeq = 0;
@@ -465,7 +465,7 @@ export class WorkerLogService {
   }
 
   // 工具调用步骤：优先用 tool_use_id 作身份，摘要与命令一并带上。
-  private pushToolStep(part: Record<string, unknown>, brief: string, ctx: StepContext & {seq: number}): void {
+  private pushToolStep(part: Record<string, unknown>, brief: string, ctx: StepContext & { seq: number }): void {
     const {at, key, out, seq} = ctx;
     const name = String(part.name ?? "tool");
     const input = part.input && typeof part.input === "object" ? (part.input as Record<string, unknown>) : {};
@@ -581,7 +581,12 @@ export class WorkerLogService {
         text.push(line);
         textTimes.push(at);
         // 启动错误是进程真实输出，不能被步骤投影遗漏；身份按行内容取指纹。
-        if (stream) steps.push({kind: "text", at, key: `keep#${WorkerLogService.of().textHash(line)}#${keepSeq++}`, text: line});
+        if (stream) steps.push({
+          kind: "text",
+          at,
+          key: `keep#${WorkerLogService.of().textHash(line)}#${keepSeq++}`,
+          text: line
+        });
         continue;
       }
 

@@ -14,6 +14,7 @@ const PKG = resolve(__dirname, "..");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
 const {AUTH_REQUIRED_TEXT, QUOTA_EXHAUSTED_TEXT, FaultService} = require("../dist/service/channel/FaultService.js");
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
+
 function scratch() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-authblocked-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});

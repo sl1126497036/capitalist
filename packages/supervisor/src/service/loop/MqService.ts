@@ -54,10 +54,10 @@ const state = {
   triageRedo: new Map<string, number>(),
   // 已转人工裁决的派生链：同一件事只登记一次。
   triageEscalated: new Set<string>(),
-  triageQueue: [] as Array<{run: () => Promise<void>; onDrop: (() => void) | undefined}>,
+  triageQueue: [] as Array<{ run: () => Promise<void>; onDrop: (() => void) | undefined }>,
   triageRunning: 0,
   // 本轮已读到哪个位置：落盘游标落后时，用内存位置避免每轮重读同一批申报。
-  cursorRead: null as {root: string; offset: number} | null,
+  cursorRead: null as { root: string; offset: number } | null,
   cursorSegments: [] as CursorSegment[],
 };
 
@@ -338,7 +338,7 @@ export class MqService {
     }
 
     // 先同步过滤出需要判定的条目，再按条数开一段游标：整段落地才允许越过。
-    const jobs: Array<{msg: MqMessage; d: Dispatch | undefined; same: Dispatch[]}> = [];
+    const jobs: Array<{ msg: MqMessage; d: Dispatch | undefined; same: Dispatch[] }> = [];
     for (const msg of messages) {
       MqService.of().recordMqMessage(root, msg);
       if (!MqModel.of().needsTriage(msg)) continue;

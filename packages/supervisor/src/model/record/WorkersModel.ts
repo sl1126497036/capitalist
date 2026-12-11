@@ -62,7 +62,6 @@ export const WORKER_STATUS = Object.freeze({
 export type WorkerStatus = (typeof WORKER_STATUS)[keyof typeof WORKER_STATUS];
 
 
-// 一个工作进程的记录。写入 `.capitalist/workers/<id>.json`。
 /**
  * 卡点类型。四类对应四种不同的处理办法，笼统归为“受阻”不利于处理：
  * `idle` 空闲等待（无新的工具调用也无新输出，等待一个不会出现的条件）、`retry` 重复无效重试（同一条命令或同一改动
@@ -105,6 +104,7 @@ export interface WorkerStuckState {
 }
 
 
+// 一个工作进程的记录。写入 `.capitalist/workers/<id>.json`。
 export interface WorkerRecord {
   id: string;
   host: string;

@@ -18,6 +18,7 @@ const {join} = require("node:path");
 
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {TasksModel} = require("../dist/model/record/TasksModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-resolve-no-"));
   RootInitModel.of().createTaskRoot({target: "派单号发行测试", policySpec: "minimal", root: base});

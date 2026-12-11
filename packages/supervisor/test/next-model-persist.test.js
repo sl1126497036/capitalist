@@ -8,6 +8,7 @@ const {join, resolve} = require("node:path");
 const PKG = resolve(__dirname, "..");
 const {DispatchMetaService} = require("../dist/service/loop/actions/shared/DispatchMetaService.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-next-model-"));
   RootInitModel.of().createTaskRoot({target: "派单模型", policySpec: "minimal", root, supervisor: false});

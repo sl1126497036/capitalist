@@ -439,7 +439,7 @@ export class DispatchAction {
     /*
      * 未识别的 `--now` 不并入正文，也不擅自生效，答复说明：
      * 整条指令只带这一处时按普通排队处理；已按立即执行处理、正文里还留一处时，
-     * 说明多余的那个标记未被解析，避免“写了却无声消失”。
+     * 说明多余的标记未解析，避免标记已写入却未生效、用户无从察觉。
      */
     const strayNote = p.nowParsed.stray ? (p.wantNow ? RECEIPTS.dispatch.nowExtra : RECEIPTS.dispatch.nowMisplaced) : "";
     return {

@@ -74,7 +74,7 @@ export class DependencyRules {
     d: { id: string; parent?: string; after?: string[] },
     rows: readonly Dispatch[],
     idx?: GroupIndex | undefined,
-    opts?: {skipBarrier?: boolean} | undefined,
+    opts?: { skipBarrier?: boolean } | undefined,
   ): string[] {
     const {dispatchIds, groupIds, barrier} = DependencyRules.of().splitPrerequisites(d);
     const pending: string[] = [];
@@ -117,7 +117,7 @@ export class DependencyRules {
     d: { id: string; parent?: string; after?: string[] },
     rows: readonly Dispatch[],
     idx?: GroupIndex | undefined,
-    opts?: {skipBarrier?: boolean} | undefined,
+    opts?: { skipBarrier?: boolean } | undefined,
   ): boolean {
     return DependencyRules.of().pendingOf(d, rows, idx, opts).length === 0;
   }

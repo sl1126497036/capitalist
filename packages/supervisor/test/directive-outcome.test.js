@@ -14,6 +14,7 @@ const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
 const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {DirectivesService} = require("../dist/service/loop/DirectivesService.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-outcome-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(base, ".capitalist", _d), {recursive: true});
@@ -129,7 +130,10 @@ test("给了结论就算落实", () => {
   const rec = put(root, "这条做完了");
   claim(root, "D-e");
 
-  const r = DirectivesService.of().markDirectiveOutcome(root, DirectiveRefRules.of().directiveRef(rec), "done", {note: "改了 styles.css", by: "D-e"});
+  const r = DirectivesService.of().markDirectiveOutcome(root, DirectiveRefRules.of().directiveRef(rec), "done", {
+    note: "改了 styles.css",
+    by: "D-e"
+  });
   assert.equal(r.ok, true);
   const after = DirectiveRefRules.of().directiveByRef(root, DirectiveRefRules.of().directiveRef(rec));
   assert.equal(after.outcome, "done");

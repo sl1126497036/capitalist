@@ -20,6 +20,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
 const {SchedulingThrottle} = require("../dist/service/loop/phases/scheduling/SchedulingThrottle.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-slots-"));
   RootInitModel.of().createTaskRoot({target: "并发名额", policySpec: "minimal", root: base});
@@ -69,10 +70,18 @@ test("已领单但没有进程记录时占用一个名额，容量 1 不再拉�
     assert.strictEqual(slots, 1, "claimed 且无进程记录的派单要占一个名额");
 
     const out = [];
-    __testing.fillSlots({root: base, policy: {
+    __testing.fillSlots({
+      root: base,
+      policy: {
         name: "minimal",
         data: {}
-      }, state: TaskStateModel.of().load(base), host: "claude", capacity: 1, wopts: {cmd: `${fake} {prompt}`}, throttle: new SchedulingThrottle()});
+      },
+      state: TaskStateModel.of().load(base),
+      host: "claude",
+      capacity: 1,
+      wopts: {cmd: `${fake} {prompt}`},
+      throttle: new SchedulingThrottle()
+    });
 
     const rows = DispatchReadsModel.of().readDispatches(base);
     assert.deepStrictEqual(
@@ -93,17 +102,33 @@ test("容量 1：三张就绪单只拉起一张，另两张留在队列", () => 
 
     const out = [];
     const cmd = `${fake} {prompt}`;
-    __testing.fillSlots({root: base, policy: {
-      name: "minimal",
-      data: {}
-    }, state: TaskStateModel.of().load(base), host: "claude", capacity: 1, wopts: {cmd}, throttle: new SchedulingThrottle()});
+    __testing.fillSlots({
+      root: base,
+      policy: {
+        name: "minimal",
+        data: {}
+      },
+      state: TaskStateModel.of().load(base),
+      host: "claude",
+      capacity: 1,
+      wopts: {cmd},
+      throttle: new SchedulingThrottle()
+    });
     assert.strictEqual(running(base).length, 1, `容量 1 只应拉起一个\n${out.join("\n")}`);
 
     const first = DispatchReadsModel.of().readDispatches(base).filter((d) => d.status === "claimed").map((d) => d.id);
     assert.strictEqual(first.length, 1, "只应有一张派单被领取");
 
     /* 同一轮内再次填槽（进程仍在）：前一个的进程记录还在，名额仍被占住。 */
-    __testing.fillSlots({root: base, policy: {name: "minimal", data: {}}, state: TaskStateModel.of().load(base), host: "claude", capacity: 1, wopts: {cmd}, throttle: new SchedulingThrottle()});
+    __testing.fillSlots({
+      root: base,
+      policy: {name: "minimal", data: {}},
+      state: TaskStateModel.of().load(base),
+      host: "claude",
+      capacity: 1,
+      wopts: {cmd},
+      throttle: new SchedulingThrottle()
+    });
     assert.strictEqual(running(base).length, 1, "同一轮再次调度不能拉起第二张");
     assert.strictEqual(
       DispatchReadsModel.of().readDispatches(base).filter((d) => d.status === "open").length,

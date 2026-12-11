@@ -773,7 +773,7 @@
   color: var(--warn);
 }
 
-/* 取消：停止这条派单，用 bad 色系；确认取消（armed）是二次确认，底色再深一档。 */
+/* 取消：停止当前派单，用 bad 色系；二次确认已移到弹窗，静态不再区分按下态。 */
 .stopbtn.close {
   border-color: var(--bad-line);
   background: var(--bad-bg-2);
@@ -783,12 +783,6 @@
 .stopbtn.close:hover {
   border-color: var(--bad);
   background: var(--bad-bg);
-  color: var(--bad);
-}
-
-.stopbtn.close.armed {
-  border-color: var(--bad);
-  background: color-mix(in srgb, var(--bad) 20%, transparent);
   color: var(--bad);
 }
 
@@ -973,4 +967,34 @@
   flex: 0 0 auto;
   font-style: normal;
   color: var(--t4);
+}
+
+/*
+ * 确认框里的按钮（暂不取消 / 确认取消 / 手动完成）。
+ * 与顶栏、队列的弹窗按钮同形：胶囊描边、不压缩、静态不抢眼；危险动作只在悬停时转红。
+ */
+.askb {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  color: var(--t3);
+  font-family: var(--font);
+  font-size: var(--f-tiny);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.askb:hover {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.askb.danger:hover {
+  border-color: var(--bad);
+  color: var(--bad);
 }

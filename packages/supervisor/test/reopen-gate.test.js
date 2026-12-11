@@ -25,6 +25,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+
 function d(id, status, extra = {}) {
   return {id, at: "2026-11-25T11:00:00.000Z", stage: "S0", action: `做 ${id}`, status, ...extra};
 }

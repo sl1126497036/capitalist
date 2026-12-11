@@ -11,6 +11,7 @@ const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const {ReloadContractService} = require("../dist/service/context/ReloadContractService.js");
+
 /** 契约解析只读 `data.context` 与 `data.env_notes.summary`，其余字段与运行无关。 */
 function policyOf(context, summary) {
   return {name: "demo", data: {context, env_notes: summary === undefined ? undefined : {summary}}};
@@ -37,7 +38,11 @@ test("T1 需求原文：守卫 context 在前，进行中派单按记录行序�
 });
 
 test("T1 需求原文：守卫没有 context 时不留空条目", () => {
-  const reqs = ReloadContractService.of().parseRequirements(policyOf("   "), [{id: "D-1", status: "open", action: "改 src/a.ts"}]);
+  const reqs = ReloadContractService.of().parseRequirements(policyOf("   "), [{
+    id: "D-1",
+    status: "open",
+    action: "改 src/a.ts"
+  }]);
   assert.deepEqual(reqs, [{source: "派单 D-1", text: "改 src/a.ts"}]);
 });
 

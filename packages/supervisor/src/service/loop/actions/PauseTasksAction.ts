@@ -23,7 +23,7 @@ export class PauseTasksAction {
   }
 
   // `#71 #72`、`71,72`、`all` 均接受；`all` 表示除被提问任务外的所有任务。
-  private parseTasks(arg: string): {all: boolean; nos: number[]} {
+  private parseTasks(arg: string): { all: boolean; nos: number[] } {
     const text = String(arg ?? "").trim();
     if (/^(all|全部)$/i.test(text)) return {all: true, nos: []};
     const nos = [...text.matchAll(/#?(\d+)/g)]

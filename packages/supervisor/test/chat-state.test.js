@@ -72,10 +72,15 @@ test("⑤ queued 不占状态条", () => {
   assert.equal(state.stateRowBase(ctx({supervisor: true, root: ""})), null);
 });
 
-test("⑥ 会话结束后 talkBusy 命中显示“正在生成回复”", () => {
-  const row = state.stateRowBase(ctx({thread: {status: "done"}, talkBusy: new Set(["19-P3"])}));
-  assert.equal(row.text, "正在生成回复");
-  assert.equal(row.run, true);
+test("⑥ 已完成会话等待回复时显示生成中，回复落地后回到结局", () => {
+  /* 结束码来自派单记录的 `end`；只给 `status` 会绕开这条分支，测不出真实数据下的行为。 */
+  const thread = {status: "exited", end: "done"};
+  const busy = state.stateRowBase(ctx({thread, talkBusy: new Set(["19-P3"])}));
+  assert.equal(busy.text, "正在生成回复");
+  assert.equal(busy.run, true);
+  const idle = state.stateRowBase(ctx({thread}));
+  assert.equal(idle.text, "已完成");
+  assert.equal(idle.run, undefined);
 });
 
 test("⑦ 介入状态词覆盖标签与正文", () => {
@@ -134,3 +139,12 @@ test("⑨ 监工状态条报具体动作，只有空闲才回落“监管中”"
   );
 });
 
+test("⑩ 已完成会话续接期间显示过程文案，不回落到结局词", () => {
+  const row = state.stateRowBase(ctx({
+    thread: {status: "exited", end: "done"},
+    live: {text: "正在续接会话", tone: "", final: false},
+    talkBusy: new Set(["19-P3"]),
+  }));
+  assert.equal(row.text, "正在续接会话");
+  assert.equal(row.run, undefined);
+});

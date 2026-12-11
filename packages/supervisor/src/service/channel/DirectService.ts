@@ -557,13 +557,13 @@ export class DirectService {
     // 无文件时直接给“无记录”：空目录无法取得文件锁，会被误报为写失败。
     if (DirectService.of().listSupervisorDirectives(root).length === 0) {
       DirectService.of().recordRevokedMsg(root, msgId);
-      return { ok: true, items: [] };
+      return {ok: true, items: []};
     }
     const got = DirLockModel.of().withFileLock(file, () => {
       const rows = JsonFileUtils.of().readJsonl<SupervisorDirective>(file);
       const hits = DirectService.of().directivesOfMessage(rows, msgId);
       // 尚无指令不代表无法撤回：这条消息可能仍在对话轮次里，墓碑让后到的指令自行结案。
-      if (!hits.length) return { ok: true, items: [] };
+      if (!hits.length) return {ok: true, items: []};
       const at = new Date().toISOString();
       const items = hits.map((hit) => {
         const dispatch = String(hit.result?.dispatch ?? "").trim();
@@ -574,15 +574,15 @@ export class DirectService {
           if (hit.consumed !== true) {
             hit.consumed = true;
             hit.consumed_at = at;
-            hit.result = { ok: false, reason: "用户撤回", detail: "指令已撤回，未派单" };
+            hit.result = {ok: false, reason: "用户撤回", detail: "指令已撤回，未派单"};
           }
         }
-        return { id: hit.id, dispatch, already };
+        return {id: hit.id, dispatch, already};
       });
       JsonFileUtils.of().writeJsonl(file, rows);
-      return { ok: true, items };
+      return {ok: true, items};
     });
-    if (!got.ok) return { ok: false, reason: "写指令记录失败（锁被占用），稍后重试" };
+    if (!got.ok) return {ok: false, reason: "写指令记录失败（锁被占用），稍后重试"};
     DirectService.of().recordRevokedMsg(root, msgId);
     return got.value;
   }

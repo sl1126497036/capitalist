@@ -113,7 +113,7 @@ export class HookDispatchGateway {
     return {root, policy, state, mode: TaskStateModel.of().resolveMode(root, policy)};
   }
 
-  // 记一条动作事件。记录写失败不影响判定。
+  // 写入一条动作事件。事件记录写失败不影响判定。
 
   private recordEvent(ctx: Ctx, event: UnifiedEvent, extra: Record<string, unknown>, kind = "tool"): void {
     LedgerModel.of().recordToolEvent(
@@ -354,7 +354,7 @@ export class HookDispatchGateway {
       );
     if (delivered) return delivered;
 
-    // 文件类工具只判路径归属，其他工具不判
+    // 文件类工具的输入是结构化路径，可直接按路径归属判定；其余工具不携带可靠路径，由 shell 分支按命令文本判定
     if (HookDispatchGateway.FILE_TOOLS.has(event.tool)) return this.fileToolDecision(hook, event, ctx, ports, offline);
     if (!HookDispatchGateway.SHELL_TOOLS.has(event.tool)) return hook.passthrough();
 
@@ -512,8 +512,8 @@ export class HookDispatchGateway {
   /**
    * 只读白名单的技能根。
    *
-   * 技能分散在各宿主自己的配置目录下，路径随宿主与安装
-   * 位置变化，所以按分类判定：落在任一宿主的技能目录、或插件缓存里的技能包内，就按资料读取处理。
+   * 技能分散在各宿主的配置目录下，路径随宿主与安装
+   * 位置变化，无法逐一列举，所以按分类判定：落在任一宿主的技能目录或插件缓存里的技能包内，按只读资料对待，不按越界拦截。
    *
    * 具体目录由端口给出（Service 侧的规则），本文件只做 `LocalCheckExtra` 的映射。
    */
@@ -713,7 +713,7 @@ export class HookDispatchGateway {
         try {
           SessionLedgerModel.of().touchSession(ctx.root, event.sessionId);
         } catch {
-          // 见上
+          // 写失败只放弃会话登记，后续判定照常执行
         }
       }
 

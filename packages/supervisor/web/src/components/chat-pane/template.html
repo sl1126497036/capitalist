@@ -315,7 +315,7 @@
         </div>
       </div>
 
-      <!-- 三个动作按语义排：暂停留名额、取消收尾、手动完成由用户判定做完。 -->
+      <!-- 三个动作按语义排：暂停留名额、取消收尾、手动完成由用户判定任务收尾。 -->
       <button
         v-if="canInterject"
         class="stopbtn hold"
@@ -333,24 +333,9 @@
         {{ t("继续") }}
       </button>
       <template v-if="canCancelSel">
-        <button
-          v-if="!cancelAsk"
-          class="stopbtn close"
-          type="button"
-          @click="cancelSelTap"
-        >
+        <button class="stopbtn close" type="button" @click="cancelSelTap">
           {{ t("取消") }}
         </button>
-        <template v-else>
-          <button
-            class="stopbtn close armed"
-            type="button"
-            @click="cancelSelConfirm"
-          >
-            {{ t("确认取消") }}
-          </button>
-          <button class="stopbtn close" type="button" @click="cancelAsk = false">{{ t("暂不取消") }}</button>
-        </template>
       </template>
       <button
         v-if="canFinishSel"
@@ -366,6 +351,26 @@
       </span>
     </div>
 
+    <!--
+      取消与手动完成的确认框：遮罩铺满视口，卡片外一律不响应，确认前点不到背后的按钮。
+      样式与队列清空、新会话确认共用全局的一份（styles/app.css），按钮在本组件内定义。
+    -->
+    <Teleport to="body">
+      <div v-if="ask" class="askwrap" @click.self="ask = null">
+        <div class="askbox" role="dialog" aria-modal="true" :aria-label="ask.title">
+          <div class="askhd">{{ ask.title }}</div>
+          <div class="askbd">
+            <p>{{ ask.text }}</p>
+          </div>
+          <div class="askacts">
+            <button class="askb" type="button" @click="ask = null">{{ ask.danger ? t("暂不取消") : t("取消") }}</button>
+            <button class="askb" :class="{danger: ask.danger}" type="button" @click="askYes">
+              {{ ask.ok }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <Transition name="pswap" mode="out-in">
 

@@ -8,6 +8,7 @@ const {join} = require("node:path");
 const {spawnSync} = require("node:child_process");
 
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-auth-"));
   RootInitModel.of().createTaskRoot({target: "登录态检查测试", policySpec: "minimal", root: base});

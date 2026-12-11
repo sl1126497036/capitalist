@@ -111,7 +111,7 @@ const EN = {
   "压缩中": "Compacting",
   "已压缩": "Compacted",
   "空闲": "Idle",
-  "待裁决": "Needs decision",
+  "待裁决": "Awaiting decision",
   "已登记待调度": "Recorded, pending scheduling",
   "模型已切换": "Model switched",
   "切换模型失败": "Switch model failed",
@@ -145,7 +145,7 @@ const EN = {
   "无心跳": "no heartbeat",
   "无响应": "Not responding",
   "卡点": "Blocked",
-  "第 {n} 次指导": "guidance #{n}",
+  "第 {n} 次指导": "Guidance #{n}",
   "已送达": "Delivered",
   "送达失败": "Delivery failed",
   "人工介入": "Take over",
@@ -181,6 +181,11 @@ const EN = {
   "关闭": "Close",
   "确认取消": "Confirm cancel",
   "暂不取消": "Keep it",
+  "取消该派单": "Cancel the dispatch",
+  "结束该派单，监工不再重新派单；运行中的进程会先终止。是否确认？":
+    "This ends the dispatch and stops the supervisor from reissuing it; a running process is terminated first. Continue?",
+  "将该任务单标记为已完成，监工不再验收。是否确认？":
+    "Mark the dispatch done; the supervisor stops reviewing it. Continue?",
   "手动完成": "Mark done",
   "取消失败": "Cancel failed",
   "完成失败": "Could not mark done",
@@ -192,6 +197,7 @@ const EN = {
   "已停": "Stopped",
   "运行中 {n}": "{n} running",
   "排队 {n}": "{n} queued",
+  "待裁决 {n}": "{n} awaiting decision",
   "累计 {v}": "{v} total",
   "累计：未上报": "total not reported",
   "无采样": "no sample",
@@ -239,7 +245,7 @@ const EN = {
     "Input {a} + output {b}; cache hits {c} listed separately and excluded from the total",
   "金额取自用量记录": "Amount taken from usage records",
   // fast-model 别名的旁注：该别名在两个 flash 模型间轮换，名字本身按原 id 展示。
-  "轮换": "rotating",
+  "轮换": "Rotating",
 
   // ---- 会话区 / 任务树 / 全局提示 ----
   " {n} 条未读": " {n} unread",
@@ -381,6 +387,7 @@ const EN = {
   "本轮进程已退出，待派单（{why}）":
     "This round's process exited; pending dispatch ({why})",
   "该进程尚无消息": "This process has no messages yet",
+  "进程启动后，执行输出将显示在本面板。": "Output appears in the panel once the process starts.",
   "进程异常": "Process failed",
   "进程异常 {why}": "Process failed {why}",
   "重派 {n} 次": "redispatched {n} times",
@@ -535,6 +542,7 @@ const EN = {
   "自然语言调度": "Natural-language dispatch",
   "留言": "Message",
   "插话": "Interject",
+  "追加要求": "Amendment",
   // ---- 消息折叠块 ----
   "已并入派单": "Merged into the dispatch",
   "已并入派单 #{no}": "Merged into dispatch #{no}",
@@ -713,7 +721,7 @@ const EN = {
   "监工与任务列表分界": "Divider between supervisors and tasks",
   "查看派单节点关系": "View dispatch relationships",
   "正在执行": "In progress",
-  "待用户确认": "Needs your decision",
+  "待用户确认": "Awaiting your decision",
   "模型：未记录": "Model: not recorded",
   "只解除该派单，转为待调度": "Releases this one only; it returns to pending",
   "确认唤醒": "Confirm wake",
@@ -737,8 +745,10 @@ const EN = {
   "点此展开": "· click to expand",
   "个旧任务": "old tasks",
   "个旧任务（结束超过 3 小时）": "old tasks (finished over 3 hours ago)",
-  "无任务单数据": "No dispatch data",
-  "无匹配的进程": "No matching process",
+  "还没有任务单；监工派单后，任务单将显示在列表中。":
+    "No dispatches yet; dispatches appear in the list once the supervisor dispatches.",
+  "没有符合当前筛选或搜索的进程；可调整筛选或清除搜索。":
+    "No process matches the current filter or search; adjust the filter or clear the search.",
 
   // 会话区：派单头、记忆、验收判据
   "展开任务队列": "Show task queue",
@@ -770,7 +780,7 @@ const EN = {
   "未声明，按通用规则验收": "Not declared; the general rules apply",
   "还有 {n} 条插话未给结论：": "{n} interjection(s) still without a conclusion: ",
   "插话均已给出结论": "Every interjection has a conclusion",
-  "待用户确认：{q}": "Needs your decision: {q}",
+  "待用户确认：{q}": "Awaiting your decision: {q}",
   "去处理": "Handle it",
 
   // 输入区与附件
@@ -855,7 +865,7 @@ const EN = {
   "关闭任务树看板": "Close the task tree",
 
   // 确认框：授权、提问与并行度
-  "待你确认": "Needs your decision",
+  "待你确认": "Awaiting your decision",
   "可选项": "Options",
   "补充说明（可不填）": "Additional notes (optional)",
   "答复": "Your answer",
@@ -932,7 +942,7 @@ const EN = {
   // 服务端术语表（src/service/context/TermsService.ts）中英文界面另有译法的条目
   "取消任务": "Task canceled",
   "暂不重派": "Redispatch held",
-  "需要你定": "Needs your decision",
+  "需要你定": "Awaiting your decision",
   "补救": "Recovery",
 
 };

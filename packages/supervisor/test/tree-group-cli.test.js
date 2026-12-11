@@ -17,6 +17,7 @@ const {TreeGroupCommand} = require("../dist/api/cli/cmd/TreeGroupCommand.js");
 const {NewDispatchModel} = require("../dist/model/dispatch/NewDispatchModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
+
 function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-cli-group-"));
   fs.mkdirSync(path.join(root, ".capitalist", "inbox"), {recursive: true});
@@ -362,6 +363,7 @@ test("tree move：缺 --under 时拒绝，不做默认挂载", () => {
 // ---------------------------------------------------------------- 改挂时的遗留前置清理
 
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+
 /** 直接写一条带 `after` 的派单：建单入口会把十个编号写成一条前置，这里按同一形态构造数据。 */
 function putWithAfter(root, id, after, extra = {}) {
   DispatchWriteModel.of().appendDispatch(root, {

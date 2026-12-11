@@ -66,6 +66,8 @@ export class CmdQuoteService {
     shard?: string;
     lineage?: string;
     dispatch?: string;
+    // 随消息携带的技能名，写入插话记录的 skills 字段，气泡据此出标签。
+    skills?: string[];
   }): string[] {
     const args = ["say", input.text];
     // 排队行的会话 id 是 shard:<分片>，写 --thread 前先还原成分片。
@@ -81,6 +83,8 @@ export class CmdQuoteService {
     if (shard) args.push("--shard", shard);
     if (thread) args.push("--thread", thread);
     if (input.msgId) args.push("--msg-id", input.msgId);
+    const skills = (input.skills ?? []).map((s) => String(s ?? "").trim()).filter(Boolean);
+    if (skills.length) args.push("--skills", skills.join(","));
     return args;
   }
 
@@ -95,6 +99,8 @@ export class CmdQuoteService {
       msgId?: string;
       lineage?: string;
       target?: string;
+      // 随该插话下发的技能名；气泡按所选名单出标签。
+      skills?: string[];
       // 请求声明的承接方；默认按会话归属判定，与对话路由读同一个入口。
       via?: string;
     },
@@ -124,6 +130,7 @@ export class CmdQuoteService {
       quote: input.quote,
       quoteText: input.quoteText,
       via: "user",
+      ...(input.skills?.length ? {skills: input.skills} : {}),
     });
     return Boolean(rec);
   }

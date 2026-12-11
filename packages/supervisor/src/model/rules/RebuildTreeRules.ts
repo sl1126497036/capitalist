@@ -98,12 +98,6 @@ export class RebuildTreeRules {
   }
 
   /**
-   * 读记录，产出重建计划。纯读，不改盘。
-   *
-   * 分两步是刻意的：先确定需要关闭、重开和连边的记录，再决定是否写入磁盘。
-   * `capitalist tree rebuild --dry` 打印的就是这份计划。
-   */
-  /**
    * 归并成簇：同一件事（工作键 + 分组）算一簇。
    * 键必须带分组，否则另一组成员表会少一名，可能提前放行下游。
    */
@@ -339,7 +333,9 @@ export class RebuildTreeRules {
   /**
    * 重建派单树：将记录按“同一件事只保留一条待办”重新归并，给出每个派单的处置与新树边。
    *
-   * 只产出计划、不写入磁盘：调用方先展示再决定是否执行。
+   * 只产出计划、不写入磁盘：调用方先展示再决定是否执行。分两步是刻意的——
+   * 先确定需要关闭、重开和连边的记录，再决定是否写入磁盘；
+   * `capitalist tree rebuild --dry` 打印的就是该计划。
    */
   planRebuild(root: string): RebuildPlan {
     const rows = DispatchReadsModel.of().readDispatches(root);

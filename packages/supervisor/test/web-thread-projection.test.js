@@ -20,6 +20,7 @@ const QUEUE_ORDER = pathToFileURL(join(WEB, "lib", "queueOrder.js")).href;
 
 const {TASK_BUCKETS} = require("../dist/service/board/thread/ThreadsService.js");
 const {ThreadBucketService} = require("../dist/service/board/thread/ThreadBucketService.js");
+
 /** 合并后的五个出口：thread.js 四个 + usage.js 的 spendOf。 */
 async function libs() {
   const thread = await import(THREAD);
@@ -116,6 +117,18 @@ test("queueOrder：先按分桶，同桶任务号从小到大，号相同按 id 
     queueOrder(rows).map((t) => t.id),
     ["r1", "r2", "q1", "b1", "p1", "c1", "d1"],
   );
+});
+
+test("queueOrder：待裁决与排队同档，不落到已取消之后", async () => {
+  const {queueOrder} = await import(QUEUE_ORDER);
+  const rows = [
+    {id: "c1", bucket: "canceled", no: "01"},
+    {id: "v1", bucket: "review", no: "02"},
+    {id: "q1", bucket: "queue", no: "03"},
+    {id: "d1", bucket: "done", no: "04"},
+  ];
+  /* 同档按任务号：待裁决与排队各自按号排，两者都排在已取消之前。 */
+  assert.deepStrictEqual(queueOrder(rows).map((t) => t.id), ["v1", "q1", "c1", "d1"]);
 });
 
 test("queueOrder：同档同号或没有号时按 id 正序收敛，且不改入参", async () => {

@@ -384,7 +384,7 @@ export class InboxModel {
   /**
    * 将一条问题转交用户。
    *
-   * 改受理方而不是另登记一条：问题仍挂原派单，答复仍走同一条路恢复执行，
+   * 改受理方而不是另登记一条：问题仍挂原派单，答复仍沿原路径恢复执行，
    * 用户看到的是同一个问题加上监工的判断。
    */
   escalateAsk(root: string, id: string, why: string): boolean {

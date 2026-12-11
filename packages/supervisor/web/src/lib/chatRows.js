@@ -3,7 +3,7 @@
  * 只接收投影结果并返回数据，不碰 DOM、不发请求。
  */
 
-import {isProcNo} from "./no.js";
+import {dirOf} from "./no.js";
 
 // 说话人分侧：工作进程一侧、本人一侧、监工一侧。工具与轨迹属于工作进程的动作。
 export const sideOf = (c) =>
@@ -13,20 +13,6 @@ export const sideOf = (c) =>
       ? "me"
       : "capitalist";
 
-/*
- * 消息编号里的方向段（`任务号-方向-时间戳`）：U2W/U2S/W2S/S2W/S2U/W2U。
- * 过程号与派单号没有方向段，返回空串，由调用方回落到类别。
- */
-const DIR_RE = /^[^-]+-([^-]+)-\d/;
-
-export const dirOf = (m) => {
-  const s = String(m?.id || "");
-  // 过程号的第二段固定为 `proc`，不是方向；当无方向处理，交给类别判定。
-  if (isProcNo(s)) return "";
-  const hit = DIR_RE.exec(s);
-  return hit ? hit[1] : "";
-};
-
 /**
  * 一条消息的说话人分侧。
  *
@@ -34,7 +20,7 @@ export const dirOf = (m) => {
  * 缺方向段的老记录按收件人兜底，再退回类别。
  */
 export const sideOfMsg = (v) => {
-  const dir = dirOf(v?.m);
+  const dir = dirOf(v?.m?.id);
   if (dir === "W2S" || dir === "W2U") return "worker";
   if (dir === "S2W" || dir === "S2U") return "capitalist";
   if (dir === "U2W" || dir === "U2S") return "me";
@@ -150,7 +136,7 @@ export function rowsOf(seq, ctx = {}) {
   const workerWord = ctx.workerWord || "";
   const capitalWord = ctx.capitalWord || "";
   const meWord = ctx.meWord || "";
-     // 末尾一条正文单独收尾：末条需要露出引用、复制与时间，中间的片段保持一致的行节奏。
+  // 末尾一条正文单独收尾：末条需要露出引用、复制与时间，中间的片段保持一致的行节奏。
   let tailAt = -1;
   seq.forEach((v, i) => {
     if (v.c !== "trace") tailAt = i;
@@ -237,7 +223,7 @@ export const bubblePlacement = (c) =>
  * 缺方向段时按收件人兜底，最后才回落到类别。
  */
 export const placementOf = (v) => {
-  const dir = dirOf(v?.m);
+  const dir = dirOf(v?.m?.id);
   if (dir === "S2W" || dir === "U2W" || dir === "U2S") return "end";
   if (dir === "W2S" || dir === "W2U" || dir === "S2U") return "start";
   if (String(v?.m?.audience || "") === "worker") return "end";

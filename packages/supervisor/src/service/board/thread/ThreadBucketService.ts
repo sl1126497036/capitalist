@@ -38,12 +38,15 @@ import {ThreadStateService} from "./ThreadStateService";
 export type EndKind = "done" | "canceled" | "failed" | "judging" | "retry";
 
 
-// 结束码到分桶。等裁决与等重派均无进程在运行，按排队桶统计，与“运行中”分开。
+/*
+ * 结束码到分桶。待裁决单独一桶：该状态等的是监工结论，与排队等启动名额不是同一件事，
+ * 混在“排队”里会让计数与卡片上的状态词互相矛盾。待重派仍归排队——该状态等下一轮调度领取。
+ */
 const BUCKET_OF_END: Readonly<Record<EndKind, TaskBucket>> = {
   done: "done",
   canceled: "canceled",
   failed: "bad",
-  judging: "queue",
+  judging: "review",
   retry: "queue",
 };
 
@@ -134,6 +137,7 @@ export class ThreadBucketService {
       total: 0,
       running: 0,
       queued: 0,
+      review: 0,
       paused: 0,
       failed: 0,
       done: 0,
@@ -151,6 +155,7 @@ export class ThreadBucketService {
       out.total += 1;
       if (b === "run") out.running += 1;
       else if (b === "queue") out.queued += 1;
+      else if (b === "review") out.review += 1;
       else if (b === "paused") out.paused += 1;
       else if (b === "bad") out.failed += 1;
       else if (b === "canceled") out.canceled += 1;

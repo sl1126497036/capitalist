@@ -202,7 +202,7 @@ test("T5 state：无法读取状态时 stop(1)；读取成功即写入 ctx", asy
 test("T6 standby：无待办时进入待命并以 always 结束本轮", async () => {
   const root = sandbox();
   const {rt} = runtime(root);
-    const ctx = context(rt, {state: TaskStateModel.of().load(root)});
+  const ctx = context(rt, {state: TaskStateModel.of().load(root)});
   assert.deepEqual(await phases.standby.run(ctx), {kind: "end-tick", sleep: "always"});
   assert.equal(rt.standby, true);
 });
@@ -222,7 +222,7 @@ test("T7 tickMeta：轮次加一并写心跳节拍", async () => {
 test("T8 policy：读到守卫即写入 ctx.policy，缺守卫文件时按首读失败退出", async () => {
   const root = sandbox();
   const {rt} = runtime(root);
-    const ctx = context(rt, {state: TaskStateModel.of().load(root)});
+  const ctx = context(rt, {state: TaskStateModel.of().load(root)});
   assert.deepEqual(await phases.policy.run(ctx), {kind: "next"});
   assert.ok(ctx.policy && typeof ctx.policy.name === "string");
 
@@ -252,14 +252,14 @@ test("T9 directives：无指令时按上限给容量；--no-spawn 时容量为 0
 test("T10 workers：空任务根上照常完成，无进行中派单时不报错", async () => {
   const root = sandbox();
   const {rt} = runtime(root);
-    const ctx = context(rt, {state: TaskStateModel.of().load(root), capacity: 3});
+  const ctx = context(rt, {state: TaskStateModel.of().load(root), capacity: 3});
   assert.deepEqual(await phases.workers.run(ctx), {kind: "next"});
 });
 
 test("T11 recover：无暂停文件时 next 且 ctx.pause 为空", async () => {
   const root = sandbox();
   const {rt} = runtime(root);
-    const ctx = context(rt, {state: TaskStateModel.of().load(root)});
+  const ctx = context(rt, {state: TaskStateModel.of().load(root)});
   assert.deepEqual(await phases.recover.run(ctx), {kind: "next"});
   assert.equal(ctx.pause, null);
 });
@@ -291,7 +291,11 @@ test("T13 postDispatch：达标只播报一次；暂停时不判卡死", async (
   assert.equal(said.length, 1, "不得重复播报");
 
   /* 签名取当前值：不暂停时这一轮会累加，暂停时必须停在 0。 */
-  rt.stall = {sig: D("service/loop/StallService.js").StallService.of().workProgress(root).sig, ticks: 0, reported: false};
+  rt.stall = {
+    sig: D("service/loop/StallService.js").StallService.of().workProgress(root).sig,
+    ticks: 0,
+    reported: false
+  };
   await phases.postDispatch.run(context(rt, {verdict: "done", pause: {by: "user"}}));
   assert.equal(rt.stall.ticks, 0, "暂停期间不累计卡死轮次");
 });

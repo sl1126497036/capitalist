@@ -1,5 +1,5 @@
-/** 派单投递：执行期用户追加的话在这里认领并送达（读记录、领一条、以结构化拒绝使本次调用先行送达）。
- *  与 `TriageService` 的分工：“判出了什么”由该服务判定，这里确定派单归属与送达内容；只取任务根，不取策略与权限模式。 */
+/** 派单投递：执行期用户追加的话由本服务认领并送达（读派单记录、按上限取一条、以结构化拒绝拦下本次工具调用，让追加内容先于后续执行送达模型）。
+ *  与 `TriageService` 的分工：“判出了什么”由该服务判定，本服务确定派单归属与送达内容；只取任务根，不取策略与权限模式。 */
 
 import {DirectiveRefRules} from "../../model/rules/DirectiveRefRules";
 import type {HookDecision, HookFacet, UnifiedEvent} from "./ContractGateway";
@@ -59,6 +59,9 @@ export class DeliverGateway {
     }
     const rec = taken[0];
     if (!rec) return null;
+    // 技能在记录中只保存名称，不保存路径：技能安装位置随宿主与版本变化，把路径写入记录会让旧记录失效；
+    // 送达时由端口按名称解析成实际路径，解析不到时由端口写明缺失项。
+    const skills = Array.isArray(rec.skills) ? rec.skills.map((s) => String(s ?? "").trim()).filter(Boolean) : [];
 
     note({text: rec.text.slice(0, 400), via: "hook"});
     return hook.deny(
@@ -72,7 +75,7 @@ export class DeliverGateway {
         "（也可 not_mine / blocked，多条用分号隔开）。未给出结论的本派单无法通过收工闸。",
         "暂停的调用仍需执行时重新发起。",
         "",
-        rec.text,
+        skills.length > 0 ? rec.text + ports.skillSuffixOf(root, skills) : rec.text,
       ].join("\n"),
       event.point,
       event.sessionId,

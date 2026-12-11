@@ -1,4 +1,4 @@
-// 任务显示顺序：左栏任务队列与任务树看板按同一套分档排列——进行中、排队中（含等待前置与待验收）、
+// 任务显示顺序：左栏任务队列与任务树看板按同一套分档排列——进行中、排队中（含等待前置、待裁决与待验收）、
 // 异常、暂停中、已取消、已完成；同档按任务号从小到大，号相同或无号时按 id 正序收敛，轮询之间保持稳定。
 // 本规则只管显示；调度取单顺序见 `DispatchTreeRules.compareQueueOrder`，两者不应互相套用。
 
@@ -39,7 +39,10 @@ export class TaskOrderRules {
 
   /** 左栏会话的分档：服务端 `/api/threads` 的 `bucket` 直接给出分档，前端不根据状态推导。 */
   tierOfBucket(bucket: string): number {
-    return (TIER as Record<string, number>)[String(bucket ?? "")] ?? TIER_UNKNOWN;
+    const key = String(bucket ?? "");
+    // 待裁决与排队同档：两者都在等下一步，只是等的对象不同（监工结论 / 启动名额）。
+    if (key === "review") return TIER.queue;
+    return (TIER as Record<string, number>)[key] ?? TIER_UNKNOWN;
   }
 
   /**

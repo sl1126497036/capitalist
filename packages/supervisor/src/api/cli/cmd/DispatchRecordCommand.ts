@@ -162,7 +162,7 @@ export class DispatchRecordCommand {
       return lack.length === 0 ? 0 : 2;
     }
 
-    throw new Error(`未知动作“${action}”：指令未执行，正确写法见帮助。`);
+    throw new Error(`未知动作“${action}”：未执行任何操作，正确写法见帮助。`);
   }
 
   /**
@@ -254,7 +254,7 @@ export class DispatchRecordCommand {
     });
     if (ok === null) throw new Error(CommandContext.of().stateConflictText());
 
-    process.stdout.write(`阻塞：${before} 改为 ${after}\n`);
+    process.stdout.write(`阻塞项：${before} 条改为 ${after} 条\n`);
     return 0;
   }
 

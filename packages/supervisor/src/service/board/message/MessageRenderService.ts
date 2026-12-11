@@ -239,7 +239,7 @@ export class MessageRenderService {
    * 行内动作段随行尾处理；写在行中间的极少数会实时显示，收尾时由落成正文覆盖。
    */
   replyStream(send: (d: Record<string, unknown>) => void, nos?: Map<string, string>): {
-    onDelta: (d: {kind?: string; text?: string}) => void;
+    onDelta: (d: { kind?: string; text?: string }) => void;
     flush: () => void;
   } {
     const look = MsgViewService.of();
@@ -263,7 +263,7 @@ export class MessageRenderService {
       shown = 0;
     };
     return {
-      onDelta: (d: {kind?: string; text?: string}): void => {
+      onDelta: (d: { kind?: string; text?: string }): void => {
         // 思考与工具帧不含控制行，原样交给遮盖出口，不参与分行缓冲。
         if (String(d?.kind ?? "") !== "text") {
           mask.onDelta(d);

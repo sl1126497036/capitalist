@@ -545,7 +545,12 @@ test("状态推断：先看用户原话，再看范围改写", () => {
   assert.equal(live.ok, false, "已结束那张按状态条件冲突列出，不静默跳过");
   assert.match(live.reasons.join("；"), /#04 已结束/);
 
-  const settled = plan({targets: ["#05"], status: undefined, why: "#05 标题“设计稿：暗色主题”", wording: "之前做完那单补一句"});
+  const settled = plan({
+    targets: ["#05"],
+    status: undefined,
+    why: "#05 标题“设计稿：暗色主题”",
+    wording: "之前做完那单补一句"
+  });
   assert.equal(settled.ok, false, "已结束且未要求重跑，不投");
 });
 

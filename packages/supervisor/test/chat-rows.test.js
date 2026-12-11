@@ -83,7 +83,11 @@ test("折叠判定：思考块默认收起，申报与答复整篇显示", () =>
 });
 
 test("⑥ 回报没有方向段：来自工作进程，归入工作进程一侧", () => {
-  const rep = {c: "worker", ref: "r1", m: {id: "view-abc", role: "worker", kind: "verdict", event: "dispatch_reported"}};
+  const rep = {
+    c: "worker",
+    ref: "r1",
+    m: {id: "view-abc", role: "worker", kind: "verdict", event: "dispatch_reported"}
+  };
   assert.equal(rows.sideOfMsg(rep), "worker", "不按类别兜底成监工一侧");
   const sup = {c: "sys", ref: "r2", m: {id: "view-def", role: "supervisor", kind: "verdict", event: "worker_start"}};
   assert.equal(rows.sideOfMsg(sup), "capitalist", "监工自己的裁决仍在监工一侧");

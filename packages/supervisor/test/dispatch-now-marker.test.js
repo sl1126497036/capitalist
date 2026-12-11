@@ -21,6 +21,7 @@ const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
 const {DispatchAction} = require("../dist/service/loop/actions/DispatchAction.js");
+
 function sandbox(name) {
   const root = mkdtempSync(join(tmpdir(), `capitalist-now-${name}-`));
   RootInitModel.of().createTaskRoot({target: `立即执行标记 ${name}`, policySpec: "minimal", root});

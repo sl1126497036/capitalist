@@ -183,7 +183,12 @@ test("监工链路：估算标记落盘，视图封顶到生效上限并标超�
     "utf8",
   );
   /* 估算 1.2M > 模型窗口 1M；视图必须显示 1M / 1M，而不是 1.2M / 1M。 */
-  SupervisorContextService.of().recordSupervisorContext(root, {used: 1_200_000, window: 300_000, model: MODEL, estimate: true});
+  SupervisorContextService.of().recordSupervisorContext(root, {
+    used: 1_200_000,
+    window: 300_000,
+    model: MODEL,
+    estimate: true
+  });
   const view = SupervisorContextService.of().buildSupervisorContextView(root);
   assert.equal(view.limit, 1_000_000);
   assert.equal(view.used, 1_000_000);

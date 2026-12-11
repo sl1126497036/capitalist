@@ -102,7 +102,8 @@ export class OrphanGuardGateway {
   /**
    * hook 入口每次被调用时执行一次。
    *
-   * 没有 `CAPITALIST_SUPERVISOR_PID`（不是监工拉起的 worker）时直接返回，不执行一次系统调用。
+   * 没有 `CAPITALIST_SUPERVISOR_PID`（不是监工拉起的 worker）时直接返回：守卫只针对监工拉起的进程有意义，
+   * 其他来源无需检测，也避免每轮 hook 额外发起一次系统调用。
    * 本函数不抛出异常：hook 抛异常在多数宿主中表现为 hook 失败，会阻断正常会话。
    */
   guardSupervisor(): void {
@@ -134,7 +135,8 @@ export class OrphanGuardGateway {
         JSON.stringify({misses, supervisor_pid: supervisorPid, at: new Date().toISOString()}),
       );
     } catch {
-      // 计数写入失败：仍然继续，下一次通常能够写入成功；不在计数文件读取失败时误停会话
+      // 计数写入失败不中断本轮判定：漏检次数跨 hook 进程累计，单次写入失败只损失一次计数，
+      // 下一次 hook 通常能写回；不能因计数文件读写问题误停正常会话。
     }
 
     if (misses < LIMITS.missLimit) return;

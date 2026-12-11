@@ -27,6 +27,7 @@ const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
 const {OutcomeModel} = require("../dist/model/record/OutcomeModel.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-redo-single-"));
   RootInitModel.of().createTaskRoot({target: "重开单飞", policySpec: "minimal", root});

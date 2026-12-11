@@ -9,7 +9,11 @@ const {join} = require("node:path");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
-const {BlockerPromptService, BLOCKER_MARKER, LIMITS} = require("../dist/service/worker/prompts/BlockerPromptService.js");
+const {
+  BlockerPromptService,
+  BLOCKER_MARKER,
+  LIMITS
+} = require("../dist/service/worker/prompts/BlockerPromptService.js");
 const {FirstPromptService} = require("../dist/service/worker/prompts/FirstPromptService.js");
 const {ResumePromptService} = require("../dist/service/worker/prompts/ResumePromptService.js");
 /* 卡点段与两个入口原本同处一文件，这里合成同一命名空间，用例正文不改。 */

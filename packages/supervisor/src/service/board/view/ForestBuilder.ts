@@ -79,7 +79,7 @@ interface WalkContext {
   stateOf: (d: Dispatch) => ForestNodeState;
   stuckOf: (d: Dispatch) => string;
   // 屏障规模；非屏障派单返回全零，界面不显示等待说明。
-  barrierOf: (d: Dispatch) => {alive: number; running: number; queued: number};
+  barrierOf: (d: Dispatch) => { alive: number; running: number; queued: number };
   reasonOf: (d: Dispatch) => string;
   retriesOf: (d: Dispatch) => number;
   cycleSet: Set<string>;
@@ -109,7 +109,7 @@ interface WalkContext {
 interface ForestAccessors {
   stateOf: (d: Dispatch) => ForestNodeState;
   stuckOf: (d: Dispatch) => string;
-  barrierOf: (d: Dispatch) => {alive: number; running: number; queued: number};
+  barrierOf: (d: Dispatch) => { alive: number; running: number; queued: number };
   reasonOf: (d: Dispatch) => string;
   retriesOf: (d: Dispatch) => number;
 }
@@ -186,7 +186,7 @@ export interface ForestNodeView {
    * 屏障不是具体节点，`stuckOn` 里放不下，而屏障又确实挡着派发。
    * 不下发这份计数，界面只能显示“排队中”，易被理解为随时可执行。
    */
-  waitBarrier?: {alive: number; running: number; queued: number} | undefined;
+  waitBarrier?: { alive: number; running: number; queued: number } | undefined;
   // 处于环上或环的下游，按脏数据展示。
   inCycle: boolean;
   // 记录里的先后序号：前端只在同一层内按它排，保证兄弟顺序与记录一致。
@@ -308,7 +308,10 @@ export class ForestBuilder {
    * 一个节点与它向下传递的断链来源。
    * 断链来源为祖先失败或自身在环上；仅未启动的节点标 blocked，运行中或待验收的节点按自身状态显示。
    */
-  private stepOf(ctx: WalkContext, d: Dispatch, depth: number, breakAt: string): { node: ForestNodeView; chain: string } {
+  private stepOf(ctx: WalkContext, d: Dispatch, depth: number, breakAt: string): {
+    node: ForestNodeView;
+    chain: string
+  } {
     const id = String(d.id);
     const badge = ctx.groupOf.get(id);
     const state = ctx.stateOf(d);

@@ -106,7 +106,7 @@ const cpuTitle = computed(() => {
 const memTitle = computed(() => {
   const r = res.value;
   if (mem.value) return t("整机内存压力");
-  return t("内存压力读取不可用：{why}", {why: r?.unavailable_reason || "暂无数据"});
+  return t("内存压力读取不可用：{why}", {why: r?.unavailable_reason || t("暂无数据")});
 });
 
 // 额度单位沿用服务端（可能是积分、token 或现金），格式化走 lib/usage.js 的 billParts。

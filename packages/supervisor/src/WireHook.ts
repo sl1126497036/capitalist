@@ -5,6 +5,7 @@
 import {SkillsService} from "./service/SkillsService";
 import {DirectivesService} from "./service/loop/DirectivesService";
 import {AdoptService} from "./service/platform/AdoptService";
+import {ChatPromptService} from "./service/board/chat/ChatPromptService";
 import type {HookPorts} from "./adapter/agent/Ports";
 
 const HOOK_PORTS: HookPorts = {
@@ -12,6 +13,11 @@ const HOOK_PORTS: HookPorts = {
   skillRoots: (root) => SkillsService.of().skillAllowRoots(root),
   claimDirectives: (root, input) => DirectivesService.of().claimDirectives(root, input),
   autoAdopt: (cwd, rules, policyDirs) => AdoptService.of().autoAdopt(cwd, rules, policyDirs),
+  // 文案与派单正文同源（`ChatPromptService.skillLineOf`），路径按任务根现场解析，记录里不存绝对路径。
+  skillSuffixOf: (root, names) =>
+    ChatPromptService.of().skillLineOf(
+      names.map((name) => ({name, path: SkillsService.of().findSkill(root, name)?.path ?? ""})),
+    ),
 };
 
 export {HOOK_PORTS};

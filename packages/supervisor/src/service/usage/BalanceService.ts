@@ -24,7 +24,7 @@ export interface BalanceView {
 }
 
 
-const REASON = "不读取宿主令牌，账号额度不可用";
+const REASON = "不读取宿主令牌，无账号额度数据源";
 
 export class BalanceService {
   private static instance: BalanceService | null = null;
@@ -41,7 +41,7 @@ export class BalanceService {
       credit_unit: "积分",
       source,
       at: "",
-      reason: reason.startsWith("无法获取") ? reason : `无法获取：${reason}`,
+      reason: reason.startsWith("不可用") ? reason : `不可用：${reason}`,
       account,
       stale: "",
     };

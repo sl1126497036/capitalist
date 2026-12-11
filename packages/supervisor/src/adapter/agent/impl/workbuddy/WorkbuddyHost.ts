@@ -3,6 +3,7 @@
  *  差异：hook 经 POSIX shell 执行（命令里用 `$HOME` 与正斜杠）；自动纳管读 `~/.workbuddy/capitalist-watch.json`；
  *  桌面端是 Electron 壳、没有可靠 `-p` 入口，不参与自动探测（要用 `--worker-cmd` 指真实入口）。 */
 
+import {Lang} from "../../../../kernel/Lang";
 import type {HostImpl} from "../../ContractGateway";
 import {ClaudeStyleHook} from "../shared/ClaudeStyleHook";
 import {TRUST_PRESET, DirTrustGateway} from "../shared/DirTrustGateway";
@@ -42,7 +43,12 @@ const impl: HostImpl = {
     // hook 命令本身不经 shell 语法；宿主若以 Git Bash 为执行器，缺 bash 时条目写入但不触发。
     preconditions: (ctx) =>
       ctx.platform === "win32" && !WorkerCommonGateway.of().gitBashAvailable(ctx.platform)
-        ? ["本机未见 bash.exe：宿主若经 Git Bash 执行 hook，条目会写入但不触发；改用其他宿主，或安装 Git for Windows"]
+        ? [Lang.of().t(
+          "bash.exe not found: if this host runs hooks through Git Bash, the entries are written but never fire."
+          + " Use another host, or install Git for Windows.",
+          "本机缺少 bash.exe：宿主若经 Git Bash 执行 hook，条目会写入但不会触发；"
+          + "请改用其他宿主，或安装 Git for Windows。",
+        )]
         : [],
   }),
 

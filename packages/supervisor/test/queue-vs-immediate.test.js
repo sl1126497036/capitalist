@@ -11,6 +11,7 @@ const {DispatchTreeRules} = require("../dist/model/rules/DispatchTreeRules.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {PreemptModel} = require("../dist/model/dispatch/PreemptModel.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-queue-"));
   RootInitModel.of().createTaskRoot({target: "插队语义测试", policySpec: "minimal", root: base});

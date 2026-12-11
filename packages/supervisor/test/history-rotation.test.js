@@ -102,7 +102,15 @@ test("换会话只换仍在用的 lane：已清空归档的任务号不参与", 
     for (const no of ["20", "21"]) {
       writeFileSync(
         join(root, ".capitalist", "sessions", `capitalist-${no}.json`),
-        JSON.stringify({base: `capitalist-${no}`, current: `uuid-${no}`, gen: 3, sig: "", ctx_used: null, ctx_window: null, at: T}),
+        JSON.stringify({
+          base: `capitalist-${no}`,
+          current: `uuid-${no}`,
+          gen: 3,
+          sig: "",
+          ctx_used: null,
+          ctx_window: null,
+          at: T
+        }),
         "utf8",
       );
     }

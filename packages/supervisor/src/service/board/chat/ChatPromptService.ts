@@ -74,9 +74,25 @@ export class ChatPromptService {
     return (ChatPromptService.instance ??= new ChatPromptService());
   }
 
-  // 技能后缀：并入指令正文，不是模型提示词，但同为纯字符串装配。
-  skillLineOf(skills: readonly string[]): string {
-    return skills.length ? `\n\n使用技能：${skills.join("、")}（按该技能的 SKILL.md 执行）` : "";
+  /**
+   * 技能行：并入派单、转发与送达的正文，跟在用户原文之后。只写名字与 SKILL.md 绝对路径，不写正文：
+   * 要点由监工摘进正文，进程按路径读全文；执行中的进程无法取得派单提示词里的技能块，缺路径时只能自行查找。
+   */
+  skillLineOf(skills: readonly { name: string; path: string }[]): string {
+    if (skills.length === 0) return "";
+    return `\n\n使用技能：${ChatPromptService.of().skillItemsOf(skills).join("；")}`;
+  }
+
+  /** 对话提示词里的技能段：续接会话无法取得派单提示词里的技能块，本节按名称补路径，供模型自行读取。 */
+  skillBlockOf(skills: readonly { name: string; path: string }[]): string {
+    if (skills.length === 0) return "";
+    const items = ChatPromptService.of().skillItemsOf(skills);
+    return ["", "【用户为当前消息选择了技能】先按路径读取，再按所选技能执行：", ...items.map((x) => `- ${x}`)].join("\n");
+  }
+
+  // 技能条目的统一写法：已有路径则写出路径，缺失则注明，不假装可用。
+  private skillItemsOf(skills: readonly { name: string; path: string }[]): string[] {
+    return skills.map((s) => (s.path ? `${s.name}（SKILL.md：${s.path}）` : `${s.name}（未找到 SKILL.md）`));
   }
 
   // 对话对象块：任务编号、状态、最近输出，以及暂停与监工介入两个可选段。
@@ -106,7 +122,7 @@ export class ChatPromptService {
         "【用户点击“监工介入”】提问发生在对应进程的会话里，携带上文的任务编号直接回答；",
         "本次提问不记入当前派单，也不转给对应进程，由监工直接回复。",
         `用户所指即当前派单（${i.talkNo ? i.talkNoLabel : "编号未定位"}）。回答只围绕当前派单：状态、正在执行的内容、未完成的部分。`,
-        "不提及其他派单，避免让回复看起来在描述当前派单。",
+        "不提及其他派单，以免误读为在描述当前派单。",
         "确需提及别的派单时，先说明所提派单与所问无关。",
         i.talkNo
           ? `用户说“插队 / 排到前面”：DO: queue ${i.talkNoLabel}：仅插入队首，运行中的派单不受影响。`
@@ -117,7 +133,7 @@ export class ChatPromptService {
         "要新建派单并立刻抢占并发名额（无需等待排队）：DO: dispatch --now [分类] <内容>（--now 表示立即执行并挂起运行中的派单；[分类] 不可省）。",
         "要继续执行当前派单：排队中用 queue 或 promote；已结束用 DO: redo #<本任务号>，在原任务上再派一次，沿用同一会话，不新建任务。",
         "要补充或更正要求：DO: amend #<本任务号> <内容>；用户说“另开一单 / 新派一个单 / 追加派单 / 补一张”或判不出来时按 DO: dispatch [分类] <内容> 新建。",
-        "不要为启动某个派单而新建派单去改动机制；用户明确要求时除外。",
+        "不要为了启动某个派单而新建派单去改动机制；用户明确要求时除外。",
         "重派一律按任务号：DO: redo #<任务号>。派单号（如 #96-1）表示第几次执行，只用于说明历史，写入动作行会被拒绝；分片是旧版派单的记录字段，新派单没有，不要写。",
       );
     }
@@ -163,7 +179,7 @@ export class ChatPromptService {
       ...(blocks.recentUser.length
         ? [
           "",
-          "【最近收到的消息（正序，最后一条为当前消息）】派单前先核对：所提事项是否已派发、上一轮派单的对象是否相同。",
+          "【最近收到的消息（正序，最后一条为当前消息）】派单前先核对：所提事项是否已派发、上一轮派单是否针对同一对象。",
           ...blocks.recentUser,
         ]
         : []),
@@ -190,15 +206,15 @@ export class ChatPromptService {
    *
    * 监工自行执行的场合（查状态、写守卫、改文案）读完 SKILL.md 直接执行；
    * 需要落地的改动将技能名写进派单正文，工作进程按名加载全文。由模型按技能说明与
-   * 用户描述判断归属，判断不了时询问用户，不预设归属。
+   * 用户描述判断归属，无法判断时询问用户，不预设归属。
    */
   skillCatalogLines(list: readonly SkillEntry[]): string[] {
     if (!list.length) return [];
     return [
       "",
-      "【可用技能】技能既可能由监工自己执行，也可能派给工作进程，按技能说明与用户描述判断；判断不了时询问用户。",
-      "  监工自行执行时先读对应技能的 SKILL.md（宿主配置目录下 <技能名>/SKILL.md）再执行；",
-      "  需要落地的改动将技能名写进派单正文，工作进程会按名加载对应技能全文。",
+      "【可用技能】技能由监工自行执行，或派给工作进程；按技能说明与用户描述判断归属，无法判断时询问用户。",
+      "  监工自行执行时先读对应技能的 SKILL.md（宿主配置目录下 <技能名>/SKILL.md）；",
+      "  需要落地的改动将技能名写进派单正文，工作进程按名加载技能全文。",
       ...list.slice(0, 40).map((s) => `  - ${s.name}${s.desc ? `：${s.desc}` : ""}`),
     ];
   }
@@ -216,7 +232,8 @@ export class ChatPromptService {
           `【用户在界面选中的技能】${blocks.selectedSkills
             .map((s) => (s.path ? `${s.name}（${s.path}）` : s.name))
             .join("、")}`,
-          "派单时沿用这个名字，不改写成别的技能；需要监工自己执行时按上面的路径读 SKILL.md。",
+          "派单或转发时先按所列路径读 SKILL.md，把与本次任务相关的要点摘进正文；",
+          "技能名与路径随正文自动附上，不必另写。技能名不改写成别的技能。",
         ]
         : []),
       ...blocks.skillCatalog,
@@ -231,10 +248,9 @@ export class ChatPromptService {
       "  用户询问是否与宿主窗口共用会话时，回答：否，并说明这是监工的对话；运行环境中的宿主变量继承自启动方，不代表同一会话。",
       "  用户未询问时不主动说明。",
       "- 心跳流水（supervisor_tick）不作为状态来源；用户问“为什么未动 / 卡在哪 / 是不是坏了”时，",
-      "  读记录和日志查明，属对话层职责：直接查询比派单更高效、更准确。",
-      "- 派单失败（异常退出、额度中断、无产出收尾）在回复里一次说清四件事：哪个派单、根因（取失败根因事件的原因与结论）、",
+      "  查阅记录和日志查明；该判断属于对话层职责，直接查询优于派单。", "- 派单失败（异常退出、额度中断、无产出收尾）在回复里一次说清四件事：哪个派单、根因（取失败根因事件的原因与结论）、",
       "  能否重试（retry / hold / give_up）、下一步做什么；状态里有根因就照实引用，未给出则说明“原因未识别”，不只复述现象。",
-      "- 但“对谁做”必须明确到具体对象：以用户所指为准（哪个、哪一处），不按类别推断。",
+      "- “对谁做”必须明确到具体对象：以用户所指为准（哪个、哪一处），不按类别推断。",
       "  写派单前先确认具体对象并给出位置；无法指向唯一对象时 capitalist ask，不猜测",
       "- 用户输入按指令执行；对象明确时不纠正表述、不解释识别规则；对象不明确时按上一条先确认，不自行推断。",
       ...(i.idleQueue

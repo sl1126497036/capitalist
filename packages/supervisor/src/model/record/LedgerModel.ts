@@ -12,8 +12,6 @@ import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {ledger as ledgerLoc} from "./PathLayoutModel";
 
 
-// 事件记录的绝对路径：`<root>/.capitalist/ledger/events.jsonl`。
-
 // 本文件的阈值。调参只改本处。
 const LIMITS = Object.freeze({
 
@@ -112,6 +110,7 @@ export class LedgerModel {
     return (LedgerModel.instance ??= new LedgerModel());
   }
 
+  // 事件记录的绝对路径：`<root>/.capitalist/ledger/events.jsonl`。
   eventsPath(root: string): string {
     return ledgerLoc.events(root);
   }

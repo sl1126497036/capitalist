@@ -108,7 +108,7 @@ async function loadAsks(store) {
 /**
  * 授权确认框提交成功后由面板回调。
  *
-   * 请求与失败提示均在组件内完成（失败时在弹窗内修改），本层只刷新队列并给出顶部提示：
+ * 请求与失败提示均在组件内完成（失败时在弹窗内修改），本层只刷新队列并给出顶部提示：
  * 裁决写进申请记录后，对应申请应当立刻从队列消失，输入区随之恢复。
  */
 async function onGuardDecided(store, verdict) {
@@ -142,7 +142,7 @@ async function load(store) {
     store.errKind.value = "request";
     store.err.value = t("请求失败 {m}", {m: e instanceof Error ? e.message : String(e)});
   } finally {
-         // 加载态由切换栏位开启、由本层结束；请求更新代次后不结束，避免提前关闭新一栏的加载态。
+    // 加载态由切换栏位开启、由本层结束；请求更新代次后不结束，避免提前关闭新一栏的加载态。
     if (my === store.epoch()) store.loading.value = false;
   }
 }

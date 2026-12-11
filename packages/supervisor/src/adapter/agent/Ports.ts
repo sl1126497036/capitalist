@@ -43,4 +43,11 @@ export interface HookPorts {
    * @returns 建成或已存在时的任务根；未命中或失败返回 null。
    */
   autoAdopt(cwd: string, rules: readonly WatchRule[], policyDirs: readonly string[]): string | null;
+
+  /**
+   * 插话正文追加的技能段：按技能名解析 SKILL.md 路径并拼好；解析与文案都属业务层，由组装根注入。
+   *
+   * @returns 以空行开头的追加段；名单为空返回空串。
+   */
+  skillSuffixOf(root: string, names: readonly string[]): string;
 }

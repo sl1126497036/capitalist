@@ -8,6 +8,7 @@ const assert = require("node:assert");
 const {PrerequisitesRules} = require("../dist/model/rules/PrerequisitesRules.js");
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {DependencyRules} = require("../dist/model/rules/DependencyRules.js");
+
 function d(id, status, extra = {}) {
   return {id, at: "2026-11-20T00:00:00.000Z", stage: "S0", action: `做 ${id}`, status, lineage: id, ...extra};
 }

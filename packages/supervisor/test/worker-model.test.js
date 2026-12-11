@@ -20,6 +20,7 @@ const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-worker-model-"));
   RootInitModel.of().createTaskRoot({target: "换模型", policySpec: "minimal", root, supervisor: false});

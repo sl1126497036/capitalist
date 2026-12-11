@@ -11,6 +11,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {VerdictService} = require("../dist/service/loop/VerdictService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-verdict-fb-"));
   RootInitModel.of().createTaskRoot({target: "判定默认", policySpec: "minimal", root: base});

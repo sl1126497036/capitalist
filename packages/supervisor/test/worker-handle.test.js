@@ -15,6 +15,7 @@ const {join} = require("node:path");
 const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {WorkerHandle} = require("../dist/service/worker/WorkerHandle.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-handle-"));
   RootInitModel.of().createTaskRoot({target: "句柄测试", policySpec: "minimal", root: base});

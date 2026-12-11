@@ -126,7 +126,14 @@ test("派单不继承上一条消息的附件；同一条重派链仍然接手",
       lineage: "B",
       action: "另一条消息，只有文字"
     });
-    DispatchWriteModel.of().appendDispatch(root, {id: "C", ...base, shard: "", source: "stage", attempt: 1, lineage: "C", action: "阶段派单"});
+    DispatchWriteModel.of().appendDispatch(root, {
+      id: "C", ...base,
+      shard: "",
+      source: "stage",
+      attempt: 1,
+      lineage: "C",
+      action: "阶段派单"
+    });
 
     const rows = DispatchReadsModel.of().readDispatches(root);
     const byId = Object.fromEntries(rows.map((d) => [d.id, d]));

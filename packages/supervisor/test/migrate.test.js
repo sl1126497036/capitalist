@@ -84,7 +84,10 @@ test("没有任务根时返回空报告，不报错", () => {
 test("旧结构全量迁移：字段、文件名、事件名、备份", () => {
   const root = legacyRoot();
   const watch = join(root, "watch.json");
-  JsonFileUtils.of().writeJson(watch, {_示例: {match: ["a"], contract: "dev"}, rules: [{match: ["b"], contract: "ops"}]});
+  JsonFileUtils.of().writeJson(watch, {
+    _示例: {match: ["a"], contract: "dev"},
+    rules: [{match: ["b"], contract: "ops"}]
+  });
 
   const rep = MigrateService.of().migrateRoot(root, {watchFile: watch});
   assert.deepEqual(rep.errors, []);

@@ -13,6 +13,7 @@ const MEMORY_NOTE_MAX = LIMITS.memoryNoteMax;
 const MEMORY_TTL_DAYS = LIMITS.memoryTtlDays;
 const DAY = LIMITS.dayMs;
 const {ClearByBucketService} = require("../dist/service/board/thread/ClearByBucketService.js");
+
 function sandbox(name = "capitalist-mem-") {
   const root = mkdtempSync(join(tmpdir(), name));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
@@ -120,7 +121,10 @@ test("条目可编辑可删除，关键词随正文重算", () => {
   const made = MemoryModel.of().addMemory(root, "看板指标条上下文无读数时显示为 0", "blocker");
   assert.ok(made);
 
-  const edited = MemoryModel.of().updateMemory(root, made.id, {note: "看板指标条在无读数时必须显示破折号而不是 0", kind: "habit"});
+  const edited = MemoryModel.of().updateMemory(root, made.id, {
+    note: "看板指标条在无读数时必须显示破折号而不是 0",
+    kind: "habit"
+  });
   assert.ok(edited);
   assert.equal(edited.kind, "habit");
   assert.ok(edited.keys.some((k) => k.includes("读数")) || edited.keys.length > 0);

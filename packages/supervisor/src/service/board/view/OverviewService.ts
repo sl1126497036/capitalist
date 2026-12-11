@@ -146,6 +146,7 @@ export class OverviewService {
       total: 0,
       running: 0,
       queued: 0,
+      review: 0,
       paused: 0,
       failed: 0,
       done: 0,

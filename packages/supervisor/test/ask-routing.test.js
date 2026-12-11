@@ -82,7 +82,14 @@ test("受理方：工作进程的提问写成监工，默认仍是用户，非�
 
   writeFileSync(
     InboxModel.of().inboxLedgerPath(root),
-    `${JSON.stringify({type: "ask", id: "QB", status: "open", at: new Date().toISOString(), text: "坏的受理方", to: "boss"})}\n`,
+    `${JSON.stringify({
+      type: "ask",
+      id: "QB",
+      status: "open",
+      at: new Date().toISOString(),
+      text: "坏的受理方",
+      to: "boss"
+    })}\n`,
     "utf8",
   );
   const read = InboxModel.of().readInbox(root);
@@ -210,7 +217,8 @@ test("回收：挂着未裁决问题的派单不判失败，避免同一段被�
     to: "supervisor",
   });
 
-  await ReapService.of().reap(root, 900, () => {}, 300);
+  await ReapService.of().reap(root, 900, () => {
+  }, 300);
   const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "D-1");
   assert.strictEqual(d.status, "claimed", "等答复期间保持进行中，不判失败");
 });

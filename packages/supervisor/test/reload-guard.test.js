@@ -14,6 +14,7 @@ const {join, resolve} = require("node:path");
 const PKG = resolve(__dirname, "..");
 const {ReloadGuardService} = require("../dist/service/context/ReloadGuardService.js");
 const {ReloadPathsModel} = require("../dist/model/context/ReloadPathsModel.js");
+
 /** 创建一个带守卫文件的最小任务根。 */
 function makeRoot() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-reload-guard-"));

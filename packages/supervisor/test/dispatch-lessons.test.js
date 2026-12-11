@@ -12,6 +12,7 @@ const {DEFAULT_MODEL_ROTATION} = require("../dist/model/record/WorkerModelSwapMo
 const {MemoryService} = require("../dist/service/context/MemoryService.js");
 const {MemoryModel} = require("../dist/model/record/MemoryModel.js");
 const {UsageService} = require("../dist/service/usage/UsageService.js");
+
 function scratch(name = "capitalist-lessons-") {
   const root = mkdtempSync(join(tmpdir(), name));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});

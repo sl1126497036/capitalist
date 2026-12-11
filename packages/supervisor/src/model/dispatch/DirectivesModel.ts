@@ -47,12 +47,21 @@ export interface Directive {
    */
   audience?: "user" | "worker";
   /**
+   * 当前插话的执行动作（`amend`、`instruct` 等），与监工指令卡上的 `action` 同一套名字。
+   *
+   * 只有调度层写的记录才有该字段：界面据此在气泡上标出动作类型，不必从正文反推。
+   * 早期记录没有该字段，读取时按批次回查监工指令卡。
+   */
+  action?: string;
+  /**
    * 插话自带的附件路径（由逐行 `[附件]` 解析得到）。
    *
    * 保存时即固定归属：看板读消息时按本记录的 atts 展示附件，
    * 不从正文推断，也不引用上一条消息或全局暂存。
    */
   atts?: string[];
+  /** 随该插话下发的技能名：正文只存原文，界面按名单出标签，投递时再按名补路径；缺失表示未选技能。 */
+  skills?: string[];
   /**
    * 该插话来源的用户消息（消息编号 `2-U2W-<毫秒>`）。
    *
@@ -122,14 +131,6 @@ export type DirectiveOutcome = (typeof DIRECTIVE_OUTCOME)[keyof typeof DIRECTIVE
 // 结论的合法取值，供命令行解析使用。
 export const DIRECTIVE_OUTCOMES: readonly DirectiveOutcome[] = Object.values(DIRECTIVE_OUTCOME);
 
-
-/**
- * 指令正文开头的分类标签，形如 `[supervisor-copy] 正文`。
- *
- * 标签决定该派单使用哪条工作进程会话（同类共用一条上下文），是内部调度信息。下发时据此拆出
- * `tag` 与干净正文，展示层必须沿用同一规则：若下发与展示各写一套判断，会导致正文已剥离标签
- * 而界面仍显示标签。
- */
 
 /**
  * 一条插话的目标范围，用于判定插话的归属派单。
@@ -204,7 +205,13 @@ export class DirectivesModel {
       const quoteLine = d.quote
         ? `  [引用 #${d.quote}] ${d.quote_text || "（原文未取回，仅编号）"}`
         : "";
-      return [head, ...(quoteLine ? [quoteLine] : []), ...files.map((p) => `  [附件] ${p}`)].join("\n");
+      /*
+       * 技能只写名字：派单提示词的技能块按正文点名的技能补出 SKILL.md 路径，
+       * 与执行期投递时补的绝对路径同源，都由 SkillsService 解析。
+       */
+      const skills = Array.isArray(d.skills) ? d.skills.map((s) => String(s)).filter(Boolean) : [];
+      const skillLine = skills.length ? `  [技能] ${skills.join("、")}` : "";
+      return [head, ...(quoteLine ? [quoteLine] : []), ...(skillLine ? [skillLine] : []), ...files.map((p) => `  [附件] ${p}`)].join("\n");
     });
     // 先判定，再执行；判定结论必须逐条回报。
     const hint =
@@ -216,10 +223,10 @@ export class DirectivesModel {
 
   /**
    * 送达或指向某个派单的插话，按记录顺序返回；是否已给结论由调用方按 isDirectiveOpen 过滤。
-   * 收工闸、验收对账与界面验收面板共用这一份归属判定；三处各写一份，会让收工闸放行而验收判定仍未完成。
+   * 收工闸、验收对账与界面验收面板共用同一套归属判定；三处重复实现，会让收工闸放行而验收判定仍未闭环。
    * `delivered_by` 是实际投递记录，`target` 覆盖指向链首或旧实例的追加。
    */
-  directivesOfDispatch(rows: Directive[], dispatch: {id?: string; lineage?: string}): Directive[] {
+  directivesOfDispatch(rows: Directive[], dispatch: { id?: string; lineage?: string }): Directive[] {
     const id = String(dispatch.id ?? "");
     if (!id) return [];
     const lineage = String(dispatch.lineage ?? id);
@@ -235,7 +242,7 @@ export class DirectivesModel {
    * 已送达该派单、尚无结论的插话。
    *
    * 归属判定走 {@link directivesOfDispatch}，与验收对账材料、界面验收面板同一份实现：
-   * 三处各写一份，会让收工闸放行而验收判定仍未完成，且无法判断以哪一处为准。
+   * 三处重复实现，会让收工闸放行而验收判定仍未闭环，且无法判断以哪一处为准。
    */
   openDirectivesOf(root: string, dispatchId: string): Directive[] {
     return DirectivesModel.of()

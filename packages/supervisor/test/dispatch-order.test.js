@@ -19,6 +19,7 @@ const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-order-"));
   RootInitModel.of().createTaskRoot({target: "派单顺序一致性", policySpec: "minimal", root: base});

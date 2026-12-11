@@ -33,6 +33,7 @@ const {LoopService} = require("../dist/service/LoopService.js");
 const {SchedulingThrottle} = require("../dist/service/loop/phases/scheduling/SchedulingThrottle.js");
 const {WorkerCommand} = require("../dist/service/worker/WorkerCommand.js");
 const {FirstPromptService} = require("../dist/service/worker/prompts/FirstPromptService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-sv-"));
   RootInitModel.of().createTaskRoot({target: "重构计费服务", policySpec: "minimal", root: base});
@@ -529,7 +530,12 @@ test("立即执行：一个调度节拍内腾出槽位并启动，运行中的�
   try {
     const at = new Date().toISOString();
     const common = {at, stage: "S0", action: "做点事", attempt: 1};
-    DispatchWriteModel.of().appendDispatch(base, {id: "D-run", ...common, shard: "a", status: "claimed", worker: "W-run"});
+    DispatchWriteModel.of().appendDispatch(base, {
+      id: "D-run", ...common,
+      shard: "a",
+      status: "claimed",
+      worker: "W-run"
+    });
     DispatchWriteModel.of().appendDispatch(base, {id: "D-2", ...common, shard: "b", status: "open"});
     DispatchWriteModel.of().appendDispatch(base, {id: "D-3", ...common, shard: "c", status: "open"});
     DispatchWriteModel.of().appendDispatch(base, {
@@ -564,7 +570,15 @@ test("立即执行：一个调度节拍内腾出槽位并启动，运行中的�
     process.env.CAPITALIST_WORKER_BIN = fake;
     const out = [];
     try {
-    __testing.fillSlots({root: base, policy: policy, state: TaskStateModel.of().load(base), host: "claude", capacity: 1, wopts: {}, throttle: new SchedulingThrottle()});
+      __testing.fillSlots({
+        root: base,
+        policy: policy,
+        state: TaskStateModel.of().load(base),
+        host: "claude",
+        capacity: 1,
+        wopts: {},
+        throttle: new SchedulingThrottle()
+      });
     } finally {
       if (saved === undefined) delete process.env.CAPITALIST_WORKER_BIN;
       else process.env.CAPITALIST_WORKER_BIN = saved;
@@ -610,7 +624,15 @@ test("立即执行：一个调度节拍内腾出槽位并启动，运行中的�
       status: "open",
       promoted_at: new Date().toISOString(),
     });
-    __testing.fillSlots({root: base, policy: policy, state: TaskStateModel.of().load(base), host: "claude", capacity: 1, wopts: {}, throttle: new SchedulingThrottle()});
+    __testing.fillSlots({
+      root: base,
+      policy: policy,
+      state: TaskStateModel.of().load(base),
+      host: "claude",
+      capacity: 1,
+      wopts: {},
+      throttle: new SchedulingThrottle()
+    });
     assert.strictEqual(
       DispatchReadsModel.of().readDispatches(base).find((d) => d.id === "D-imm2").status,
       "open",

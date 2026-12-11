@@ -46,6 +46,7 @@ const {GroupOpsModel} = require("../dist/model/dispatch/GroupOpsModel.js");
 const {DispatchPhase} = require("../dist/service/loop/phases/DispatchPhase.js");
 const dispatchPhase = {run: (ctx) => DispatchPhase.of().run(ctx)};
 const {TreeCommand} = require("../dist/api/cli/cmd/TreeCommand.js");
+
 function sandbox() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "capitalist-restructure-"));
   RootInitModel.of().createTaskRoot({target: "重构任务树", policySpec: "minimal", root: base});
@@ -238,7 +239,13 @@ test("拒绝（前三类）：父已收尾不挂、成环、组内父不一致�
     `应拒绝父已收尾：${JSON.stringify(settledParent.errors)}`,
   );
 
-  const cycle = TreeRestructureRules.of().plan(root, {rehang: [{id: "A1", parent: "B1", why: "B1 要等 A1，反向挂回去"}]});
+  const cycle = TreeRestructureRules.of().plan(root, {
+    rehang: [{
+      id: "A1",
+      parent: "B1",
+      why: "B1 要等 A1，反向挂回去"
+    }]
+  });
   assert.strictEqual(cycle.ok, false);
   assert.ok(cycle.errors.some((e) => e.id === "A1" && /成环/.test(e.reason)), "应拒绝成环");
 
@@ -283,7 +290,13 @@ test("拒绝（第四类）：目标缺失或组已取消；拒绝时不冻结�
     GroupsModel.of().readGroups(root).map((g) => (g.id === made.group.id ? {...g, state: "canceled"} : g)),
   );
 
-  const dissolved = TreeRestructureRules.of().plan(root, {rehang: [{id: "A1", parent: made.group.id, why: "想挂到旧组"}]});
+  const dissolved = TreeRestructureRules.of().plan(root, {
+    rehang: [{
+      id: "A1",
+      parent: made.group.id,
+      why: "想挂到旧组"
+    }]
+  });
   assert.strictEqual(dissolved.ok, false);
   assert.ok(
     dissolved.errors.some((e) => e.id === "A1" && /已收尾（已取消）/.test(e.reason)),
@@ -325,7 +338,13 @@ test("人工更正为完成必须给依据", () => {
 
 test("冻结期调度阶段不派出新派单：step 收到 paused=true，且不修改暂停开关", () => {
   const root = sandbox();
-  FreezeModel.of().writeFreeze(root, {at: new Date().toISOString(), by: "test", reason: "重构", workers: [], requeued: []});
+  FreezeModel.of().writeFreeze(root, {
+    at: new Date().toISOString(),
+    by: "test",
+    reason: "重构",
+    workers: [],
+    requeued: []
+  });
 
   const calls = [];
   const rt = {
@@ -349,7 +368,13 @@ test("冻结期调度阶段不派出新派单：step 收到 paused=true，且不
   assert.strictEqual(PauseModel.of().readPause(root), null, "冻结不写 pause.json");
   assert.strictEqual(fs.existsSync(PauseModel.of().pausePath(root)), false);
 
-  FreezeModel.of().writeFreeze(root, {at: new Date().toISOString(), by: "test", reason: "对照", workers: [], requeued: []});
+  FreezeModel.of().writeFreeze(root, {
+    at: new Date().toISOString(),
+    by: "test",
+    reason: "对照",
+    workers: [],
+    requeued: []
+  });
   FreezeModel.of().clearFreeze(root);
   dispatchPhase.run(ctx);
   assert.deepStrictEqual(calls, [true, false], "解冻后恢复正常派单");

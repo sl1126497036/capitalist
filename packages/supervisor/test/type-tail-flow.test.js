@@ -60,7 +60,10 @@ async function mount({view = "r|a", booting = false, follow = true, target = nul
     target: vue.ref(target),
     ids: vue.ref(ids),
   };
-  const tail = useTypeTail({...state, onGrow: () => {}});
+  const tail = useTypeTail({
+    ...state, onGrow: () => {
+    }
+  });
   return {vue, ...state, ...tail};
 }
 
@@ -262,7 +265,12 @@ test("末行换成不可逐字的卡片后，下一条新正文仍逐字", async
 });
 
 test("滚离底部：正在打的那条立刻给全文", async () => {
-  const {vue, target, ids, follow, typedOf, typingOf} = await mount({target: {id: "110-proc-1-out-1", text: "旧的一段"}});
+  const {vue, target, ids, follow, typedOf, typingOf} = await mount({
+    target: {
+      id: "110-proc-1-out-1",
+      text: "旧的一段"
+    }
+  });
   ids.value = ["110-proc-1-out-1"];
   try {
     await vue.nextTick();

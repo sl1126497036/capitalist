@@ -6,6 +6,7 @@ import {DeleteOutlined, EditOutlined, MenuFoldOutlined, MenuUnfoldOutlined} from
 import {modelOf} from "../../lib/usage.js";
 import {shortRoot} from "../../lib/fmt.js";
 import {refNo} from "../../lib/no.js";
+import {bucketOf} from "../../lib/thread.js";
 import {nameOf} from "../../lib/chatNames.js";
 import {isLightTheme} from "../../lib/theme.js";
 import {themeId} from "../../platform/theme.js";
@@ -167,7 +168,7 @@ const quote = ref(null);
 // 引用条上的编号：只有合法的消息编号才显示，派单号与过程块 id 不补 `#`。
 const quoteLabel = computed(() => refNo(quote.value?.ref || ""));
 
- // 消息流点“#”只发事件，写入引用条由装配层完成。
+// 消息流点“#”只发事件，写入引用条由装配层完成。
 function onQuote(q) {
   quote.value = q ? {ref: q.ref, text: q.text} : null;
   nextTick(() => composerRef.value?.focus());
@@ -247,7 +248,14 @@ const toggleMem = memToggle;
 
 const held = computed(() => Boolean(props.thread?.held));
 
-const cancelAsk = ref(false);
+/*
+ * 待确认的动作：`{title, text, ok, danger, run}`。
+ *
+ * 取消与手动完成都会将派单定为终态，必须经一次明确的确认；两者共用一个模态，样式与顶栏的
+ * 新会话确认框一致（`.askwrap` / `.askbox` 在全局样式里）。只存当前会话的确认项，切换窗口时清空，
+ * 否则会把上一个会话的确认带到另一个会话上。
+ */
+const ask = ref(null);
 
 /*
  * 切换窗口时清除仅属于当前窗口的状态：过程文案、介入、关闭确认与引用条。
@@ -264,40 +272,59 @@ watch(
     live.final = false;
     supervisorActClose();
     resetIntervention();
-    cancelAsk.value = false;
+    ask.value = null;
     quote.value = null;
   },
 );
 /*
  * 取消可用范围：运行、排队、暂停均可取消，取消同时结束进程。
- * 完成态与取消态不再显示取消按钮——终态判定不在装配层重写，按后端状态名判断。
+ * 已完成（服务端分桶 `done`）的任务不再显示取消与手动完成：两者的动作都是将派单定为终态，
+ * 对已有结局的任务只会得到“任务已结束”。判定用分桶而不是状态名——进程已退出的完成件状态仍是
+ * `exited`，按状态判断会把已收尾任务误当成未收尾。
  */
 const CANCELABLE = new Set(["running", "starting", "claimed", "queued", "open", "paused", "exited"]);
-const canCancelSel = computed(() => CANCELABLE.has(String(props.thread?.status || "")));
+const completedSel = computed(() => bucketOf(props.thread) === "done");
+const canCancelSel = computed(() => !completedSel.value && CANCELABLE.has(String(props.thread?.status || "")));
 
 // 手动完成：由用户判定派单已完成。未到终态即可点击，异常的派单也可以由用户收尾。
 const canFinishSel = computed(() => canCancelSel.value);
 
+// 取消：二次确认后再提交，确认框里写明会终止进程与不再重派。
 function cancelSelTap() {
-  cancelAsk.value = !cancelAsk.value;
-}
-
-function cancelSelConfirm() {
   const t0 = props.thread || {};
-  cancelAsk.value = false;
-  emit("close", {id: t0.dispatch || t0.id || "", shard: t0.shard || "", title: cardTitle.value});
+  ask.value = {
+    title: t("取消该派单"),
+    text: t("结束该派单，监工不再重新派单；运行中的进程会先终止。是否确认？"),
+    ok: t("确认取消"),
+    danger: true,
+    run: () => emit("close", {id: t0.dispatch || t0.id || "", shard: t0.shard || "", title: cardTitle.value}),
+  };
 }
 
+// 手动完成：由用户判定任务收尾，同样经确认后提交，避免误点把进行中的任务判成完成。
 function finishSel() {
   const t0 = props.thread || {};
-  emit("done", {id: t0.dispatch || t0.id || "", shard: t0.shard || "", title: cardTitle.value});
+  ask.value = {
+    title: t("手动完成"),
+    text: t("将该任务单标记为已完成，监工不再验收。是否确认？"),
+    ok: t("手动完成"),
+    danger: false,
+    run: () => emit("done", {id: t0.dispatch || t0.id || "", shard: t0.shard || "", title: cardTitle.value}),
+  };
+}
+
+// 确认：先关闭弹窗再提交，请求进行中不留下可重复点击的确认框。
+function askYes() {
+  const pending = ask.value;
+  ask.value = null;
+  pending?.run?.();
 }
 
 // 未完成任务优先读 /api/threads 的 counts，缺失时退回当前列表状态；失败件按未完成计。
 const pendingTasks = computed(() => {
   const c = props.counts || {};
   const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  if (Object.keys(c).length) return n(c.running) + n(c.queued) + n(c.failed) > 0;
+  if (Object.keys(c).length) return n(c.running) + n(c.queued) + n(c.review) + n(c.failed) > 0;
   const done = new Set(["done", "canceled", "exited", "finished"]);
   return (props.threads || []).some((t) => !done.has(String(t?.status || "")));
 });

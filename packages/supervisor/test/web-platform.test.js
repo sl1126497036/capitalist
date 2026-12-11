@@ -81,11 +81,16 @@ test("writeJson：值不可序列化时静默放弃，不写入部分内容", as
 function fakeDoc(attrs) {
   return {
     documentElement: {setAttribute: (k, v) => attrs.set(k, v), style: {}},
-    createElement: () => ({style: {}, setAttribute: () => {}, appendChild: () => {}}),
+    createElement: () => ({
+      style: {}, setAttribute: () => {
+      }, appendChild: () => {
+      }
+    }),
     createTextNode: () => ({}),
     createComment: () => ({}),
     querySelector: () => null,
-    addEventListener: () => {},
+    addEventListener: () => {
+    },
   };
 }
 

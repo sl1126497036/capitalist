@@ -16,6 +16,7 @@ const {join} = require("node:path");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
 const {NewDispatchModel} = require("../dist/model/dispatch/NewDispatchModel.js");
 const {SupersedeService} = require("../dist/service/loop/SupersedeService.js");
+
 function row(id, status, extra = {}) {
   return {id, at: "2026-11-22T00:00:00.000Z", stage: "S0", action: `做 ${id}`, status, ...extra};
 }
@@ -105,5 +106,8 @@ test("校验：五种拒绝各给下一步", () => {
 
 test("校验：未声明接替时返回空 id，不读记录", () => {
   const root = rootWith([]);
-  assert.deepStrictEqual(SupersedeService.of().resolveSupersede(root, "", {rows: [], groupId: "G1"}), {ok: true, id: ""});
+  assert.deepStrictEqual(SupersedeService.of().resolveSupersede(root, "", {rows: [], groupId: "G1"}), {
+    ok: true,
+    id: ""
+  });
 });

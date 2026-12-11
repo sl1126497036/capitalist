@@ -17,6 +17,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {DispatchModel} = require("../dist/model/record/DispatchModel.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-store-"));
   RootInitModel.of().createTaskRoot({target: "存储原语测试", policySpec: "minimal", root: base});

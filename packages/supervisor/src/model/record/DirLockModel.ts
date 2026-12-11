@@ -5,7 +5,6 @@
 
 import {mkdirSync, rmSync, statSync} from "node:fs";
 import {SleepUtils} from "../../kernel/util/SleepUtils";
-// 锁目录的存在时长是否超过判定为残留的阈值；stat 失败时按未过期处理，不删除其他进程的锁。
 
 /**
  * 本文件的阈值。调参只改本处。
@@ -23,6 +22,7 @@ export class DirLockModel {
     return (DirLockModel.instance ??= new DirLockModel());
   }
 
+  // 锁目录的存在时长是否超过判定为残留的阈值；stat 失败时按未过期处理，不删除其他进程的锁。
   lockIsStale(lock: string): boolean {
     try {
       return Date.now() - statSync(lock).mtimeMs > LIMITS.lockStaleMs;

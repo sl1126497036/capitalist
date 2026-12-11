@@ -57,7 +57,7 @@ export class PrerequisitesRules {
     return ids.filter((id) => !NodeRefRules.of().isGroupRef(id) && !byId.has(id));
   }
 
-    // 一条派生链的身份：同一件事的多次派单共用该身份。`lineage` 为空串时视同自身——
+  // 一条派生链的身份：同一件事的多次派单共用该身份。`lineage` 为空串时视同自身——
   // 将空串当成公共链会让所有缺字段的旧派单并成一件事，完成数、前置判定与重派识别全部错位。
   lineageOf(d: Dispatch): string {
     return String(d.lineage || d.id);
@@ -105,7 +105,7 @@ export class PrerequisitesRules {
   barrierOf(
     d: { id?: string; after?: string[] },
     rows: readonly Dispatch[],
-  ): {barrier: boolean; alive: number; running: number; queued: number} {
+  ): { barrier: boolean; alive: number; running: number; queued: number } {
     const {barrier} = PrerequisitesRules.of().prerequisitesOf(d);
     if (!barrier) return {barrier: false, alive: 0, running: 0, queued: 0};
     let running = 0;

@@ -16,6 +16,7 @@ const {spawnSync} = require("node:child_process");
 
 const {ChannelModel} = require("../dist/model/message/ChannelModel.js");
 const {ChannelGateService} = require("../dist/service/loop/ChannelGateService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-channel-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
@@ -50,7 +51,11 @@ test("通道不可用：恢复后记录消失", () => {
 test("通道不可用：超过有效期按可用处理", () => {
   const root = sandbox();
   const stale = new Date(Date.now() - 6 * 60_000).toISOString();
-  writeFileSync(ChannelModel.of().channelFile(root), JSON.stringify({ok: false, reason: "登录态不可用", at: stale}), "utf8");
+  writeFileSync(ChannelModel.of().channelFile(root), JSON.stringify({
+    ok: false,
+    reason: "登录态不可用",
+    at: stale
+  }), "utf8");
   assert.equal(ChannelModel.of().readChannelDown(root), null, "过期记录不应继续阻止恢复后的派单");
 });
 

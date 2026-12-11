@@ -22,7 +22,7 @@ export class ChatCommand {
   cmdSay(p: Parsed): number {
     const text = (CommandArgs.of().positionalText(p) || CommandArgs.of().flagString(p, "text") || "").trim();
     const name = p.cmd === "direct" ? "direct" : "say";
-    if (!text) OutputUtils.die(Lang.of().t(`Usage: capitalist ${name} "<text>" [--shard <shard>] [--thread <thread>] | capitalist ${name} --help`, `用法：capitalist ${name} "<文本>" [--shard <分片>] [--thread <会话>] | capitalist ${name} --help`));
+    if (!text) OutputUtils.die(Lang.of().t(`Usage: capitalist ${name} "<text>" [--shard <shard>] [--thread <thread>] [--skills <list>] | capitalist ${name} --help`, `用法：capitalist ${name} "<文本>" [--shard <分片>] [--thread <会话>] [--skills <名单>] | capitalist ${name} --help`));
     if (text.length > 4000) OutputUtils.die(Lang.of().t("Text too long (max 4000 chars)", "文本过长（上限 4000 字）"));
     const root = CommandContext.of().rootOrDie(p);
     const shard = CommandArgs.of().flagString(p, "shard") || null;
@@ -40,6 +40,8 @@ export class ChatCommand {
     const target = CommandArgs.of().flagString(p, "target") || undefined;
     // 消息标识：看板发送时生成，派单建单时用来回查消息附件。
     const msgId = CommandArgs.of().flagString(p, "msg-id") || undefined;
+    // 随消息携带的技能名：与正文技能行同源，界面按所选名单在气泡上出标签。
+    const skills = CommandArgs.of().flagList(p, "skills");
     const rec = DirectivesService.of().appendDirective(root, {
       text,
       shard,
@@ -48,6 +50,7 @@ export class ChatCommand {
       ...(lineage ? {lineage} : {}),
       ...(target ? {target} : {}),
       ...(msgId ? {msgId} : {}),
+      ...(skills.length ? {skills} : {}),
     });
     if (!rec) OutputUtils.die(Lang.of().t("Write failed: .capitalist/ledger/direct.jsonl", "写入失败：.capitalist/ledger/direct.jsonl"));
 
@@ -63,7 +66,7 @@ export class ChatCommand {
     OutputUtils.write(
       Lang.of().t(`Message registered (${scope}).\n` +
         `A not-yet-started dispatch merges it at launch; a running one receives it from the hook before the next tool call, without interruption.\n` +
-        `Delivery marks it used, no repeat injection; see the direct_inject / direct_deliver events in the ledger.\n`,
+        `Delivery marks it used, so it is not injected again; see the direct_inject / direct_deliver events in the ledger.\n`,
         `追加消息已登记（${scope}）。\n` +
         `生效时机：未开工的派单在启动时并入原派单；执行中的派单由 hook 在下一次工具调用前送达，执行进程不中断。\n` +
         `送达即标记已用，不会重复注入；登记与送达可查记录中的 direct_inject / direct_deliver 事件。\n`),
@@ -87,9 +90,9 @@ export class ChatCommand {
     OutputUtils.write(
       Lang.of().t(`Taken over: ${scope} (reason: ${rec.reason}).\n` +
         `From the next round the supervisor neither re-dispatches nor auto-reviews it; restore with capitalist release.\n` +
-        `Takeover only changes supervisor behavior; to stop the process use capitalist stop-worker <id>.\n`,
+        `Takeover only changes supervisor behavior; use capitalist stop-worker <id> to stop the process.\n`,
         `已接管 ${scope}（原因：${rec.reason}）。\n` +
-        `自下一轮调度起，监工不再自动重派或验收分片，执行 capitalist release 后恢复。\n` +
+        `自下一轮调度起，监工不再自动重派或验收该分片，执行 capitalist release 后恢复。\n` +
         `接管只改变监工行为，不终止运行中的进程；中断进程使用 capitalist stop-worker <id>。\n`),
     );
     return 0;
@@ -106,9 +109,9 @@ export class ChatCommand {
     }
     OutputUtils.write(
       Lang.of().t(`Released: ${released.map((s) => (s === "*" ? Lang.of().t("the whole task root", "整个任务根") : Lang.of().t(`shard ${s}`, `分片 ${s}`))).join(", ")}.\n` +
-        `From the next round the supervisor resumes auto-redispatch and auto-review for them.\n`,
+        `From the next round the supervisor resumes auto-redispatch and auto-review for those shards.\n`,
         `已交还 ${released.map((s) => (s === "*" ? "整个任务根" : `分片 ${s}`)).join("、")}。\n` +
-        `生效时机：下一轮调度起监工恢复分片的自动重派与自动验收。\n`),
+        `自下一轮调度起，监工恢复对应分片的自动重派与自动验收。\n`),
     );
     return 0;
   }

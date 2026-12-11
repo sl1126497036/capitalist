@@ -18,6 +18,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
+
 /** 一条前置单（执行中）与一条等待该派单的派单；编号按台账顺序分配。 */
 function scene() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-forest-"));

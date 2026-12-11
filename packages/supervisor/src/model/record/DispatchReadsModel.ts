@@ -19,6 +19,13 @@ import {TasksModel} from "./TasksModel";
 export type {DispatchStatus} from "./DispatchStatusModel";
 
 
+/**
+ * 暂停标记的来源：`all` 调度暂停（门闩）、`dispatch` 用户对单条派单的暂停、`ask` 按问题挂起、
+ * `user` 监工转用户决策后等答复。门闩消失后由主循环兜底清除的只有 `all`，其余三种各有解除入口。
+ */
+export type PauseScope = "all" | "dispatch" | "ask" | "user";
+
+
 // 一个派单。写入 `.capitalist/inbox/dispatch.jsonl`。
 export interface Dispatch {
   id: string;
@@ -60,7 +67,7 @@ export interface Dispatch {
   front_by?: string;
   // 置顶操作人：`user`（命令行 / 看板按钮）或调用方自报的来源。
   promoted_by?: string;
-    // 让位的时刻（ISO）。“立即执行”会释放并发名额：运行中的派单退回排队，立即执行会跳过排队中的派单；
+  // 让位的时刻（ISO）。“立即执行”会释放并发名额：运行中的派单退回排队，立即执行会跳过排队中的派单；
   // 两类派单均写入该字段，界面据此标“已让位”；两类派单既未失败也未被撤销，由 `PreemptModel` 在立即执行派单结束后清理。
   yielded_at?: string;
   // 让位的目标派单（立即执行派单的派单 id）。
@@ -88,6 +95,10 @@ export interface Dispatch {
   paused_by?: string;
   // 暂停原因，供看板与命令行原样展示。
   paused_reason?: string;
+  /**
+   * 暂停标记的来源，见 {@link PauseScope}。旧记录没有该字段，按调度暂停处理。
+   */
+  paused_scope?: PauseScope;
   /**
    * 暂停期间是否继续占用一个并发名额。只有会话面板的“暂停”会写：进程已结束但名额保留，
    * 恢复时同一会话直接继续运行，不排到队列后面。调度暂停、启动冻结不占用名额——两者已挡住整轮调度。
@@ -313,7 +324,7 @@ export class DispatchReadsModel {
   supersededIds(rows: Dispatch[]): Set<string> {
     const out = new Set<string>();
     for (const d of rows) {
-      const sup = String((d as {supersedes?: unknown}).supersedes ?? "").replace(/^#/, "").trim();
+      const sup = String((d as { supersedes?: unknown }).supersedes ?? "").replace(/^#/, "").trim();
       if (sup) out.add(sup);
     }
     return out;

@@ -2,8 +2,6 @@
 
 import {TextUtils} from "./TextUtils";
 
-// 服务端信封的通用形状。不同服务的字段含义不同，此处只约定 code / msg / data。
-
 // 本文件的阈值。调参只改这里。
 const LIMITS = Object.freeze({
 
@@ -11,6 +9,7 @@ const LIMITS = Object.freeze({
 });
 
 
+// 服务端信封的通用形状。不同服务的字段含义不同，此处只约定 code / msg / data。
 export interface Envelope {
   code: number;
   msg?: string;

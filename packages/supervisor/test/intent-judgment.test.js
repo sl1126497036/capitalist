@@ -17,6 +17,7 @@ const {join, resolve} = require("node:path");
 const PKG = resolve(__dirname, "..");
 const {SupervisorPolicyService} = require("../dist/service/board/chat/SupervisorPolicyService.js");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
+
 /** 全局对话（非线程内介入）的策略文本：判定表与派单条件均位于该路径。 */
 function globalPolicy() {
   return SupervisorPolicyService.of().supervisorPolicy({shots: [], viaSupervisor: false});

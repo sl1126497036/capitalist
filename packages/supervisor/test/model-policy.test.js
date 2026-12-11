@@ -58,7 +58,11 @@ test("配置能改默认模型", () => {
 test("配置能追加禁用名单（并集，不能删减）", () => {
   const root = rootWith({model_denylist: ["some-new-model"]});
   /* 追加项被拦下 */
-  assert.equal(ModelPolicyService.of().resolveModel({root, host: "codebuddy", wanted: "some-new-model"}).denied, "some-new-model");
+  assert.equal(ModelPolicyService.of().resolveModel({
+    root,
+    host: "codebuddy",
+    wanted: "some-new-model"
+  }).denied, "some-new-model");
   /* 平台内置名单已空，指定模型原样透传 */
   const plain = ModelPolicyService.of().resolveModel({host: "codebuddy", wanted: "glm-5.3-flash"});
   assert.equal(plain.model, "glm-5.3-flash");

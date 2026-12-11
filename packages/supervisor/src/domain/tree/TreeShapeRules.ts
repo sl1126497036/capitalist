@@ -86,7 +86,7 @@ export class TreeShapeRules {
       return cur;
     };
     for (const r of rows) {
-      const sup = String((r as {supersedes?: unknown}).supersedes ?? "").trim();
+      const sup = String((r as { supersedes?: unknown }).supersedes ?? "").trim();
       if (!sup) continue;
       // 被接替的记录可能已被 lineage 归并移除，先落到所在支的代表上。
       const target = lineageRepOf.get(sup) ?? sup;
@@ -118,7 +118,7 @@ export class TreeShapeRules {
   ): Map<string, RedispatchOrigin> {
     const out = new Map<string, RedispatchOrigin>();
     for (const r of rows) {
-      const sup = String((r as {supersedes?: unknown}).supersedes ?? "").trim();
+      const sup = String((r as { supersedes?: unknown }).supersedes ?? "").trim();
       if (!sup) continue;
       const rep = repOf.get(String(r.id)) ?? String(r.id);
       if (out.has(rep)) continue;

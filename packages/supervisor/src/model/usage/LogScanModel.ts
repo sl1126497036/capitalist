@@ -249,8 +249,7 @@ export class LogScanModel {
     scan.rest = Buffer.alloc(0);
   }
 
-  // 增量读日志：只解析新追加的整行，缓存按文件路径留存。
-  // 测试与诊断用：清空按文件缓存的扫描进度。
+  // 清空按文件缓存的扫描进度，供测试与诊断使用。
   clearScanCache(): void {
     state.scans.clear();
   }

@@ -37,12 +37,6 @@ export class JsonFileUtils {
   }
 
   /**
-   * 读 JSON。同一个文件在一轮请求里常被多个模块读到（上下文窗口配置、任务编号表、积分记录），每次均是同步读盘，
-   * 故按路径缓存解析结果；写路径统一走 {@link writeJson} 会立即失效，所以“写完马上读”仍看到新值。
-   * @param fallback 文件缺失、内容损坏或不是合法 JSON 时返回的值。
-   * @returns 解析结果；解析失败一律返回 `fallback`，不抛出异常。
-   */
-  /**
    * 丢弃一个文件的读缓存。
    *
    * 只对“不经过 {@link writeJson} 的删除”必要：直接 `unlink` 之后缓存仍在有效期内，
@@ -53,6 +47,12 @@ export class JsonFileUtils {
     state.readCache.delete(file);
   }
 
+  /**
+   * 读 JSON。同一个文件在一轮请求里常由多个模块读取（上下文窗口配置、任务编号表、积分记录），每次均是同步读盘，
+   * 故按路径缓存解析结果；写入路径统一经 {@link writeJson} 处理，缓存会立即失效，所以“写完马上读”仍看到新值。
+   * @param fallback 文件缺失、内容损坏或不是合法 JSON 时返回的值。
+   * @returns 解析结果；解析失败一律返回 `fallback`，不抛出异常。
+   */
   readJson<T>(file: string, fallback: T): T {
     const hit = state.readCache.get(file);
     if (hit && Date.now() - hit.at < LIMITS.readCacheTtlMs) return hit.value as T;
@@ -95,7 +95,7 @@ export class JsonFileUtils {
         renameSync(tmp, file);
         return;
       } catch {
-        // 走回退
+        // rename 失败（如跨设备 EXDEV）时改为直接写入：放弃原子性，保证写入成功
       }
       writeFileSync(file, text, "utf8");
     } finally {

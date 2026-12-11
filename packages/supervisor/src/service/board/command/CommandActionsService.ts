@@ -61,6 +61,8 @@ export class CommandActionsService {
     const target = shard || (thread.startsWith("shard:") ? thread.slice(6) : "");
     // 引用标识必须是合法标识符。
     const quote = CmdArgsService.of().asCommandId(body.quote, "quote") ?? "";
+    // 随消息携带的技能名：与对话入口同名字段，气泡与投递正文都按所选名单出内容。
+    const skills = Array.isArray(body.skills) ? (body.skills as unknown[]).map((s) => String(s ?? "").trim()).filter(Boolean) : [];
     let detail = "已登记（带引用）";
     if (quote) {
       const ok = CmdQuoteService.of().writeQuotedDirect(root, {
@@ -69,6 +71,7 @@ export class CommandActionsService {
         thread: thread || "",
         quote,
         quoteText: CmdQuoteService.of().resolveQuoteText(root, thread, quote, CmdArgsService.of().asCommandText(body.quote_text)),
+        ...(skills.length ? {skills} : {}),
       });
       if (!ok) {
         throw new ApiError(API_CODE.internal, "指令写入失败", {extra: {action}});
@@ -79,6 +82,7 @@ export class CommandActionsService {
       if (thread) {
         args.push(DirectiveRefRules.of().isWorkerRef(thread) ? "--thread" : "--lane", thread);
       }
+      if (skills.length) args.push("--skills", skills.join(","));
       const r = CmdQuoteService.of().runCli(args);
       if (r.code !== 0) throw new ApiError(API_CODE.internal, r.stderr || r.stdout || "命令执行失败", {extra: {action}});
       detail = r.stdout;

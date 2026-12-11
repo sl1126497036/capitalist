@@ -155,7 +155,7 @@ export interface ThreadMessage {
    * 送达该派单、尚未给出结论的插话，随派单卡下发，供验收面板逐条核对。
    * `ref` 与 `capitalist report --outcome` 引用的是同一串编号。
    */
-  open_directives?: Array<{ref: string; text: string}>;
+  open_directives?: Array<{ ref: string; text: string }>;
   idle_sec?: number;
   lines?: number;
   /**
@@ -263,7 +263,7 @@ export interface ThreadSummary {
   status: string;
   // 操作人：`user` 显示“用户取消”，其余显示“已取消”。只在完成与取消时会写。
   by?: string;
-  bucket?: "run" | "queue" | "paused" | "bad" | "done" | "canceled"; /* 由 bucketOfEnd / bucketOfStatus 算定，前端直接读 */
+  bucket?: "run" | "queue" | "review" | "paused" | "bad" | "done" | "canceled"; /* 由 bucketOfEnd / bucketOfStatus 算定，前端直接读 */
   /**
    * 结束码，只由派单记录算定：done / canceled / failed / judging / retry，空串表示尚未到结局。
    * 界面按码出词，不按 `status` 推导：进程状态分不出“上报后被回收”和“判定失败放弃重派”。
@@ -307,7 +307,7 @@ export interface ThreadSummary {
    * 屏障无具名卡点，`stuck_on` 只能留空；队列行与“立即执行”的确认文案均靠这份计数
    * 说清“排在 N 个任务之后”，否则这一行只会显示“排队”，显示为随时可运行。
    */
-  stuck_barrier?: {alive: number; running: number; queued: number} | undefined;
+  stuck_barrier?: { alive: number; running: number; queued: number } | undefined;
   /**
    * 卡点是组时，组内首个未完成成员的任务号（裸号）。
    *
@@ -423,7 +423,7 @@ export class MessageSnapshotService {
   }
 
   // 返回空串表示事件未含可读正文，调用方整条跳过。
-    // 记录里可能夹着原始输出的字段：判定与重试理由由模型或子进程产出，容易将 stderr、PID、退出码、
+  // 记录里可能夹着原始输出的字段：判定与重试理由由模型或子进程产出，容易将 stderr、PID、退出码、
   // JSON 片段整段复制进来。界面只留能判断下一步的那一句：取首行、去掉技术片段、超出上限截断。
   brief(value: unknown, max = 120): string {
     let t = String(value ?? "").split(/\r?\n/)[0] ?? "";

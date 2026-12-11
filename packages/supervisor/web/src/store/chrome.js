@@ -1,7 +1,7 @@
 /**
  * 页面外壳层：错误条、页面级提示、页顶浮层、标签页标题、快捷键、异常处理、重启蒙版、复制命令。
  *
-   * 这些均是"整个页面只有一份"的状态，与看板数据无关；`notice` 的写入权也在本层，
+ * 这些均是"整个页面只有一份"的状态，与看板数据无关；`notice` 的写入权也在本层，
  * 因为对话活行与一次性提示要共用同一个槽位并靠代次区分先后。
  */
 import {computed, onUnmounted, ref, watch} from "vue";
@@ -25,7 +25,7 @@ export function installChrome(store) {
     talkSeq += 1;
     store.notice.value = next;
   };
-     // 对话活行直接修改 notice，不推进代次：活行本身就是最新一路的输出。
+  // 对话活行直接修改 notice，不推进代次：活行本身就是最新一路的输出。
   store.putNotice = (next) => {
     store.notice.value = next;
   };

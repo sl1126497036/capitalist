@@ -130,7 +130,13 @@ test("流式日志：回报与申报同一份内容时只保留申报卡", () =>
     join(root, ".capitalist", "ledger", "events.jsonl"),
     [
       line({at: "2026-12-09T10:00:06.000Z", event: "dispatch_reported", dispatch: DISPATCH, worker: WORKER, note}),
-      line({at: "2026-12-09T10:00:08.000Z", event: "mq_message", dispatch: DISPATCH, from: WORKER, text: `${note}\n\n证据：git diff 显示改动范围`}),
+      line({
+        at: "2026-12-09T10:00:08.000Z",
+        event: "mq_message",
+        dispatch: DISPATCH,
+        from: WORKER,
+        text: `${note}\n\n证据：git diff 显示改动范围`
+      }),
     ].join("\n") + "\n",
   );
   const {messages} = MessageStreamService.of().messages(root, TID, SHARD, {limit: 400});
@@ -176,7 +182,13 @@ test("流式日志：结果后到时按 since 补发工具行，编号不变", (
     line({
       type: "user",
       uuid: "u-2",
-      message: {content: [{type: "tool_result", tool_use_id: "toolu-2", content: [{type: "text", text: "后到的内容"}]}]},
+      message: {
+        content: [{
+          type: "tool_result",
+          tool_use_id: "toolu-2",
+          content: [{type: "text", text: "后到的内容"}]
+        }]
+      },
       __timestamp: T2,
     }) + "\n",
   );

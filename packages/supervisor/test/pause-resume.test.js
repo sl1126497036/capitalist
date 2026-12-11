@@ -24,6 +24,7 @@ const {PauseService} = require("../dist/service/loop/PauseService.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {ThreadsService} = require("../dist/service/board/thread/ThreadsService.js");
 const {CommandRouterService} = require("../dist/service/board/command/CommandRouterService.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-pause-resume-"));
   RootInitModel.of().createTaskRoot({target: "暂停恢复", policySpec: "minimal", root});
@@ -294,4 +295,62 @@ test("手工删除暂停文件后，主循环兜底清除标记", () => {
   const cleared = PauseService.of().resumeDanglingMarks(root, "supervisor");
   assert.strictEqual(cleared, 1);
   assert.strictEqual(rowOf(root, "D-a").paused_at, undefined);
+});
+
+test("会话面板的暂停不随门闩清理解除：没有 pause.json 也保持暂停", () => {
+  const root = sandbox();
+  put(root, "D-a", {});
+
+  assert.strictEqual(PauseService.of().pauseDispatch(root, "D-a", "user", "用户在会话面板暂停").ok, true);
+  /* 单任务暂停不写 pause.json：主循环每轮的兜底清理必须跳过这条标记。 */
+  assert.strictEqual(PauseService.of().resumeDanglingMarks(root, "supervisor"), 0);
+
+  const d = rowOf(root, "D-a");
+  assert.ok(d.paused_at, "用户的暂停只能由用户解除");
+  assert.strictEqual(d.paused_scope, "dispatch");
+  assert.strictEqual(DispatchTreeRules.of().firstOpenDispatch(root), undefined, "暂停的派单不进入调度");
+});
+
+test("恢复调度只解除调度暂停：用户的单任务暂停保留并写明原因", () => {
+  const root = sandbox();
+  put(root, "D-user", {});
+  put(root, "D-gate", {});
+  PauseService.of().pauseDispatch(root, "D-user", "user", "用户在会话面板暂停");
+  PauseService.of().pauseAll(root, "board", "调度暂停");
+
+  const outcome = PauseService.of().resumeAll(root, "board");
+  assert.strictEqual(outcome.ok, true);
+  assert.strictEqual(outcome.cleared, 1, "只清调度暂停的那一条");
+  assert.strictEqual(rowOf(root, "D-gate").paused_at, undefined);
+
+  const kept = rowOf(root, "D-user");
+  assert.ok(kept.paused_at, "用户的暂停不随整轮调度恢复");
+  assert.match(outcome.kept.map((k) => k.reason).join(), /用户暂停/);
+});
+
+test("等用户决策的挂起不随恢复调度解除", () => {
+  const root = sandbox();
+  put(root, "D-ask", {
+    paused_at: new Date().toISOString(),
+    paused_by: "supervisor",
+    paused_reason: "等用户决策：需要先确认权限",
+    paused_scope: "user",
+  });
+
+  const outcome = PauseService.of().resumeAll(root, "board");
+  assert.strictEqual(outcome.cleared, 0, "非门闩来源的挂起一律不清");
+  const kept = rowOf(root, "D-ask");
+  assert.ok(kept.paused_at, "等答复的派单不能随整轮调度放回队列");
+  assert.match(outcome.kept.map((k) => k.reason).join(), /等用户决策/);
+});
+
+test("唤醒清除暂停来源，不留旧标记", () => {
+  const root = sandbox();
+  put(root, "D-a", {});
+  PauseService.of().pauseDispatch(root, "D-a", "user", "用户在会话面板暂停");
+
+  assert.ok(DispatchWriteModel.of().wakeDispatch(root, "D-a"));
+  const d = rowOf(root, "D-a");
+  assert.strictEqual(d.paused_at, undefined);
+  assert.strictEqual(d.paused_scope, undefined);
 });

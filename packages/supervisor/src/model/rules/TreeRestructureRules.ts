@@ -23,6 +23,7 @@ import {DependencyRules} from "./DependencyRules";
  * 前后对照会显示合并未生效。`G0` 不会被 `issueGroupNo` 分配（从 1 起）。
  */
 
+// 重构的输入计划。所有字段均可省略，省略时只做可推导的更正。
 export interface RestructureInput {
   // 人工认定某派单已完成。必须写依据。
   complete?: Array<{ id: string; why?: string }>;
@@ -113,8 +114,6 @@ export interface RestructurePlan {
   patches: RowPatch[];
 }
 
-// 组号判定：只认记录里已有的组，与 `isGroupRef` 的语法判定分开。
-
 interface PlanContext {
   root: string;
   input: RestructureInput;
@@ -142,8 +141,7 @@ export class TreeRestructureRules {
 
   static readonly NEW_GROUP_ID = "G0";
 
-  // 重构的输入计划。所有字段均可省略，省略时只做可推导的更正。
-
+  // 组号判定：只认记录里已有的组，与 `isGroupRef` 的语法判定分开。
   private groupExists(idx: GroupIndex, id: string): boolean {
     return Boolean(id && idx.byId.has(id));
   }
@@ -230,9 +228,6 @@ export class TreeRestructureRules {
     return [];
   }
 
-  /**
-   * 规划一次重构。纯读：不改记录、不建组、不写任何文件。
-   */
   /**
    * 规划期共享状态：记录快照、组索引、逐条收集的错误与补丁。
    * 阶段之间只靠这份状态与返回值交接；除补丁表外不修改任何内容，纯读记录。
@@ -321,7 +316,12 @@ export class TreeRestructureRules {
             done_at: ctx.now,
             note: "重构核对：工作进程已上报完成并退出，派单仍停留在待裁决；更正为完成",
           });
-          ctx.corrections.push({id, from: status, to: DISPATCH_STATUS.done, why: "已上报完成、进程已退出、裁决未写入磁盘"});
+          ctx.corrections.push({
+            id,
+            from: status,
+            to: DISPATCH_STATUS.done,
+            why: "已上报完成、进程已退出、裁决未写入磁盘"
+          });
         } else if (!w || !workerGone) {
           ctx.warnings.push(`${id} 处于待裁决：工作进程仍未退出，本次不更正`);
         }
@@ -631,7 +631,7 @@ export class TreeRestructureRules {
     this.planRehangs(ctx);
     this.planMemberships(ctx);
 
-    // ── 5. 在模拟记录上校验每一条新边。 ──
+    // 在模拟记录上校验每一条新边。
     const sim = ctx.rows.map((d) => ({...d}));
     const simById = new Map(sim.map((d) => [String(d.id), d] as const));
     for (const [id, patch] of ctx.patches) {
@@ -644,7 +644,7 @@ export class TreeRestructureRules {
     this.checkPlannedEdges(ctx, sim, simIdx, simById);
     this.checkGroupParentsAfter(ctx, sim, simIdx, simById);
 
-    // ── 6. 合并：剩下多个未完工根时收进一个组，组就是唯一根。 ──
+    // 合并：仍有多个未完工根时收进一个组，组即为唯一根。
     const beforeSnap = this.snapshotOf(ctx.rows, ctx.idx);
     const beforeRoots = this.rootsOf(ctx.rows, ctx.groups);
     const merge = this.planMerge(input, sim, simGroups, simById, ctx.errors, ctx.warnings);

@@ -11,6 +11,7 @@ const {join} = require("node:path");
 const {SessionLaneService} = require("../dist/service/judge/SessionLaneService.js");
 const {LaneStateService} = require("../dist/service/judge/LaneStateService.js");
 const {ReapService} = require("../dist/service/loop/worker/ReapService.js");
+
 function emptyRoot() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-lane-rot-"));
   mkdirSync(join(root, ".capitalist", "sessions"), {recursive: true});

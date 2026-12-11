@@ -17,6 +17,7 @@ const {MessageSnapshotService} = require("../dist/service/board/message/MessageS
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
 const {SupervisorLogService} = require("../dist/service/board/message/SupervisorLogService.js");
+
 /** 建一个任务根；传守卫时预置到 <root>/policies 下。 */
 function sandbox(policy) {
   const root = mkdtempSync(join(tmpdir(), "capitalist-idle-done-"));

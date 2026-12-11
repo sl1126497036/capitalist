@@ -11,7 +11,17 @@ import {
   ToolOutlined,
   UndoOutlined
 } from "@ant-design/icons-vue";
-import {blockParts, clock, cmdLabel, durWords, evtReceipt, evtTag, hhmm, mqKindLabel, msgRef} from "../../../lib/fmt.js";
+import {
+  blockParts,
+  clock,
+  cmdLabel,
+  durWords,
+  evtReceipt,
+  evtTag,
+  hhmm,
+  mqKindLabel,
+  msgRef
+} from "../../../lib/fmt.js";
 import {logRowsOf, stripInjected} from "../../../lib/msgNoise.js";
 import {bareNoLabel, noLabel} from "../../../lib/no.js";
 import {plainLine} from "../../../lib/markdown.js";
@@ -677,7 +687,7 @@ const emptyState = computed(() => {
     return {h: tr("暂无监工记录，发送指令创建新的任务单"), d: ""};
   }
   if (!props.thread) return {h: tr("从左侧选择一个进程"), d: ""};
-  return {h: tr("该进程尚无消息"), d: ""};
+  return {h: tr("该进程尚无消息"), d: tr("进程启动后，执行输出将显示在本面板。")};
 });
 
 const stateRow = computed(() =>

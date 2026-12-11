@@ -55,7 +55,15 @@ test("登记问题不再写 standalone 字段", () => {
 test("历史记录里带 standalone 也不影响判定：挂分片的仍算非独立", () => {
   const root = sandbox();
   JsonFileUtils.of().writeJsonl(ledgerPath(root), [
-    {type: "ask", status: "open", id: "Q1", at: new Date().toISOString(), text: "要不要停这一片", shard: "ux-chat", standalone: true},
+    {
+      type: "ask",
+      status: "open",
+      id: "Q1",
+      at: new Date().toISOString(),
+      text: "要不要停这一片",
+      shard: "ux-chat",
+      standalone: true
+    },
   ]);
 
   const brief = BriefModel.of().buildBrief({root, state: {}, policy: {}, mode: "default"});

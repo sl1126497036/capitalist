@@ -217,8 +217,6 @@ export class FileLockModel {
     }
   }
 
-  // 判活与同步睡眠实现在 `./process`，此处转发以保持既有导入路径可用。
-
   private expired(entry: LockEntry, now: number): boolean {
     const beat = Date.parse(entry.beat);
     if (!Number.isFinite(beat)) return true;

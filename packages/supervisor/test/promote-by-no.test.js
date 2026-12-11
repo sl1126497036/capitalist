@@ -24,6 +24,7 @@ const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-promote-no-"));
   RootInitModel.of().createTaskRoot({target: "按号置顶", policySpec: "minimal", root: base});

@@ -13,6 +13,7 @@ const assert = require("node:assert");
 
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {GroupGraphRules} = require("../dist/model/rules/GroupGraphRules.js");
+
 function d(id, status, extra = {}) {
   return {id, at: "2026-11-20T00:00:00.000Z", stage: "S0", action: `做 ${id}`, status, ...extra};
 }

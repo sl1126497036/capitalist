@@ -32,7 +32,7 @@ export class PauseCommand {
     }
     const head = rec.phase === "marked"
       ? Lang.of().t(`Paused: ${rec.marked} unfinished dispatches set to paused (since ${rec.at}; reason: ${rec.reason}).\n`,
-        `调度暂停中：${rec.marked} 张未结派单已置为暂停中（自 ${rec.at}，原因：${rec.reason}）。\n`)
+        `调度暂停中：${rec.marked} 个未结派单已置为暂停中（自 ${rec.at}，原因：${rec.reason}）。\n`)
       : rec.phase === "idle"
         ? Lang.of().t("Paused: no unfinished dispatch now; dispatches created from now on queue as paused.\n",
           "调度暂停中：当前无未结派单，之后新建的派单以暂停状态入列。\n")
@@ -42,7 +42,7 @@ export class PauseCommand {
       `No worker starts from the next round; running workers stop and unfinished dispatches show paused.\n` +
       `Directives, replies and the task tree keep working; new dispatches queue as paused. Resume: capitalist resume\n`,
       `监工从下一轮调度起不再拉起工作进程；运行中的进程停止，全部未结派单显示暂停中。\n` +
-      `指令、回复与任务树照常；暂停期间新建的派单以暂停状态入列。恢复调度后按原状态继续。\n`));
+      `指令、回复与任务树照常；暂停期间新建的派单以暂停状态入列。恢复调度：执行 capitalist resume。\n`));
     return 0;
   }
 

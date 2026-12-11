@@ -23,6 +23,7 @@ const {LoopTreeService} = require("../dist/service/loop/LoopTreeService.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {ArchiveService} = require("../dist/service/context/ArchiveService.js");
+
 function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-archive-"));
   fs.mkdirSync(path.join(root, ".capitalist", "inbox"), {recursive: true});

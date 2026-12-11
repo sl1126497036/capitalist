@@ -90,6 +90,13 @@ export class ClearByBucketService {
     if (raw === "paused") {
       throw new DomainError(FUNCTION_CODE.rule_rejected, "暂停中的派单请先唤醒或关闭，不提供按类别清空");
     }
+    /*
+     * 待裁决的派单正等监工结论：归档记录后监工再也定位不到该派单，裁决就落空了。
+     * 处理方式是等裁决，或由用户直接取消、手动完成。
+     */
+    if (raw === "review") {
+      throw new DomainError(FUNCTION_CODE.rule_rejected, "待裁决的派单需等监工结论，或先取消、手动完成；不支持按类别清空");
+    }
 
     const bucket = raw as TaskBucket | "all";
     const scope = RemoveScopeService.of().removeScopeOfBucket(root, bucket);

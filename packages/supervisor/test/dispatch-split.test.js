@@ -35,6 +35,7 @@ const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {TakeoverModel} = require("../dist/model/dispatch/TakeoverModel.js");
 const {TakeoverService} = require("../dist/service/loop/TakeoverService.js");
 const {WorkerControlService} = require("../dist/service/worker/WorkerControlService.js");
+
 function sandbox() {
   const base = fs.mkdtempSync(join(tmpdir(), "capitalist-split-"));
   RootInitModel.of().createTaskRoot({target: "拆分文件测试", policySpec: "minimal", root: base});

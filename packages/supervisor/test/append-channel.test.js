@@ -262,7 +262,12 @@ test("滞留追加补投递：目标派单已终结时改为 open，并在下一
 
   /* 仍在途的单不动：运行中由 hook 下一个动作间隙送达。 */
   seedDispatch(root, {id: "D-run", lineage: "D-run", status: "claimed"});
-  DirectivesService.of().appendDirective(root, {text: "运行中的单不要翻", shard: "a", target: "D-run", lineage: "D-run"});
+  DirectivesService.of().appendDirective(root, {
+    text: "运行中的单不要翻",
+    shard: "a",
+    target: "D-run",
+    lineage: "D-run"
+  });
   assert.deepEqual(RetryService.of().drainSettledDirectives(root), [], "进行中的派单不应改回 open");
 });
 
@@ -430,7 +435,10 @@ test("追加被启动带入时，卡片状态写“已并入派单 #号”而不
 
   /* 回报结论后，同一卡片须更新为“已执行”，便于用户确认改动是否生效。 */
   const rec = DirectivesModel.of().listDirectives(root).find((x) => String(x.text).includes("启动时一起带入的话"));
-  DirectivesService.of().markDirectiveOutcome(root, DirectiveRefRules.of().directiveRef(rec), "done", {by: "D-append1", note: "改了 styles.css"});
+  DirectivesService.of().markDirectiveOutcome(root, DirectiveRefRules.of().directiveRef(rec), "done", {
+    by: "D-append1",
+    note: "改了 styles.css"
+  });
   CacheService.of().invalidateBoardCaches(); // 看板读有 800ms TTL 缓存，写动作后统一失效；测试里手动触发同一入口
   const after = MessageStreamService.of().messages(root, "shard:a", "a", {limit: 400});
   const say2 = after.messages.find((m) => m.kind === "say" && String(m.text).includes("启动时一起带入的话"));

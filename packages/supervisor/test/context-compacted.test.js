@@ -90,8 +90,18 @@ test("换代不推断：重载换会话由 reload 来源负责", () => {
 
 test("数值规则切换不推断：估算值换真实数值不是压缩", () => {
   const root = sandbox();
-  SupervisorContextService.of().recordSupervisorContext(root, {used: 400_000, window: 600_000, model: "model-a", estimate: true});
-  SupervisorContextService.of().recordSupervisorContext(root, {used: 80_000, window: 600_000, model: "model-a", estimate: false});
+  SupervisorContextService.of().recordSupervisorContext(root, {
+    used: 400_000,
+    window: 600_000,
+    model: "model-a",
+    estimate: true
+  });
+  SupervisorContextService.of().recordSupervisorContext(root, {
+    used: 80_000,
+    window: 600_000,
+    model: "model-a",
+    estimate: false
+  });
   assert.equal(compactedEvents(root).length, 0, "估算与真实数值互换只说明规则变了");
 });
 
@@ -175,7 +185,10 @@ test("推断事件进监工流：正文标明“数值骤降推断，不是宿�
 });
 
 test("状态气泡：重载中 compacting -> “压缩中”，结束后按动作出词", async () => {
-  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({reloading: true}), {kind: "compacting", action: "reload"});
+  assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({reloading: true}), {
+    kind: "compacting",
+    action: "reload"
+  });
   assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({reloading: true, action: "chat"}), {
     kind: "compacting",
     action: "reload",

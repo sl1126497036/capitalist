@@ -209,7 +209,7 @@ async function onSend(store, text, quoteRef, meta) {
       await talkTo(store, text, "", "", quoteRef, meta?.skills || []);
     } else {
       // 进程已结束也使用该对话接口：服务端在原会话里继续回答，不会将这次提问视为重新开启。
-      await talkTo(store, text, store.curThread.value.id, meta?.via || "", quoteRef);
+      await talkTo(store, text, store.curThread.value.id, meta?.via || "", quoteRef, meta?.skills || []);
     }
     store.load();
   } finally {

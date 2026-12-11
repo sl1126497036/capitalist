@@ -26,6 +26,7 @@ const {join} = require("node:path");
 
 const {UsageService} = require("../dist/service/usage/UsageService.js");
 const {ThreadPageService} = require("../dist/service/board/thread/ThreadPageService.js");
+
 /** 创建一个最小任务根：state.json + workers/index.jsonl + 若干 worker 记录与日志。 */
 function makeRoot(workers) {
   const root = mkdtempSync(join(tmpdir(), "capitalist-usage-"));

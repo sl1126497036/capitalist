@@ -16,6 +16,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {PathsModel} = require("../dist/model/record/PathsModel.js");
+
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-stats-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
@@ -46,13 +47,24 @@ function seed(root) {
   const at = new Date(Date.now() - 120_000).toISOString();
   const base = {at, stage: "S0", action: "做事", attempt: 1};
 
-  DispatchWriteModel.of().appendDispatch(root, {id: "D-run", ...base, shard: "run", status: "claimed", worker: "W-run"});
+  DispatchWriteModel.of().appendDispatch(root, {
+    id: "D-run", ...base,
+    shard: "run",
+    status: "claimed",
+    worker: "W-run"
+  });
   DispatchWriteModel.of().appendDispatch(root, {id: "D-queued", ...base, shard: "queued", status: "open"});
   DispatchWriteModel.of().appendDispatch(root, {
     id: "D-fail", ...base, shard: "fail", status: "failed", worker: "W-fail",
     retry_verdict: "give_up", retry_why: "测试构造的终态失败",
   });
-  DispatchWriteModel.of().appendDispatch(root, {id: "D-done", ...base, shard: "done", status: "done", worker: "W-done", done_at: at});
+  DispatchWriteModel.of().appendDispatch(root, {
+    id: "D-done", ...base,
+    shard: "done",
+    status: "done",
+    worker: "W-done",
+    done_at: at
+  });
 
   worker(root, "W-run", "D-run", "running", "run");
   worker(root, "W-fail", "D-fail", "failed", "fail");
@@ -71,7 +83,7 @@ function seed(root) {
   );
 }
 
-const SUM_KEYS = ["running", "queued", "paused", "failed", "done", "ended", "canceled"];
+const SUM_KEYS = ["running", "queued", "review", "paused", "failed", "done", "ended", "canceled"];
 
 function assertShape(c) {
   assert.equal(
@@ -91,6 +103,7 @@ test("统计唯一来源：四处接口逐字段一致，且总数等于各状�
       total: 4,
       running: 1,
       queued: 1,
+      review: 0,
       paused: 0,
       failed: 1,
       done: 1,
@@ -145,6 +158,7 @@ test("未知状态归异常，不计入已完成", () => {
     total: 5,
     running: 1,
     queued: 0,
+    review: 0,
     paused: 0,
     failed: 2,
     done: 1,
@@ -155,16 +169,18 @@ test("未知状态归异常，不计入已完成", () => {
   assertShape(counts);
 });
 
-test("同样的 exited 按结束码拆成 done / queue / bad", () => {
+test("同样的 exited 按结束码拆成 done / queue / review / bad", () => {
   const counts = ThreadBucketService.of().taskCountsOf([
     {id: "S0/done", status: "exited", end: "done"},
     {id: "S0/retry", status: "exited", end: "retry"},
+    {id: "S0/judging", status: "exited", end: "judging"},
     {id: "S0/failed", status: "exited", end: "failed"},
   ]);
   assert.deepStrictEqual(counts, {
-    total: 3,
+    total: 4,
     running: 0,
     queued: 1,
+    review: 1,
     paused: 0,
     failed: 1,
     done: 1,
@@ -173,4 +189,28 @@ test("同样的 exited 按结束码拆成 done / queue / bad", () => {
     accepted: 0,
   });
   assertShape(counts);
+});
+
+test("待裁决不算排队：卡片写待裁决，排队计数就不能把它算进去", () => {
+  const root = sandbox();
+  try {
+    seed(root);
+    // D-queued 之外再造一张已上报、等裁决的派单，进程已退出。
+    DispatchWriteModel.of().appendDispatch(root, {
+      id: "D-judging", at: new Date().toISOString(), stage: "S0", action: "做事", attempt: 1,
+      shard: "judging", status: "reported", worker: "W-judging",
+    });
+    worker(root, "W-judging", "D-judging", "exited", "judging");
+
+    const counts = ThreadPageService.of().buildThreadsPage(root, 500).counts;
+    assert.strictEqual(counts.review, 1, `待裁决应单独计：${JSON.stringify(counts)}`);
+    assert.strictEqual(counts.queued, 1, `排队只算真正在排队的：${JSON.stringify(counts)}`);
+    assertShape(counts);
+
+    const sup = ViewsService.of().buildSupervisorStatus(root);
+    assert.strictEqual(sup.tasks.review, 1, "监工底栏与左栏同源");
+    assert.strictEqual(sup.queued, 1, "兼容字段 queued 同样不含待裁决");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
 });

@@ -15,6 +15,7 @@ const {join} = require("node:path");
 
 const {GuardLedgerModel} = require("../dist/model/guard/GuardLedgerModel.js");
 const {GuardRequestsModel} = require("../dist/model/guard/GuardRequestsModel.js");
+
 function tmpRoot() {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-guard-req-"));
   for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(dir, ".capitalist", _d), {recursive: true});

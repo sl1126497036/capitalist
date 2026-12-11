@@ -23,6 +23,7 @@ const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {LoopTreeService} = require("../dist/service/loop/LoopTreeService.js");
 const {TreeLinesService} = require("../dist/service/channel/TreeLinesService.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
+
 function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-insert-"));
   fs.mkdirSync(path.join(root, ".capitalist", "inbox"), {recursive: true});
@@ -57,8 +58,16 @@ const parentOfId = (root, id) => String(byId(root).get(id)?.parent ?? "");
 
 test("解析：INSERT 的四种写法与 now 修饰", () => {
   assert.deepStrictEqual(TreeLinesService.of().parseInsert("before #03"), {where: "before", anchor: "#03", now: false});
-  assert.deepStrictEqual(TreeLinesService.of().parseInsert("after #G1 now"), {where: "after", anchor: "#G1", now: true});
-  assert.deepStrictEqual(TreeLinesService.of().parseInsert("之前 #03 立即"), {where: "before", anchor: "#03", now: true});
+  assert.deepStrictEqual(TreeLinesService.of().parseInsert("after #G1 now"), {
+    where: "after",
+    anchor: "#G1",
+    now: true
+  });
+  assert.deepStrictEqual(TreeLinesService.of().parseInsert("之前 #03 立即"), {
+    where: "before",
+    anchor: "#03",
+    now: true
+  });
   assert.strictEqual(TreeLinesService.of().parseInsert("sometime #03"), null, "无法识别的位置不作推测");
   assert.strictEqual(TreeLinesService.of().parseInsertMode("halt"), "halt");
   assert.strictEqual(TreeLinesService.of().parseInsertMode("KEEP"), "keep");

@@ -39,7 +39,7 @@ export class GuardGateGateway {
     return (GuardGateGateway.instance ??= new GuardGateGateway());
   }
 
-  // 记一条动作事件。记录写失败不影响判定。
+  // 写入一条动作事件。事件记录是旁路：拦截判定不依赖该记录，写失败时保持原判定继续，不因事件写入失败阻断工作。
   private note(root: string, event: UnifiedEvent, extra: Record<string, unknown>, kind = "tool"): void {
     try {
       LedgerModel.of().recordToolEvent(
@@ -54,7 +54,7 @@ export class GuardGateGateway {
         kind,
       );
     } catch {
-      // 见上
+      // 写失败只丢弃该事件记录，不改变本次拦截判定
     }
   }
 

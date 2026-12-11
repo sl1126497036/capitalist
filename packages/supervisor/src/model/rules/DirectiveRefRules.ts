@@ -110,10 +110,10 @@ export class DirectiveRefRules {
     const rt = String((r as { thread?: string }).thread ?? "");
     if (rt) {
       /*
-           * 两种形状，两套判定。进程号（`2-P1`）是进程 id：一台进程的私信，只认该进程自身，进程退出即作废。
-           * 其余形状（`s1/x00ns0z`、`u1/main`）是会话键：该会话重派出的新进程要读。
-           * 不能只判 `rt === scope.workerId`：会话键永不等于 worker id，否则看板发出的消息必然失配且不报异常。
-           */
+       * 两种形状，两套判定。进程号（`2-P1`）是进程 id：一台进程的私信，只认该进程自身，进程退出即作废。
+       * 其余形状（`s1/x00ns0z`、`u1/main`）是会话键：该会话重派出的新进程要读。
+       * 不能只判 `rt === scope.workerId`：会话键永不等于 worker id，否则看板发出的消息必然失配且不报异常。
+       */
       if (DirectiveRefRules.of().isWorkerRef(rt)) return rt === String(scope.workerId ?? "");
       const lane = String((r as { lane?: string }).lane ?? "") || rt;
       return Boolean(scope.lane) && lane === String(scope.lane);

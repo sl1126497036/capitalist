@@ -26,6 +26,7 @@ const {NewDispatchModel} = require("../dist/model/dispatch/NewDispatchModel.js")
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {DependencyRules} = require("../dist/model/rules/DependencyRules.js");
+
 function makeRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-seqref-"));
   fs.mkdirSync(path.join(root, ".capitalist", "inbox"), {recursive: true});

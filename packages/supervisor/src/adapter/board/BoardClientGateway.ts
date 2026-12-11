@@ -1,4 +1,4 @@
-/** 看板客户端的出站调用：新申报推给监工（出站 HTTP，不放 Model）。
+/** 看板客户端的出站调用：出现新申报时向监工发起出站 HTTP 唤醒；出站 HTTP 属适配层职责，不放 Model 层。
  *  地址取 `runtime/supervisor.json` 的 `board_url`，取不到表示监工不在线。 */
 
 import {readFileSync} from "node:fs";

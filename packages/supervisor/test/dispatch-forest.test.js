@@ -18,6 +18,7 @@ const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-forest-"));
   RootInitModel.of().createTaskRoot({target: "派单多节点结构", policySpec: "minimal", root: base});
@@ -225,7 +226,12 @@ test("挂父节点的派单不参与同类合并：合并会使其承担一条�
   const root = sandbox();
   put(root, "A");
   const run = async (arg, parent, reason) => {
-    const w = DirectService.of().appendSupervisorDirective(root, {action: "dispatch", arg, parent, parent_reason: reason});
+    const w = DirectService.of().appendSupervisorDirective(root, {
+      action: "dispatch",
+      arg,
+      parent,
+      parent_reason: reason
+    });
     assert.ok(w.ok, w.error || "");
     await __testing.applySupervisorDirectives({
       root,
@@ -257,7 +263,10 @@ test("挂父节点的派单不参与同类合并：合并会使其承担一条�
    */
   const root2 = sandbox();
   const run2 = async (arg, parent) => {
-    const w = DirectService.of().appendSupervisorDirective(root2, {action: "dispatch", arg, ...(parent ? {parent} : {})});
+    const w = DirectService.of().appendSupervisorDirective(root2, {
+      action: "dispatch",
+      arg, ...(parent ? {parent} : {})
+    });
     assert.ok(w.ok, w.error || "");
     await __testing.applySupervisorDirectives({
       root: root2,

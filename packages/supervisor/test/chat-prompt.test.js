@@ -177,10 +177,19 @@ function blocksVia(i) {
   };
 }
 
-test("skillLineOf：无技能为空串，单个与多个按顿号连接", () => {
+test("skillLineOf：无技能为空串，带名字与 SKILL.md 绝对路径", () => {
   assert.equal(ChatPromptService.of().skillLineOf([]), "");
-  assert.equal(ChatPromptService.of().skillLineOf(["review"]), "\n\n使用技能：review（按该技能的 SKILL.md 执行）");
-  assert.equal(ChatPromptService.of().skillLineOf(["review", "diagnose"]), "\n\n使用技能：review、diagnose（按该技能的 SKILL.md 执行）");
+  assert.equal(
+    ChatPromptService.of().skillLineOf([{name: "review", path: "/s/review/SKILL.md"}]),
+    "\n\n使用技能：review（SKILL.md：/s/review/SKILL.md）",
+  );
+  assert.equal(
+    ChatPromptService.of().skillLineOf([
+      {name: "review", path: "/s/review/SKILL.md"},
+      {name: "gone", path: ""},
+    ]),
+    "\n\n使用技能：review（SKILL.md：/s/review/SKILL.md）；gone（未找到 SKILL.md）",
+  );
 });
 
 test("talkObjectLines：无会话直接返回空数组", () => {
@@ -200,7 +209,7 @@ test("talkObjectLines：未定位、已退出与运行中三种状态", () => {
   assert.ok(ChatPromptService.of().talkObjectLines(i).includes("任务：（未能定位，按全局状态回答）"));
 
   const dead = {...i, alive: false, taskTitle: "T"};
-  assert.ok(ChatPromptService.of().talkObjectLines(dead).includes("该派单的执行进程已退出 ｜ 任务仍存在，可重新派单"));
+  assert.ok(ChatPromptService.of().talkObjectLines(dead).includes("当前派单的执行进程已退出 ｜ 任务仍存在，可重新派单"));
 
   const live = {...i, taskTitle: "T", durationSec: 120};
   assert.ok(ChatPromptService.of().talkObjectLines(live).includes("当前状态：running ｜ 已运行 2 分钟"));
@@ -211,21 +220,21 @@ test("talkObjectLines：执行进度、暂停段与监工介入段都按开关�
   const lines = ChatPromptService.of().talkObjectLines(bare);
   assert.ok(!lines.some((l) => l.startsWith("执行进度：")));
   assert.ok(!lines.some((l) => l.includes("【监工当前处于“暂停调度”】")));
-  assert.ok(!lines.some((l) => l.includes("【用户按了“监工介入”】")));
+  assert.ok(!lines.some((l) => l.includes("【用户点击“监工介入”】")));
   assert.ok(!lines.includes("DO: queue #12：仅插入队首，运行中的派单不受影响。"));
 
   const full = ChatPromptService.of().talkObjectLines(inputOn());
   assert.ok(full.includes("执行进度：DIGEST"));
   assert.ok(full.includes("【监工当前处于“暂停调度”】指令与派单照常受理、任务树照常更新；新派单以暂停状态入列，恢复调度（看板“恢复调度”按钮，或 capitalist resume）后才开始执行。"));
-  assert.ok(full.includes("【用户按了“监工介入”】提问发生在该进程的会话里，携带上面的任务编号直接回答；"));
+  assert.ok(full.includes("【用户点击“监工介入”】提问发生在对应进程的会话里，携带上文的任务编号直接回答；"));
   assert.ok(full.includes("用户说“插队 / 排到前面”：DO: queue #12：仅插入队首，运行中的派单不受影响。"));
-  assert.ok(full.includes("用户说“立即执行 / 马上跑 / 别等”：DO: promote #12：抢占并发名额，运行中的派单退回队首，本派单结束后继续执行。"));
+  assert.ok(full.includes("用户说“立即执行 / 马上运行 / 别等”：DO: promote #12：抢占并发名额，运行中的派单退回队首，结束后继续执行。"));
 });
 
 test("endedDispatchPrompt：结束态不带暂停段与引用段，settled 时状态行带标记", () => {
   const i = {...inputOn(), paused: false, quote: "", quoteText: "", settled: false, viaSupervisor: false};
   const text = ChatPromptService.of().endedDispatchPrompt(i);
-  assert.ok(text.startsWith("该会话对应的任务已结束"));
+  assert.ok(text.startsWith("当前会话对应的任务已结束"));
   assert.ok(!text.includes("【监工当前处于“暂停调度”】"));
   assert.ok(!text.includes("【用户引用了消息"));
   assert.ok(text.includes("状态：running\n"));
@@ -277,14 +286,20 @@ test("skillCatalogLines：空列表返回空数组，无 desc 不加冒号，最
   const one = ChatPromptService.of().skillCatalogLines([{name: "solo", desc: ""}]);
   assert.ok(one.includes("  - solo"));
   assert.ok(!one.some((l) => l.includes("solo：")));
-  const many = ChatPromptService.of().skillCatalogLines(Array.from({length: 45}, (_, k) => ({name: `s${k}`, desc: ""})));
+  const many = ChatPromptService.of().skillCatalogLines(Array.from({length: 45}, (_, k) => ({
+    name: `s${k}`,
+    desc: ""
+  })));
   assert.equal(many.filter((l) => l.startsWith("  - ")).length, 40);
 });
 
 test("supervisorChatPrompt：段序与引用段", () => {
   const i = inputOn();
   const blocks = blocksOn(i);
-  const text = ChatPromptService.of().supervisorChatPrompt(i, {...blocks, contextLines: ChatPromptService.of().supervisorContextLines(i, blocks)});
+  const text = ChatPromptService.of().supervisorChatPrompt(i, {
+    ...blocks,
+    contextLines: ChatPromptService.of().supervisorContextLines(i, blocks)
+  });
   const order = [
     "你是 capitalist 监工的对话层",
     "【当前真实状态】",
@@ -302,7 +317,7 @@ test("supervisorChatPrompt：段序与引用段", () => {
     assert.ok(next > at, `${marker} 的顺序不对`);
     at = next;
   }
-  assert.ok(text.includes("QUOTED\n该消息已派发为 #42：引用用于修正该派单。"));
+  assert.ok(text.includes("QUOTED\n所引消息已派发为 #42：引用用于修正对应派单。"));
 
   const noQuote = ChatPromptService.of().supervisorChatPrompt({...i, quote: "", quoteText: "", quoteDispatch: ""}, {
     ...blocks,
@@ -312,21 +327,27 @@ test("supervisorChatPrompt：段序与引用段", () => {
 });
 
 test("逐字一致：三套入参下六段输出与改造前的 golden 完全相同", () => {
-  for (const [name, makeInput, makeBlocks, skillNames] of [
-    ["on", inputOn, blocksOn, ["alpha", "beta"]],
+  for (const [name, makeInput, makeBlocks, skillEntries] of [
+    ["on", inputOn, blocksOn, [
+      {name: "alpha", path: "/p/alpha/SKILL.md"},
+      {name: "beta", path: "/p/beta/SKILL.md"},
+    ]],
     ["off", inputOff, blocksOff, []],
-    ["via", inputVia, blocksVia, ["solo"]],
+    ["via", inputVia, blocksVia, [{name: "solo", path: "/p/solo/SKILL.md"}]],
   ]) {
     const golden = GOLDEN[name];
     const i = makeInput();
     const blocks = makeBlocks(i);
-    assert.equal(ChatPromptService.of().skillLineOf(skillNames), golden.skillLine, `${name} skillLine`);
+    assert.equal(ChatPromptService.of().skillLineOf(skillEntries), golden.skillLine, `${name} skillLine`);
     assert.deepEqual(ChatPromptService.of().talkObjectLines(i), golden.mine, `${name} mine`);
     assert.equal(ChatPromptService.of().endedDispatchPrompt(i), golden.ended, `${name} ended`);
     assert.equal(ChatPromptService.of().supervisorContextLines(i, blocks), golden.context, `${name} context`);
     assert.deepEqual(blocks.skillCatalog, golden.catalog, `${name} catalog`);
     assert.equal(
-      ChatPromptService.of().supervisorChatPrompt(i, {...blocks, contextLines: ChatPromptService.of().supervisorContextLines(i, blocks)}),
+      ChatPromptService.of().supervisorChatPrompt(i, {
+        ...blocks,
+        contextLines: ChatPromptService.of().supervisorContextLines(i, blocks)
+      }),
       golden.prompt,
       `${name} prompt`,
     );

@@ -93,15 +93,15 @@ export class WorkCommand {
       ...(dispatch ? {dispatch} : {}),
       ...(worker ? {worker} : {}),
       by: "worker",
-      // 工作进程的提问先交监工：监工能答复就直接答复，判断不了才转用户。
+      // 工作进程的提问先交监工：监工可答复则直接答复，无法判断时再转用户。
       ...(worker ? {to: "supervisor"} : {}),
       session: process.env.CAPITALIST_SESSION_ID ?? "",
     });
 
     OutputUtils.write(
       Lang.of().t(
-        `Question registered as ${id}\nStopping here is allowed. The supervisor handles it first; if it cannot, the question is passed to the user. To return: capitalist inbox ${id}\n`,
-        `问题已登记 问${id}。可以停止；先由监工处理，监工判断不了再转用户。返回后执行 capitalist inbox ${id} 查看。\n`,
+        `Question registered as ${id}\nStopping here is allowed. The supervisor handles it first; if it cannot decide, the question is passed to the user. To return: capitalist inbox ${id}\n`,
+        `问题已登记 问${id}。可就此停止；问题先交监工处理，监工无法判断时再转用户。恢复后可用 capitalist inbox ${id} 查看答复。\n`,
       ),
     );
     return 0;
@@ -133,7 +133,7 @@ export class WorkCommand {
         ),
       );
       if (skipped.length > 0) {
-        OutputUtils.write(Lang.of().t(`(Read-only ${INBOX_LEDGER} in the same directory; skipped ${skipped.length} non-ledger file(s): ${skipped.slice(0, 5).join(", ")})\n`, `（同目录只读 ${INBOX_LEDGER}，已跳过 ${skipped.length} 个非记录文件：${skipped.slice(0, 5).join("、")}）\n`));
+        OutputUtils.write(Lang.of().t(`(Read-only ${INBOX_LEDGER} in the same directory; skipped ${skipped.length} non-ledger file(s): ${skipped.slice(0, 5).join(", ")})\n`, `（同目录的 ${INBOX_LEDGER} 为只读，已跳过 ${skipped.length} 个非记录文件：${skipped.slice(0, 5).join("、")}）\n`));
       }
     }
 
@@ -169,7 +169,7 @@ export class WorkCommand {
         OutputUtils.write(Lang.of().t("No duplicate entries found\n", "没有发现同义重复项\n"));
         return 0;
       }
-      OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及 ${total} 项重复\n`));
+      OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及重复项 ${total} 项\n`));
       for (const g of groups.slice(0, 25)) {
         OutputUtils.write(Lang.of().t(`  ${g.keep} <- ${g.drop.length} item(s): ${g.title.slice(0, 56)}\n`, `  ${g.keep} ← ${g.drop.length} 项：${g.title.slice(0, 56)}\n`));
       }
@@ -189,7 +189,7 @@ export class WorkCommand {
     }
     OutputUtils.write(`${TasksModel.of().summaryLine(s)}\n`);
     if (rows.length === 0) {
-      OutputUtils.write(Lang.of().t("(The task pool is empty: no dispatches yet. Each dispatch registers one entry.)\n", "（任务池为空：尚未派单。每建一个派单会自动登记一项。）\n"));
+      OutputUtils.write(Lang.of().t("(The task pool is empty: no dispatches yet. One entry registers per dispatch.)\n", "（任务池为空：尚未派单。每个派单建立后自动登记一项。）\n"));
       return 0;
     }
     // 排序将未完成项排在前面：失败 -> 待确认 -> 进行中 -> 待派 -> 已验收 -> 已关闭。

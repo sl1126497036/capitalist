@@ -150,7 +150,10 @@ test("K-02 集合外状态：不允许重派，提示与文案不变", () => {
   put(root, {id: "1-1", worker: "1-P1", status: "paused"});
   put(root, {id: "2-1", worker: "2-P1", status: "reported"});
   for (const [thread, id] of [["1-P1", "1-1"], ["2-P1", "2-1"]]) {
-    assert.deepStrictEqual(CmdQuoteService.of().reopenDispatch(root, thread), {ok: false, reason: "该派单当前状态不允许重派"});
+    assert.deepStrictEqual(CmdQuoteService.of().reopenDispatch(root, thread), {
+      ok: false,
+      reason: "该派单当前状态不允许重派"
+    });
     assert.strictEqual(DispatchReadsModel.of().readDispatches(root).find((d) => d.id === id).status, thread === "1-P1" ? "paused" : "reported");
   }
 });
@@ -193,7 +196,11 @@ test("K-03 自身写入的、非写入工具、其他文件：均不算占用者
   writeFileSync(f4, "x");
   FileLockModel.of().noteRead(otherFile, "me", f4);
   writeFileSync(f4, "xx");
-  LedgerModel.of().recordEvent(otherFile, "file_write", {worker: "other", file: join(otherFile, "other.txt"), tool: "Write"});
+  LedgerModel.of().recordEvent(otherFile, "file_write", {
+    worker: "other",
+    file: join(otherFile, "other.txt"),
+    tool: "Write"
+  });
   assert.strictEqual(FileLockModel.of().checkStale(otherFile, "me", f4).by, undefined);
 });
 
@@ -236,15 +243,27 @@ test("K-05 有分片比分片、无分片比派单 id", () => {
 });
 
 test("K-05 非存活进程、后台且 pid 已退出：均不占道", () => {
-  assert.strictEqual(PreemptService.of().occupiesLane({status: "exited", shard: "s1", mode: "visible"}, {id: "x", shard: "s1"}), false);
-  assert.strictEqual(PreemptService.of().occupiesLane({status: "done", shard: "s1", mode: "visible"}, {id: "x", shard: "s1"}), false);
+  assert.strictEqual(PreemptService.of().occupiesLane({status: "exited", shard: "s1", mode: "visible"}, {
+    id: "x",
+    shard: "s1"
+  }), false);
+  assert.strictEqual(PreemptService.of().occupiesLane({status: "done", shard: "s1", mode: "visible"}, {
+    id: "x",
+    shard: "s1"
+  }), false);
   assert.strictEqual(
-    PreemptService.of().occupiesLane({status: "running", shard: "s1", mode: "background", pid: 999_999}, {id: "x", shard: "s1"}),
+    PreemptService.of().occupiesLane({status: "running", shard: "s1", mode: "background", pid: 999_999}, {
+      id: "x",
+      shard: "s1"
+    }),
     false,
   );
   /* 后台但 pid 仍存活：算占道。 */
   assert.strictEqual(
-    PreemptService.of().occupiesLane({status: "running", shard: "s1", mode: "background", pid: process.ppid}, {id: "x", shard: "s1"}),
+    PreemptService.of().occupiesLane({status: "running", shard: "s1", mode: "background", pid: process.ppid}, {
+      id: "x",
+      shard: "s1"
+    }),
     true,
   );
 });

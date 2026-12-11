@@ -17,6 +17,7 @@ const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
 const {STUCK_LABEL} = require("../dist/service/worker/StuckService.js");
 const {StuckService} = require("../dist/service/worker/StuckService.js");
 const {ReapService} = require("../dist/service/loop/worker/ReapService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-stuck-"));
   RootInitModel.of().createTaskRoot({target: "卡点判定", policySpec: "minimal", root: base});

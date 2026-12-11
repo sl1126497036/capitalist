@@ -29,37 +29,43 @@ export class BoardStampService {
     return `并行度 ${capacity}（上限 ${cap}）`;
   }
 
-  // 看板编译产物目录 `dist/api/board/`；只认 dist，src 未构建时重新服务仍是旧产物。
-  boardDistDir(): string {
-    return join(__dirname, "..", "..", "..", "api", "board");
+  // 看板编译产物目录 `dist/api/board/` 与 `dist/service/board/`；只认 dist，src 未构建时重新服务仍是旧产物。
+  boardDistDirs(): string[] {
+    const root = join(__dirname, "..", "..", "..");
+    return [join(root, "api", "board"), join(root, "service", "board")];
   }
 
   /**
    * 当前看板产物的版本标识：全部文件 mtime 之和 + 文件数。构建整批重写产物，任一文件变化均会改变该和，
    * 只读取目录，不将产物读入内存。
-   * @returns 目录读不到时返回 null，不参与重启判定。
+   *
+   * 两个看板目录都要计入：热重载替换的是 `api/board` 与 `service/board` 两处产物，
+   * 只统计入口目录时，仅改动服务层实现的构建不会改变指纹，热重载便不会触发。
+   *
+   * @returns 目录均读不到时返回 null，不参与重启判定。
    */
   boardBuildStamp(): { stamp: string; files: number } | null {
-    const dir = BoardStampService.of().boardDistDir();
-    let names: string[];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      return null;
-    }
     let sum = 0;
     let files = 0;
-    for (const name of names) {
+    for (const dir of BoardStampService.of().boardDistDirs()) {
+      let names: string[];
       try {
-        const st = statSync(join(dir, name));
-        if (!st.isFile()) continue;
-        sum += st.mtimeMs;
-        files += 1;
+        names = readdirSync(dir);
       } catch {
-        // 单个文件读不到不影响整体判定。
+        continue;
+      }
+      for (const name of names) {
+        try {
+          const st = statSync(join(dir, name));
+          if (!st.isFile()) continue;
+          sum += st.mtimeMs;
+          files += 1;
+        } catch {
+          // 单个文件读不到不影响整体判定。
+        }
       }
     }
-    return {stamp: `${files}:${sum}`, files};
+    return files === 0 ? null : {stamp: `${files}:${sum}`, files};
   }
 
   /**

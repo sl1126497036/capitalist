@@ -138,7 +138,12 @@ test("答复别的问题时不认领：不是待确认的补派问题就照常�
   const root = sandbox();
   seedAsk(root);
   WrapUpStateModel.of().save(root, {
-    pending: {ask: "Q2", at: new Date().toISOString(), why: "另一件事", items: [{action: "补另一件", title: "补另一件"}]},
+    pending: {
+      ask: "Q2",
+      at: new Date().toISOString(),
+      why: "另一件事",
+      items: [{action: "补另一件", title: "补另一件"}]
+    },
   });
 
   AnswerService.of().answerQuestion(root, "Q1", {choice: "不补派", by: "user"});
@@ -156,7 +161,12 @@ test("无派单的问题不纳入工作进程简报，也不据此判为有待�
 
 test("有派单的问题仍进简报：工作进程要知道有裁决在等", () => {
   const root = sandbox();
-  InboxModel.of().appendAsk(root, {question: "这一步要不要继续", dispatch: "D-1", kind: "choice", options: ["继续", "停下"]});
+  InboxModel.of().appendAsk(root, {
+    question: "这一步要不要继续",
+    dispatch: "D-1",
+    kind: "choice",
+    options: ["继续", "停下"]
+  });
   LedgerModel.of().recordEvent(root, "ask_created", {ask: "Q1"});
 
   const brief = BriefModel.of().buildBrief({root, state: {}, policy: {}, mode: "default"});
@@ -177,8 +187,10 @@ function phaseCtx(root, prevLive) {
     doneAnnounced: false,
     stall: {sig: "", ticks: 0, reported: false},
     workerTimeoutSec: 600,
-    detail: () => {},
-    out: () => {},
+    detail: () => {
+    },
+    out: () => {
+    },
   };
   return {rt, tick: 1, state: null, policy: {}, pause: {}, capacity: 1, verdict: "continue"};
 }
@@ -259,7 +271,11 @@ test("复核结论带编号：按触发那条用户消息发 S2U，回复对象�
 test("换会话翻篇：上一代的批次不复核，也不写结束总结", async () => {
   const root = sandbox();
   seedAsk(root);
-  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {from: "user", text: "这个完成了吗", msg_id: "12-U2S-1796800000000"});
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {
+    from: "user",
+    text: "这个完成了吗",
+    msg_id: "12-U2S-1796800000000"
+  });
   LedgerModel.of().recordEvent(root, "chat_session_new", {});
 
   assert.strictEqual(WrapUpService.of().batchInSession(root), false, "用户消息早于最后一次换会话");
@@ -271,13 +287,21 @@ test("换会话翻篇：上一代的批次不复核，也不写结束总结", as
   assert.ok(!events.includes("wrapup_gap_queued"), "不得照旧要求补派");
   assert.ok(!events.includes("supervisor_reply"), "空会话里不应出现说明");
 
-  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {from: "user", text: "那这个呢", msg_id: "13-U2S-1796800009000"});
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {
+    from: "user",
+    text: "那这个呢",
+    msg_id: "13-U2S-1796800009000"
+  });
   assert.strictEqual(WrapUpService.of().batchInSession(root), true, "换会话后用户又说了话，这批属于当前会话");
 });
 
 test("没换过会话照常复核：命令行派单没有会话边界也算当前", () => {
   const root = sandbox();
-  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {from: "user", text: "跑一下", msg_id: "1-U2S-1796800000000"});
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {
+    from: "user",
+    text: "跑一下",
+    msg_id: "1-U2S-1796800000000"
+  });
   assert.strictEqual(WrapUpService.of().batchInSession(root), true);
   assert.strictEqual(WrapUpService.of().batchInSession(sandbox()), true, "一条用户消息都没有时同根任务算同一批");
 });

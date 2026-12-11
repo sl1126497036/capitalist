@@ -117,7 +117,7 @@ export class VerdictService {
     return false;
   }
 
-    // 防止死循环的第二道闸：同一条链只登记一条转人工 ask。转人工的 ask 仅作去重条件，不是裁决的过滤器：
+  // 防止死循环的第二道闸：同一条链只登记一条转人工 ask。转人工的 ask 仅作去重条件，不是裁决的过滤器：
   // 要拦的是“再登记一条 ask”，给出结局的结论照常继续；人工答复后由 `resetTriageChain` 清零。
   private escalateAlreadyAsked(chainKey: string): boolean {
     if (!MqService.of().triageEscalatedOf(chainKey)) return false;
@@ -247,6 +247,8 @@ export class VerdictService {
         paused_at: new Date().toISOString(),
         paused_by: "supervisor",
         paused_reason: reason,
+        // 来源记为等用户决策：恢复调度不应把该派单放回队列，否则下一轮会重复同一结论。
+        paused_scope: "user",
         note: reason,
       } as Partial<Dispatch>);
       ActionLogService.of().detail(Lang.of().t(`[supervisor] escalated to the user: ${d.id}; ${verdict.why.slice(0, 120)}`, `[监工] ${d.id} 已转用户决策：${verdict.why.slice(0, 120)}`));

@@ -12,6 +12,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {MqModel} = require("../dist/model/dispatch/MqModel.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
 const {MessageStreamService} = require("../dist/service/board/message/MessageStreamService.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-mq-"));
   RootInitModel.of().createTaskRoot({target: "申报面板", policySpec: "minimal", root: base});

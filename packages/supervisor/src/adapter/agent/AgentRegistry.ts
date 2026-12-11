@@ -41,7 +41,7 @@ export class AgentRegistry {
     return impl;
   }
 
-// 全部 impl，顺序等于清单顺序。
+// 全量 impl。顺序等于清单声明顺序：调用方依赖稳定的列举顺序（探测兜底、目录表输出），不按探测优先级重排。
   all(): HostImpl[] {
     return ManifestGateway.of().implIds().map((id) => this.byId(id)).filter((x): x is HostImpl => x !== null);
   }

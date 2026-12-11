@@ -17,6 +17,7 @@ const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {ThreadPageService} = require("../dist/service/board/thread/ThreadPageService.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
+
 /** 两名成员 + 一张挂在组上的下游；成员状态由调用方给。 */
 function scene(memberA = "claimed", memberB = "open") {
   const root = mkdtempSync(join(tmpdir(), "capitalist-wait-group-"));

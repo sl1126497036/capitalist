@@ -23,6 +23,7 @@ const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {MsgIdentityModel} = require("../dist/model/message/MsgIdentityModel.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-amend-scope-"));
   RootInitModel.of().createTaskRoot({target: "追加作用域测试", policySpec: "minimal", root: base});

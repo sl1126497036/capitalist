@@ -164,7 +164,8 @@ function barrierTip(node) {
       </p>
       <p v-else-if="item.node.inCycle" class="fv-nflag">{{ t("成环：无可达根节点") }}</p>
       <p v-else-if="item.node.blocked" class="fv-nflag">{{ t("受 #{id} 断链影响", {id: item.node.blockedBy}) }}</p>
-      <p v-else-if="item.node.state === 'waiting' && item.node.waitBarrier" class="fv-nwait" :title="barrierTip(item.node)">
+      <p v-else-if="item.node.state === 'waiting' && item.node.waitBarrier" class="fv-nwait"
+         :title="barrierTip(item.node)">
         {{ t("等待其余 {n} 个任务", {n: item.node.waitBarrier.alive}) }}
       </p>
       <p v-else-if="item.node.state === 'waiting'" class="fv-nwait">

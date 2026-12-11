@@ -94,7 +94,10 @@ test("标题取值顺序：分片映射 -> 正文摘要，不回退到 id", () =
   }), "把左栏的行名改成中文");
   assert.strictEqual(DispatchTitleRules.of().titleOf({}), "");
   // 分片 id 永远不是标题：未查到且正文无中文时返回空串，而不原样返回 id。
-  assert.strictEqual(DispatchTitleRules.of().titleOf({shard: "no-such-shard", action: "Only modify the left column"}), "");
+  assert.strictEqual(DispatchTitleRules.of().titleOf({
+    shard: "no-such-shard",
+    action: "Only modify the left column"
+  }), "");
 });
 
 test("正文摘要取首个含中文的句读段，不按字数截断短标题", () => {
@@ -304,7 +307,12 @@ test("同类合并追加内容：沿用原派单标题，不改成“批次”",
 
 test("重派新建派单：沿用原派单标题，不重新起名", () => {
   const {NewDispatchModel} = require("../dist/model/dispatch/NewDispatchModel.js");
-  const first = NewDispatchModel.of().composeDispatch({id: "1-1", title: "核心层整改", action: "做核心层的事", shard: "core"});
+  const first = NewDispatchModel.of().composeDispatch({
+    id: "1-1",
+    title: "核心层整改",
+    action: "做核心层的事",
+    shard: "core"
+  });
 
   /* 重派只换做法，标题沿用原单：一次重派就换名字，左栏同一件事会显示成两件。 */
   const second = NewDispatchModel.of().deriveDispatch(first, {id: "1-2", action: "再做一次核心层的事"});

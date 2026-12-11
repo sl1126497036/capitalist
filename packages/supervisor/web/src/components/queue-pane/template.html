@@ -402,9 +402,9 @@
     </template>
     <EmptyState
       v-if="!list.length && !threads.length"
-      :desc="t('无任务单数据')"
+      :desc="t('还没有任务单；监工派单后，任务单将显示在列表中。')"
     />
-    <div v-else-if="!list.length" class="empty">{{ t("无匹配的进程") }}</div>
+    <div v-else-if="!list.length" class="empty">{{ t("没有符合当前筛选或搜索的进程；可调整筛选或清除搜索。") }}</div>
 
     <button v-if="staleCount > 0 && !showStale" type="button" class="more" @click="showStale = true">
       {{ t("显示") }} <b>{{ staleCount }}</b> {{ t("个旧任务（结束超过 3 小时）") }}

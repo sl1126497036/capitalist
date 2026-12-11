@@ -106,8 +106,10 @@ test("工作进程会话里：模型作答记 W2U，监工侧答复记 S2U", () 
     root,
     {text: "这个完成了吗", thread: "98-P1"},
     {id: "98-U2W-1796817000000"},
-    () => {},
-    () => {},
+    () => {
+    },
+    () => {
+    },
     {from, reply, applied},
   );
   // 宿主会话作答：发送方是工作进程。
@@ -129,8 +131,10 @@ test("抢占通知由调度层写出，记 S2U，与被打断的是哪一侧会�
     msgId: "98-U2W-1796817000000",
     text: "这个完成了吗",
     thread: "98-P1",
-    sse: () => {},
-    end: () => {},
+    sse: () => {
+    },
+    end: () => {
+    },
   });
   const reply = readEvents(root).find((r) => r.event === "supervisor_reply");
   assert.strictEqual(reply.from, "supervisor");
@@ -144,12 +148,18 @@ test("消息登记：方向默认即失败，不再静默落成 U2W", () => {
     /用户消息缺少方向/,
     "缺方向应直接失败",
   );
-  assert.throws(() => MessageWriteService.of().recordUserMessage(root, {text: "方向不是用户消息方向", direction: "S"}), /用户消息缺少方向/);
+  assert.throws(() => MessageWriteService.of().recordUserMessage(root, {
+    text: "方向不是用户消息方向",
+    direction: "S"
+  }), /用户消息缺少方向/);
 });
 
 test("消息登记：监工承接的消息落成 U2S", () => {
   const root = sandbox();
-  const msg = MessageWriteService.of().recordUserMessage(root, {text: "重试一次", direction: MsgIdModel.of().userMsgDirectionOf("supervisor")});
+  const msg = MessageWriteService.of().recordUserMessage(root, {
+    text: "重试一次",
+    direction: MsgIdModel.of().userMsgDirectionOf("supervisor")
+  });
   /* 同一毫秒内生成多条时末段带序号，判定口径见 msgId.ts 的 `isMsgId`。 */
   assert.match(msg.id, /^S0-U2S-\d+(?:-\d+)?$/);
 });
@@ -233,7 +243,11 @@ test("用户下发的调度指令方向段是 U2S，监工发给工作进程的�
   const byUser = DirectService.of().appendSupervisorDirective(root, {text: "resume", action: "resume"});
   assert.equal(byUser.ok, true);
   assert.match(byUser.rec.id, /^S0-U2S-\d+(?:-\d+)?$/, "界面上“我：”的气泡必须是用户消息编号");
-  const bySupervisor = DirectService.of().appendSupervisorDirective(root, {text: "pause", action: "pause", via: "capitalist"});
+  const bySupervisor = DirectService.of().appendSupervisorDirective(root, {
+    text: "pause",
+    action: "pause",
+    via: "capitalist"
+  });
   assert.equal(bySupervisor.ok, true);
   assert.match(bySupervisor.rec.id, /^S0-S2W-\d+(?:-\d+)?$/);
 });
@@ -263,8 +277,16 @@ test("引用与复制按钮：只有带消息编号的真实消息可引用", as
   /* 派单卡：身份是派单号，代表一张单，不是消息。 */
   assert.equal(refableOf({id: "19-1", kind: "dispatch"}), false, "派单卡的 id 不是消息编号");
   /* 过程块：思考、输出分块、进程提醒。 */
-  assert.equal(refableOf({id: "19-proc-1795263657871-think-1", kind: "thinking", view: true}), false, "思考块的 id 不是消息编号");
-  assert.equal(refableOf({id: "19-proc-1795263657871-event-1", kind: "verdict", view: true}), false, "进程提醒的 id 不是消息编号");
+  assert.equal(refableOf({
+    id: "19-proc-1795263657871-think-1",
+    kind: "thinking",
+    view: true
+  }), false, "思考块的 id 不是消息编号");
+  assert.equal(refableOf({
+    id: "19-proc-1795263657871-event-1",
+    kind: "verdict",
+    view: true
+  }), false, "进程提醒的 id 不是消息编号");
   /* 老台账或本地回显：身份是内容指纹或临时串。 */
   assert.equal(refableOf({id: "hhs87c", kind: "say"}), false, "内容指纹不是消息编号");
   assert.equal(refableOf({id: "L-m3k2-1", kind: "say"}), false, "本地回显不可引用");

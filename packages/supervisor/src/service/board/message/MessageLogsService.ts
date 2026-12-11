@@ -372,7 +372,7 @@ export class MessageLogsService {
   // 这里从 512 KB 起按四倍扩窗，覆盖到或触到上限即停，开销不随文件总长增长。
   readJsonlSince(file: string, sinceTs: number, maxBytes = LIMITS.sinceMaxBytes): Array<Record<string, unknown>> {
     let window = Math.min(LIMITS.sinceInitialBytes, maxBytes);
-    for (;;) {
+    for (; ;) {
       const rows = MessageLogsService.of().readJsonlFromTail(file, window);
       if (!rows.length) return rows;
       if (window >= maxBytes || window >= MessageLogsService.of().sizeOf(file)) return rows;

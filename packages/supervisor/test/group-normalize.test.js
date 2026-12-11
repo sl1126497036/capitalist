@@ -28,6 +28,7 @@ const {NodeRefRules} = require("../dist/model/rules/NodeRefRules.js");
 const {GroupsModel} = require("../dist/model/record/GroupsModel.js");
 const {GroupGraphRules} = require("../dist/model/rules/GroupGraphRules.js");
 const {DependencyRules} = require("../dist/model/rules/DependencyRules.js");
+
 function d(id, status, extra = {}) {
   return {id, at: "2026-11-20T00:00:00.000Z", stage: "S0", action: `做 ${id}`, status, lineage: id, ...extra};
 }

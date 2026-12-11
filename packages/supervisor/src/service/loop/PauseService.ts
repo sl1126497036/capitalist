@@ -4,7 +4,7 @@
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {type ClearPauseMarks, type PauseMarks, PauseModel} from "../../model/record/PauseModel";
 import {SupervisorRecordModel} from "../../model/record/SupervisorRecordModel";
-import {DispatchReadsModel, type Dispatch} from "../../model/record/DispatchReadsModel";
+import {DispatchReadsModel, type Dispatch, type PauseScope} from "../../model/record/DispatchReadsModel";
 import {WORKER_STATUS, WorkersModel} from "../../model/record/WorkersModel";
 import {DispatchStatusModel} from "../../model/record/DispatchStatusModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
@@ -44,6 +44,8 @@ export interface PauseDispatchOptions {
   holdSlot?: boolean;
   /** 是否立即停止进程。调度暂停由主循环在每轮中停止进程，避免请求内等待进程退出。 */
   stopWorkers?: boolean;
+  /** 标记来源，决定谁能解除：不传按调度暂停处理，随门闩一起恢复。 */
+  scope?: PauseScope | undefined;
 }
 
 
@@ -73,6 +75,7 @@ export class PauseService {
       since: opts.since,
       only: ids,
       holdSlot: opts.holdSlot === true,
+      scope: opts.scope,
     });
   }
 
@@ -89,6 +92,7 @@ export class PauseService {
       reason: gate.reason,
       since: gate.at,
       stopWorkers: false,
+      scope: "all",
     });
     const phase: PausePhase = marks.marked > 0 ? "marked" : already ? "again" : "idle";
     return {...marks, at: gate.at, reason: gate.reason, phase};
@@ -112,7 +116,7 @@ export class PauseService {
       );
     if (w && w.mode === "visible") return {ok: false, why: "这是可见窗口的工作进程，请先结束进程，再暂停"};
 
-    PauseService.of().pauseDispatches(root, [id], {by, reason, holdSlot: true});
+    PauseService.of().pauseDispatches(root, [id], {by, reason, holdSlot: true, scope: "dispatch"});
     const after = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === id);
     LedgerModel.of().recordEvent(root, "dispatch_paused", {dispatch: id, by, reason});
     return {ok: true, dispatch: after};
@@ -123,7 +127,7 @@ export class PauseService {
     root: string,
     id: string,
     by: string,
-  ): (PauseOneResult & {from?: string | undefined; to?: string | undefined}) | null {
+  ): (PauseOneResult & { from?: string | undefined; to?: string | undefined }) | null {
     const r = DispatchWriteModel.of().wakeDispatch(root, id);
     if (!r) return null;
     LedgerModel.of().recordEvent(root, "dispatch_wake", {dispatch: r.id, from: r.from, to: r.to, by});
@@ -131,8 +135,8 @@ export class PauseService {
   }
 
   /**
-   * 恢复调度：删除全局暂停文件并清除全部暂停标记。进程仍未退出的运行中的派单保留暂停并在 `kept` 中给出原因，
-   * 直接放回调度会与残留进程同时改同一份产出。
+   * 恢复调度：删除门闩并只解除调度暂停的标记。进程未退出的运行中派单保留暂停并写明原因，
+   * 直接放回调度会与残留进程同时改同一份产出；用户的单条暂停与问题挂起各有解除入口，不在此处解除。
    */
   resumeAll(root: string, by: string): ResumeOutcome {
     const removed = PauseModel.of().removePauseFile(root);
@@ -141,7 +145,7 @@ export class PauseService {
     }
     SupervisorRecordModel.of().clearStopFlag(root);
     LedgerModel.of().recordEvent(root, "pause_cleared", {by});
-    const marks = PauseModel.of().clearPauseMarks(root);
+    const marks = PauseModel.of().clearPauseMarks(root, {onlyGate: true});
     if (marks.kept.length > 0) {
       LedgerModel.of().recordEvent(root, "pause_kept", {
         by,
@@ -152,13 +156,14 @@ export class PauseService {
   }
 
   /**
-   * 主循环每轮的补偿处理：无暂停文件但仍有带标记的派单时清除标记，手工删除 `pause.json` 后同样能恢复调度。
-   * 仅在存在标记时写盘，常态下无额外开销。
+   * 主循环每轮的补偿处理：无暂停文件但仍有调度暂停留下的标记时清除，手工删除 `pause.json` 后同样能恢复调度。
+   * 用户单条暂停与问题挂起的标记不在此解除——两者不依赖门闩，门闩消失不代表这两类暂停已解除。
+   * 仅在存在调度暂停标记时写盘，常态下无额外开销。
    */
   resumeDanglingMarks(root: string, by: string): number {
     if (PauseModel.of().readPause(root)) return 0;
     if (DispatchReadsModel.of().pausedDispatches(root).length === 0) return 0;
-    const marks = PauseModel.of().clearPauseMarks(root);
+    const marks = PauseModel.of().clearPauseMarks(root, {onlyGate: true});
     if (marks.cleared > 0) {
       LedgerModel.of().recordEvent(root, "pause_cleared", {by, via: "dangling"});
     }

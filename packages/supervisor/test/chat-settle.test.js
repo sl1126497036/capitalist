@@ -120,7 +120,12 @@ test("人工补建派单 -> 出列；人工标记“已答复”-> 出列", () =
   assert.strictEqual(ChatSettleService.of().listUnhandled(root).length, 2);
 
   /* 补建单：同一条消息再落一条 dispatched。 */
-  ChatSettleService.of().settleChat(root, {msg_id: "M-a", verdict: "dispatched", text: "新增一个入口", dispatch: "SD-10"});
+  ChatSettleService.of().settleChat(root, {
+    msg_id: "M-a",
+    verdict: "dispatched",
+    text: "新增一个入口",
+    dispatch: "SD-10"
+  });
   let items = ChatSettleService.of().listUnhandled(root);
   assert.deepStrictEqual(items.map((x) => x.msg_id), ["M-b"]);
 
@@ -175,10 +180,24 @@ test("没有 msg_id 的调用不记录（老入口不带标识）", () => {
 
 test("对话流投影：未建单的指令在 capitalist-events 里带 unhandled 标记，纯提问不带", () => {
   const root = sandbox();
-  const asked = MessageWriteService.of().recordUserMessage(root, {text: "新消息挪到中间，这里上方", direction: SUPERVISOR_MSG});
-  ChatSettleService.of().settleChat(root, {msg_id: asked.id, verdict: "answered_only", text: "新消息挪到中间，这里上方"});
-  const plain = MessageWriteService.of().recordUserMessage(root, {text: "这一单现运行中到哪一步了？", direction: SUPERVISOR_MSG});
-  ChatSettleService.of().settleChat(root, {msg_id: plain.id, verdict: "answered_only", text: "这一单现运行中到哪一步了？"});
+  const asked = MessageWriteService.of().recordUserMessage(root, {
+    text: "新消息挪到中间，这里上方",
+    direction: SUPERVISOR_MSG
+  });
+  ChatSettleService.of().settleChat(root, {
+    msg_id: asked.id,
+    verdict: "answered_only",
+    text: "新消息挪到中间，这里上方"
+  });
+  const plain = MessageWriteService.of().recordUserMessage(root, {
+    text: "这一单现运行中到哪一步了？",
+    direction: SUPERVISOR_MSG
+  });
+  ChatSettleService.of().settleChat(root, {
+    msg_id: plain.id,
+    verdict: "answered_only",
+    text: "这一单现运行中到哪一步了？"
+  });
 
   const log = SupervisorLogService.of().buildSupervisorLog(root, {hours: 0});
   const reqMsg = log.messages.find((m) => m.role === "user" && m.text === "新消息挪到中间，这里上方");
@@ -190,7 +209,12 @@ test("对话流投影：未建单的指令在 capitalist-events 里带 unhandled
   assert.strictEqual(plainMsg.unhandled, undefined, "纯提问不应出现未建派单标记");
 
   /* 人补建单之后，标记消失。视图缓存按 2 秒分桶复用，读之前先清理，断言不依赖读取时机。 */
-  ChatSettleService.of().settleChat(root, {msg_id: asked.id, verdict: "dispatched", text: "新消息挪到中间，这里上方", dispatch: "SD-11"});
+  ChatSettleService.of().settleChat(root, {
+    msg_id: asked.id,
+    verdict: "dispatched",
+    text: "新消息挪到中间，这里上方",
+    dispatch: "SD-11"
+  });
   SupervisorLogService.of().clearSupervisorLogCache();
   const after = SupervisorLogService.of().buildSupervisorLog(root, {hours: 0});
   const settled = after.messages.find((m) => m.role === "user" && m.text === "新消息挪到中间，这里上方");

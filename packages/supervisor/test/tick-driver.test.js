@@ -11,6 +11,7 @@ const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const {TickService} = require("../dist/service/loop/TickService.js");
+
 function runtime(over = {}) {
   const idles = [];
   const rt = {

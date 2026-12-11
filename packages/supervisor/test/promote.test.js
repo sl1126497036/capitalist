@@ -126,7 +126,12 @@ test("立即执行答复：无其他立即执行任务时说明将腾出槽位�
 
   /* 模拟监工已经为 D-now 腾出过槽位并将其拉起：派单为 claimed，租约在盘上。 */
   DispatchWriteModel.of().claimDispatch(root, "D-now", "W-now");
-  PreemptModel.of().savePreemptLease(root, {dispatch: "D-now", worker: "W-now", at: new Date().toISOString(), yielded: []});
+  PreemptModel.of().savePreemptLease(root, {
+    dispatch: "D-now",
+    worker: "W-now",
+    at: new Date().toISOString(),
+    yielded: []
+  });
   const second = TakeoverService.of().promoteTask(root, "D-next");
   assert.strictEqual(second.ok, true);
   assert.strictEqual(second.preempt, false, "同一时刻只允许一个立即执行");

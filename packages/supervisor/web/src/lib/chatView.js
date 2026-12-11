@@ -7,7 +7,7 @@
 import {BLANK_LABEL, isSupervisorSpeech, msgRef} from "./fmt.js";
 import {dedupeMessages, isBlankMessage} from "./msgDedup.js";
 import {isLog} from "./msgNoise.js";
-import {isProcNo, noLabel, refNo, refableOf} from "./no.js";
+import {dirOf, isProcNo, noLabel, refNo, refableOf} from "./no.js";
 import {toneOf} from "./msgTone.js";
 import {attOf} from "./attachments.js";
 
@@ -20,7 +20,28 @@ const CMD_EVENTS = new Set(["mq_triage", "supervisor_cmd"]);
 export const isCmdToWorker = (m) =>
   Boolean(m) && m.role === "supervisor" && (m.kind === "dispatch" || CMD_EVENTS.has(String(m.event || "")));
 
-// 消息按角色与类型归类；`user` / `human` 的差别是对话是否被监工接管。
+/*
+ * 判断当前监工消息的收件人是否为工作进程。
+ *
+ * 三种证据按可信度排列，判据只集中在本节：
+ * 1. 编号方向段 `S2W`——记录落盘时写下，改不了；
+ * 2. 投影附上的 `audience`——后来的字段，早期追加记录没有；
+ * 3. 转告前缀——没有消息号的老记录只剩该依据。
+ *
+ * 插话记录一律写 `kind: "say"`，只看类别会把发给工作进程的话排到左侧。
+ * 本函数只回答收件人是谁，靠哪一侧由面板决定，见 {@link cls}。
+ */
+export const addressedToWorker = (m) =>
+  Boolean(m) &&
+  (dirOf(m.id) === "S2W" || String(m.audience ?? "") === "worker" || m.relayToWorker === true);
+
+/*
+ * 消息按角色与类型归类；`user` / `human` 的差别在于对话是否由监工接管。
+ *
+ * 两个面板各有各的对话双方，靠哪一侧跟着变：
+ * 进程面板是「用户与监工 ↔ 当前派单」：发给工作进程的话靠右，工作进程自身的输出与过程靠左；
+ * 监工面板是「用户 ↔ 监工」：只有用户的话靠右，监工说的全在左，包括监工发给工作进程的指令。
+ */
 export function cls(m, {held = false, supervisor = false} = {}) {
   if (String(m.event || "") === "mq_message") {
     // 进度通报只是过程信息，按工作进程正文排；正式申报才占一张卡，等监工回执。
@@ -36,11 +57,9 @@ export function cls(m, {held = false, supervisor = false} = {}) {
   }
   if (m.role === "user") return held ? "human" : "user";
   if (m.role === "supervisor") {
-    if (m.relayToWorker) return "supervisorcmd";
-    // 收件人是工作进程的发言归监工发件一侧；方向段缺失时靠这个字段兜底，不再读正文前缀。
-    if (!supervisor && m.audience === "worker") return "supervisorcmd";
+    // 进程面板按收件人排；监工面板只认对话双方，监工的话不分成两类。
+    if (!supervisor && addressedToWorker(m)) return "supervisorcmd";
     if (m.kind === "say") return "supervisorsay";
-    // 工作进程面板里监工的派单与裁决是发给工作进程的，面对用户的回话仍留在左侧。
     if (!supervisor && isCmdToWorker(m)) return "supervisorcmd";
     if (isSupervisorSpeech(m, supervisor)) return "supervisorsay";
     return "sys";

@@ -119,6 +119,10 @@ export class AmendAction {
       lineage: String((appendDisp as DispatchEx).lineage ?? appendDisp.id),
       lane: DirectiveRefRules.of().laneKeyOf(appendDisp as { shard?: string | null; lineage?: string; id?: string }),
       via: "capitalist",
+      // 追加下发给工作进程：界面按发件一侧排布，不按「对用户说的话」处理。
+      audience: "worker",
+      // 动作随记录落盘，气泡据此标出「追加要求」，界面不必从正文反推。
+      action: "amend",
       ...(bound.msgId ? {msgId: bound.msgId} : {}),
       ...(bound.atts.length ? {atts: bound.atts} : {}),
       ...(batchId ? {batchId} : {}),

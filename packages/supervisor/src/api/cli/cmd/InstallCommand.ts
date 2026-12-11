@@ -5,6 +5,7 @@
 
 import {join} from "node:path";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
+import {Lang} from "../../../kernel/Lang";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 
 export class InstallCommand {
@@ -26,6 +27,8 @@ export class InstallCommand {
   async cmdInstall(p: Parsed): Promise<number> {
     const {InstallRunner} = await import("../../../adapter/install/InstallRunner");
     const {PromptGateway} = await import("../../../adapter/install/PromptGateway");
+    // 先定语言：菜单与安装结果用同一套语言；未给 `--lang` 时依次取 `CAPITALIST_LANG`、系统语言。
+    Lang.of().select(CommandArgs.of().flagString(p, "lang"));
     const root = CommandArgs.of().flagString(p, "root") ?? process.cwd();
     const dryRun = CommandArgs.of().flagBool(p, "dry-run");
     const interactive = !dryRun && !CommandArgs.of().flagBool(p, "yes") && process.stdin.isTTY === true;
@@ -51,6 +54,7 @@ export class InstallCommand {
   async cmdUninstall(p: Parsed): Promise<number> {
     const {InstallRunner} = await import("../../../adapter/install/InstallRunner");
     const {PromptGateway} = await import("../../../adapter/install/PromptGateway");
+    Lang.of().select(CommandArgs.of().flagString(p, "lang"));
     const root = CommandArgs.of().flagString(p, "root") ?? process.cwd();
     const chosen = await PromptGateway.of().resolveAgents({
       action: "uninstall",

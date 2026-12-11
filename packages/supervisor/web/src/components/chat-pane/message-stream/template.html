@@ -32,7 +32,8 @@
   </div>
 
   <div class="streamwrap">
-    <div ref="streamEl" class="stream" :class="{ 'has-state': Boolean(stateRow) }" role="log" :aria-label="t('消息流')" @scroll.passive="onScroll">
+    <div ref="streamEl" class="stream" :class="{ 'has-state': Boolean(stateRow) }" role="log" :aria-label="t('消息流')"
+         @scroll.passive="onScroll">
       <button v-if="canLoadOlder" type="button" class="olderbtn" @click="emit('loadOlder')">
         {{ t("展开更早的消息") }}
       </button>
@@ -202,7 +203,8 @@
             type="button"
             :aria-expanded="toolOpen[v.ref] ? 'true' : 'false'"
             @click.stop="toggleTool(v.ref)"
-          >{{ toolOpen[v.ref] ? t("收起结果") : t("查看结果") }}</button>
+          >{{ toolOpen[v.ref] ? t("收起结果") : t("查看结果") }}
+          </button>
           <div v-if="toolOpen[v.ref] && v.m.result" class="tresult">
             <MsgText :text="v.m.result" :refs="refIndex" @pick="emit('pick', $event)"/>
             <span v-if="v.m.result_truncated" class="tcut">{{ t("结果过长，已截断") }}</span>
@@ -345,6 +347,10 @@
                             : t("监工：裁决")
                   }}</span>
                 <span v-if="v.m.kind === 'say' && v.c === 'supervisorsay'" class="rsig">{{ t("对话层") }}</span>
+                <!-- 发给工作进程的指令标出动作：位置只说明收件人，做什么由标签说。 -->
+                <span v-if="v.c === 'supervisorcmd' && v.m.action" class="rsig">{{
+                    cmdLabel(v.m.action, v.m.urgent)
+                  }}</span>
                 <button
                   v-if="v.assoc && v.m.no"
                   class="assocchip jump"
