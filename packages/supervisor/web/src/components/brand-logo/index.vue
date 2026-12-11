@@ -7,7 +7,7 @@ import rawLogo from "../../assets/capitalist-logo.svg?raw";
 
 const svg = rawLogo
   .replace(/<\?xml[^>]*\?>/g, "")
-  /* 原文件的固定宽高会覆盖样式，去掉后由 CSS 按 --f-brand 缩放。 */
+  // 原文件的固定宽高会覆盖样式，去掉后由 CSS 按 --f-brand 缩放。
   .replace(/\swidth="617"/, "")
   .replace(/\sheight="210"/, "")
   .replace(/fill="#2D343A"/g, 'fill="currentColor"')
@@ -22,7 +22,7 @@ const svg = rawLogo
 </script>
 
 <template>
-  <span class="bl" role="img" aria-label="capitalist" v-html="svg" />
+  <span class="bl" role="img" aria-label="capitalist" v-html="svg"/>
 </template>
 
 <style scoped>

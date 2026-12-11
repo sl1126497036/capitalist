@@ -1,8 +1,8 @@
-// 发布前把仓库根的 README 同步到包目录。
+// 发布前将仓库根的 README 同步到包目录。
 // npm 发布目录是 packages/supervisor，包页 README 取自本目录内的文件；
 // 不同步时 npm 页会停留在旧版，与仓库根版本分叉。
-import { copyFileSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import {copyFileSync, existsSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import path from "node:path";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

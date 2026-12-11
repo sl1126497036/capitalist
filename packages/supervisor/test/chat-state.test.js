@@ -1,0 +1,136 @@
+/**
+ * 状态条判定 lib/chatState.js：红灯优先、重载文案、等待回执、正常退出与异常、结束态与介入词。
+ */
+
+const test = require("node:test");
+const assert = require("node:assert");
+
+const {lib, close} = require("./web-lib.cjs");
+
+let state;
+let doing;
+test.before(async () => {
+  state = await lib("/src/lib/chatState.js");
+  doing = await lib("/src/lib/doing.js");
+});
+test.after(close);
+
+/** 文案函数原样返回，断言直接比对中文词条；替换占位符只做最简单的插值。 */
+const tr = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ""));
+
+function ctx(over = {}) {
+  return {
+    live: {text: "", tone: "", final: false},
+    supervisor: false,
+    capActivity: null,
+    sending: false,
+    root: "/repo",
+    pendingTasks: false,
+    thread: null,
+    typing: false,
+    talkBusy: new Set(),
+    sel: "19-P3",
+    activity: "",
+    diedText: "",
+    tr,
+    ...over,
+  };
+}
+
+test("① bad 优先于一切", () => {
+  const row = state.stateRowBase(ctx({live: {text: "上传失败", tone: "bad", final: false}}));
+  assert.deepEqual(row, {text: "上传失败", bad: true, warn: false, dots: false});
+});
+
+test("② compacting 显示重载文案", () => {
+  const row = state.stateRowBase(ctx({supervisor: true, capActivity: {kind: "compacting"}}));
+  assert.equal(row.warn, true);
+  assert.equal(row.dots, true);
+  assert.ok(row.text.length > 0);
+});
+
+test("③ 监工 sending 且无过程文案时给“已发出，等待模型回复”", () => {
+  const row = state.stateRowBase(ctx({supervisor: true, sending: true}));
+  assert.equal(row.text, "已发出，等待模型回复");
+  assert.equal(row.run, true);
+});
+
+test("④ failed / orphan 的 exit 0 类末行按 warn 处理而非 bad", () => {
+  const normal = state.stateRowBase(
+    ctx({thread: {status: "failed"}, diedText: "supervisor:exit0 已收工"}),
+  );
+  assert.equal(normal.warn, true);
+  assert.equal(normal.bad, false);
+  const bad = state.stateRowBase(ctx({thread: {status: "orphan"}, diedText: "Segmentation fault"}));
+  assert.equal(bad.bad, true);
+  assert.equal(bad.text, "进程异常");
+});
+
+test("⑤ queued 不占状态条", () => {
+  assert.equal(state.stateRowBase(ctx({thread: {status: "queued"}})), null);
+  /* 监工未选任务根时同样没有状态行。 */
+  assert.equal(state.stateRowBase(ctx({supervisor: true, root: ""})), null);
+});
+
+test("⑥ 会话结束后 talkBusy 命中显示“正在生成回复”", () => {
+  const row = state.stateRowBase(ctx({thread: {status: "done"}, talkBusy: new Set(["19-P3"])}));
+  assert.equal(row.text, "正在生成回复");
+  assert.equal(row.run, true);
+});
+
+test("⑦ 介入状态词覆盖标签与正文", () => {
+  const base = state.stateRowBase(
+    ctx({supervisor: true, live: {text: "思考中 · 读代码", tone: "", final: false}}),
+  );
+  const tagged = state.stateRow(base, "", "思考中");
+  assert.equal(tagged.tag, "思考中");
+  assert.equal(tagged.text, "");
+  const acting = state.stateRow(base, "介入中", "思考中");
+  assert.equal(acting.tag, "");
+  assert.equal(acting.text, "介入中");
+  /* 介入是“监工已接手”，不再带异常或警告色。 */
+  assert.equal(acting.bad, false);
+  assert.equal(acting.warn, false);
+});
+
+test("⑧ 介入状态词压过结束码，无基行时也显示", () => {
+  /* 已结束的单上点开介入：气泡不能再报“异常”，否则看不出消息有没有被接手。 */
+  const ended = state.stateRowBase(ctx({thread: {status: "exited", end: "failed", end_reason: "登录状态无效"}}));
+  assert.equal(ended.text, "异常（登录状态无效）");
+  assert.equal(state.stateRow(ended, "介入中").text, "介入中");
+  /* 排队单本来没有状态条，介入期间要补一行出来。 */
+  assert.equal(state.stateRowBase(ctx({thread: {status: "queued"}})), null);
+  const queued = state.stateRow(null, "已介入");
+  assert.equal(queued.text, "已介入");
+  assert.equal(queued.run, true);
+});
+
+test("⑨ 监工状态条报具体动作，只有空闲才回落“监管中”", () => {
+  /* 有具体动作时按动作出词，不因为有未完成任务就笼统写成“监管中”。 */
+  for (const kind of ["analyze", "dispatch", "scheduling", "reply", "review", "summary"]) {
+    const row = state.stateRowBase(ctx({supervisor: true, capActivity: {kind}, pendingTasks: true}));
+    assert.equal(row.text, doing.supervisorActivityText({kind}), `${kind} 应按类别出词`);
+    assert.equal(row.dots, true);
+  }
+
+  /* 收尾复核发生在任务清空之后：不能因为没有未完成任务就不显示。 */
+  const reviewing = state.stateRowBase(
+    ctx({supervisor: true, capActivity: {kind: "review", action: "review"}, pendingTasks: false}),
+  );
+  assert.equal(reviewing.text, doing.supervisorActivityText({kind: "review"}));
+  assert.equal(reviewing.dots, true);
+
+  /* 空闲且有未完成任务：状态条报“监管中”，表示监工在线、手上有活。 */
+  const idle = state.stateRowBase(
+    ctx({supervisor: true, capActivity: {kind: "idle", action: ""}, pendingTasks: true}),
+  );
+  assert.equal(idle.text, "监管中");
+  assert.equal(idle.run, true);
+
+  /* 空闲且没有未完成任务：不占位。 */
+  assert.equal(
+    state.stateRowBase(ctx({supervisor: true, capActivity: {kind: "idle", action: ""}, pendingTasks: false})),
+    null,
+  );
+});
+

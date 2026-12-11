@@ -1,23 +1,24 @@
+/** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const {mkdtempSync, mkdirSync, writeFileSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
 
-const capitalist = require("../dist/core/record/supervisor");
-const { createTaskRoot } = require("../dist/core/policy/init");
-const { appendMq } = require("../dist/core/dispatch/mq");
-const { recordEvent } = require("../dist/core/record/ledger");
-const { buildThreadMessages } = require("../dist/supervisor/board");
-
+const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
+const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+const {MqModel} = require("../dist/model/dispatch/MqModel.js");
+const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+const {MessageStreamService} = require("../dist/service/board/message/MessageStreamService.js");
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-mq-"));
-  createTaskRoot({ target: "申报面板", policySpec: "minimal", root: base });
-  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(base, ".capitalist", _d), { recursive: true });
-  mkdirSync(join(base, ".capitalist", "runtime"), { recursive: true });
-  mkdirSync(join(base, ".capitalist", "ledger"), { recursive: true });
-  mkdirSync(join(base, ".capitalist", ".root"), { recursive: true });
+  RootInitModel.of().createTaskRoot({target: "申报面板", policySpec: "minimal", root: base});
+  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(base, ".capitalist", _d), {recursive: true});
+  mkdirSync(join(base, ".capitalist", "runtime"), {recursive: true});
+  mkdirSync(join(base, ".capitalist", "ledger"), {recursive: true});
+  mkdirSync(join(base, ".capitalist", ".root"), {recursive: true});
   return base;
 }
 
@@ -26,9 +27,9 @@ function seed(root) {
   const dispatch = "D-mq-full-1";
   const worker = "W-mq-full-1";
   const log = join(root, ".capitalist", "workers", worker, "output.log");
-  mkdirSync(join(root, ".capitalist", "workers", worker), { recursive: true });
+  mkdirSync(join(root, ".capitalist", "workers", worker), {recursive: true});
   writeFileSync(log, "这一片只做 a\n", "utf8");
-  capitalist.appendDispatch(root, {
+  DispatchWriteModel.of().appendDispatch(root, {
     id: dispatch,
     at: now,
     stage: "S0",
@@ -37,7 +38,7 @@ function seed(root) {
     status: "claimed",
     worker,
   });
-  capitalist.registerWorker(root, {
+  WorkersModel.of().registerWorker(root, {
     id: worker,
     host: "generic",
     pid: 4101,
@@ -51,15 +52,15 @@ function seed(root) {
     status: "running",
     log,
   });
-  return { dispatch, worker, now };
+  return {dispatch, worker, now};
 }
 
-test("申报按 reports.jsonl 原文整篇下发，事件台账的 400 字截断不再是上限", () => {
+test("申报按 reports.jsonl 原文整篇下发，事件记录的 400 字截断不再是上限", () => {
   const root = sandbox();
-  const { dispatch, worker } = seed(root);
+  const {dispatch, worker} = seed(root);
   const tail = "TAIL-申报正文末尾";
   const full = `${"长".repeat(600)}${tail}`;
-  const msg = appendMq(root, {
+  const msg = MqModel.of().appendMq(root, {
     from: worker,
     dispatch,
     stage: "S0",
@@ -70,8 +71,8 @@ test("申报按 reports.jsonl 原文整篇下发，事件台账的 400 字截断
     evidence: "EVIDENCE-证据原文",
     needs: "none",
   });
-  /* 生产侧记事件时只留前 400 字，这里照原样模拟，验证面板不受这份截断影响。 */
-  recordEvent(root, "mq_message", {
+  /* 生产侧记录事件时只保留前 400 字，这里按相同方式模拟，验证面板不受该截断影响。 */
+  LedgerModel.of().recordEvent(root, "mq_message", {
     id: msg.id,
     from: worker,
     dispatch,
@@ -84,7 +85,7 @@ test("申报按 reports.jsonl 原文整篇下发，事件台账的 400 字截断
     evidence: "",
   });
 
-  const rows = buildThreadMessages(root, "s0/a", "a", { limit: 400 }).messages;
+  const rows = MessageStreamService.of().messages(root, "s0/a", "a", {limit: 400}).messages;
   const hit = rows.find((m) => m.event === "mq_message");
   assert.ok(hit, "申报必须出现在任务消息面板");
   assert.doesNotMatch(hit.text, /申报类型：/);
@@ -97,10 +98,10 @@ test("申报按 reports.jsonl 原文整篇下发，事件台账的 400 字截断
   assert.strictEqual(hit.kind, "verdict");
 });
 
-test("回执按 msg 回查所属派单进入任务面板，并标成已回执", () => {
+test("答复按 msg 回查所属派单后进入任务面板，并标为已答复", () => {
   const root = sandbox();
-  const { dispatch, worker } = seed(root);
-  const msg = appendMq(root, {
+  const {dispatch, worker} = seed(root);
+  const msg = MqModel.of().appendMq(root, {
     from: worker,
     dispatch,
     stage: "S0",
@@ -110,7 +111,7 @@ test("回执按 msg 回查所属派单进入任务面板，并标成已回执", 
     text: "要求自相矛盾，需要方向",
     needs: "decision",
   });
-  recordEvent(root, "mq_message", {
+  LedgerModel.of().recordEvent(root, "mq_message", {
     id: msg.id,
     from: worker,
     dispatch,
@@ -121,7 +122,7 @@ test("回执按 msg 回查所属派单进入任务面板，并标成已回执", 
     needs: "decision",
     text: "要求自相矛盾，需要方向",
   });
-  recordEvent(root, "mq_triage", {
+  LedgerModel.of().recordEvent(root, "mq_triage", {
     msg: msg.id,
     from: worker,
     decision: "nudge",
@@ -130,12 +131,12 @@ test("回执按 msg 回查所属派单进入任务面板，并标成已回执", 
     fallback: false,
   });
 
-  const rows = buildThreadMessages(root, "s0/a", "a", { limit: 400 }).messages;
+  const rows = MessageStreamService.of().messages(root, "s0/a", "a", {limit: 400}).messages;
   const said = rows.find((m) => m.event === "mq_message");
   const receipt = rows.find((m) => m.event === "mq_triage");
-  assert.ok(receipt, "回执必须出现在任务消息面板（mq_triage 自带 msg，不带 dispatch）");
+  assert.ok(receipt, "答复必须出现在任务消息面板（mq_triage 自带 msg，不带 dispatch）");
   assert.match(receipt.text, /处理结论：已纠正方向/);
   assert.match(receipt.text, /WHY-判定理由原文/);
   assert.match(receipt.text, /SAY-回给进程的话/);
-  assert.strictEqual(said.status, "done", "已有回执的申报应标成已回执");
+  assert.strictEqual(said.status, "done", "已有答复的申报应标为已答复");
 });

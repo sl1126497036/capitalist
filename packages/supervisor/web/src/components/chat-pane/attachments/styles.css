@@ -1,0 +1,292 @@
+/* 附件区：附件条与预览层。 */
+
+.zoombox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg-deep) 55%, transparent);
+  backdrop-filter: blur(2px);
+  cursor: zoom-out;
+}
+
+.zstage {
+  position: absolute;
+  inset: 64px 76px 76px;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: zoom-out;
+}
+
+.zstage img {
+  margin: auto;
+  flex: 0 0 auto;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  border-radius: var(--r-block);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--bg-deep) 70%, transparent);
+  background: var(--raise);
+  cursor: default;
+}
+
+.zerr {
+  margin: auto;
+  min-width: 320px;
+  max-width: 520px;
+  padding: var(--s16) var(--s16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-block);
+  background: var(--raise);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--bg-deep) 60%, transparent);
+  text-align: center;
+  color: var(--t3);
+  cursor: default;
+}
+
+.zerr :deep(.anticon) {
+  font-size: 28px;
+  color: var(--t6);
+}
+
+.zerr-t {
+  margin: var(--s10) 0 var(--s5);
+  font-size: var(--f-meta);
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.zerr-p {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--f-tiny);
+  color: var(--t5);
+  word-break: break-all;
+}
+
+.zerr-h {
+  margin: var(--s5) 0 var(--s10);
+  font-size: var(--f-tiny);
+  color: var(--t6);
+}
+
+.zretry {
+  padding: 6px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--raise-2);
+  color: var(--t1);
+  font-size: var(--f-meta);
+  cursor: pointer;
+}
+
+.zretry:hover {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+
+.znav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--raise) 82%, transparent);
+  color: var(--t2);
+  font-size: 18px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.znav.prev {
+  left: 16px;
+}
+
+.znav.next {
+  right: 16px;
+}
+
+.znav:hover {
+  color: var(--t1);
+  border-color: var(--accent-2);
+}
+
+.zbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s10);
+  pointer-events: none;
+  font-size: var(--f-meta);
+  color: var(--t4);
+}
+
+.zoombox .zname {
+  max-width: 60vw;
+  font-family: var(--mono);
+  color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zoombox .zidx {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  color: var(--t5);
+  font-variant-numeric: tabular-nums;
+}
+
+.zoombox .zctrl {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto;
+}
+
+.zoombox .zctrl button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--raise-2);
+  color: var(--t3);
+  font-size: var(--f-tiny);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoombox .zctrl button:hover {
+  color: var(--t1);
+  border-color: var(--accent-2);
+}
+
+.zoombox .zctrl .zpct {
+  min-width: 52px;
+  font-family: var(--mono);
+}
+
+.zoombox .zclose {
+  flex: 0 0 auto;
+  display: inline-flex;
+  pointer-events: auto;
+}
+
+.zoombox .zclose .xclose {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-2);
+  background: var(--raise-2);
+  color: var(--t3);
+}
+
+.zoombox .zclose .xclose:hover {
+  color: var(--t1);
+  background: var(--raise);
+}
+
+.attachbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  flex-wrap: wrap;
+  padding: 2px 0;
+}
+
+.athumb {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  background: var(--raise-2);
+}
+
+.athumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.adel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  line-height: 0;
+}
+
+.adel :deep(.ibtn),
+.adel .xclose {
+  background: var(--veil);
+  color: var(--on-veil);
+  border-radius: 0 0 0 var(--icon-radius);
+}
+
+.aupload {
+  font-size: var(--f-tiny);
+  color: var(--t8);
+}
+
+.aupload.bad {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  color: var(--bad);
+}
+
+.uret {
+  height: 20px;
+  padding: 0 var(--s8);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--fill-line);
+  background: var(--raise);
+  color: var(--t2);
+  font-size: var(--f-tiny);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.uret:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.xclose {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t5);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xclose:hover {
+  color: var(--t1);
+  background: var(--fill-weak);
+}

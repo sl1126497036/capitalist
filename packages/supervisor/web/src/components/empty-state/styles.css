@@ -9,6 +9,7 @@
   text-align: center;
   color: var(--t4);
 }
+
 .estate .art {
   display: block;
   margin: 0 auto var(--s8);
@@ -16,12 +17,14 @@
   line-height: 1;
   color: var(--empty-art-color);
 }
+
 .estate .eh {
   font-size: var(--f-card);
   font-weight: 500;
   color: var(--t2);
   margin-bottom: var(--s8);
 }
+
 .estate .ed {
   font-size: var(--f-meta);
   color: var(--t8);

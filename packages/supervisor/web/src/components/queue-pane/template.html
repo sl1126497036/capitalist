@@ -11,10 +11,10 @@
     >
       <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
         <path d="M8 4.2 V7.4 M8 7.4 H4.6 V9.6 M8 7.4 H11.4 V9.6" fill="none" stroke="currentColor"
-              stroke-width="1.2" stroke-linecap="round" />
-        <circle cx="8" cy="2.9" r="1.3" fill="currentColor" />
-        <circle cx="4.6" cy="11" r="1.3" fill="currentColor" />
-        <circle cx="11.4" cy="11" r="1.3" fill="currentColor" />
+              stroke-width="1.2" stroke-linecap="round"/>
+        <circle cx="8" cy="2.9" r="1.3" fill="currentColor"/>
+        <circle cx="4.6" cy="11" r="1.3" fill="currentColor"/>
+        <circle cx="11.4" cy="11" r="1.3" fill="currentColor"/>
       </svg>
     </button>
     <div ref="fbox" class="qfilter">
@@ -43,7 +43,7 @@
           :data-filter="f.key"
           @click="pickFilter(f.key)"
         >
-          <i class="fdot" :class="f.tone" aria-hidden="true" />
+          <i class="fdot" :class="f.tone" aria-hidden="true"/>
           <span class="fname">{{ f.label }}</span>
           <b class="fnum">{{ counts[f.key] }}</b>
         </button>
@@ -72,7 +72,7 @@
   </div>
 
   <label class="search">
-    <SearchOutlined class="sicon" aria-hidden="true" />
+    <SearchOutlined class="sicon" aria-hidden="true"/>
     <input
       v-model="q"
       type="text"
@@ -91,7 +91,7 @@
       @mousedown.prevent
       @click.prevent="q = ''"
     >
-      <CloseOutlined aria-hidden="true" />
+      <CloseOutlined aria-hidden="true"/>
     </button>
   </label>
 
@@ -107,9 +107,11 @@
   >
     <span class="sbody">
       <span class="sl1">
-        <i class="sq" aria-hidden="true" />
+        <i class="sq" aria-hidden="true"/>
         <b class="sname">{{ supervisorTitle }}</b>
-        <span v-if="supervisorState.badge" class="sbadge" :class="supervisorState.cls">{{ supervisorState.badge }}</span>
+        <span v-if="supervisorState.badge" class="sbadge" :class="supervisorState.cls">{{
+            supervisorState.badge
+          }}</span>
       </span>
       <span class="smdl">
         <template v-if="supervisorModel">
@@ -119,41 +121,45 @@
         <span v-else class="na">{{ t("宿主默认") }}</span>
         <span v-if="supervisorCtx" class="mctx">{{ t("上下文") }} {{ supervisorCtx }}</span>
       </span>
-      <span class="sl2">{{ supervisorMeta }}</span>
+      <span class="sl2">
+        <span class="stext">{{ supervisorMeta }}</span>
+        <em v-if="supervisorNeedConfirm" class="needok">{{ t("待用户确认") }}</em>
+      </span>
     </span>
     <span v-if="supervisorUnreadShown" class="unb">{{
-      capNum(supervisorUnreadShown)
-    }}</span>
+        capNum(supervisorUnreadShown)
+      }}</span>
   </button>
 
-  <div class="qdiv" role="separator" :aria-label="t('监工与任务列表分界')" />
+  <div class="qdiv" role="separator" :aria-label="t('监工与任务列表分界')"/>
 
   <div v-show="!folded" ref="rowsEl" class="rows">
-    <!-- 每张卡默认只显示最近一次派单，历史重派收进计数；旧任务按 3 小时口径默认收起。 -->
+    <!-- 每张卡默认只显示最近一次派单，历史重派收进计数；旧任务按 3 小时规则默认收起。 -->
     <template v-for="(r, ri) in shown" :key="r.t.id">
-    <button
-      class="row"
-      :class="[`t-${r.tone}`, r.tone === 'bad' ? 'bad' : '', ri % 2 ? 'alt' : '', r.ids.includes(current) ? 'on' : '']"
-      role="tab"
-      :aria-selected="r.ids.includes(current) ? 'true' : 'false'"
-      :aria-current="r.ids.includes(current) ? 'true' : 'false'"
-      :data-state="r.tone"
-      :data-tid="r.t.id"
-      :data-shard="r.t.shard || ''"
-      :data-tip="r.tip"
-      @click="touchThread(r.t.id); emit('pick', r.t.id)"
-    >
+      <button
+        class="row"
+        :class="[`t-${r.tone}`, r.tone === 'bad' ? 'bad' : '', ri % 2 ? 'alt' : '', r.ids.includes(current) ? 'on' : '']"
+        role="tab"
+        :aria-selected="r.ids.includes(current) ? 'true' : 'false'"
+        :aria-current="r.ids.includes(current) ? 'true' : 'false'"
+        :data-state="r.tone"
+        :data-tid="r.t.id"
+        :data-shard="r.t.shard || ''"
+        :data-tip="r.tip"
+        @click="touchThread(r.t.id); emit('pick', r.t.id)"
+      >
         <span class="body">
           <span class="nm">
             <!-- 状态点放在 .nm 内用 align-self 对齐首行；放在 .row 下会被居中到整块中心。 -->
-            <i class="dot" :class="[r.tone, r.unreadDot ? 'unread' : '']" />
+            <i class="dot" :class="[r.tone, r.unreadDot ? 'unread' : '']"/>
             <em v-if="r.short" class="sid">#{{ r.short }}</em>
             <span v-fadeclip class="nmtext">{{ r.title }}</span>
             <em v-if="r.t.promoted_at && !r.retry" class="pin">{{ t("立即执行") }}</em>
             <em v-if="r.t.yielded_at && !r.retry" class="yield">{{ t("已让位") }}</em>
           </span>
           <!-- 第二行只列启动时间、耗时、模型；消耗与上下文改由整卡悬停提示给出。 -->
-          <span class="mt">
+          <!-- 待确认与状态词同级，同在状态区；有标签时该行让出右侧宽度。 -->
+          <span class="mt" :class="{ 'st-need': r.needConfirm }">
             <span class="mi">
               <em>{{ t("启动") }}</em>
               <b :class="{ na: !r.at }">{{ r.at || t("未记录") }}</b>
@@ -171,9 +177,13 @@
             </span>
           </span>
         </span>
-        <!-- 状态词绝对定位在 .row 下；.mt 有 overflow:hidden，放里面会被裁切。 -->
-        <span v-if="r.word" class="tb" :class="`tb-${r.tone}`">{{ r.word }}</span>
-        <!-- 操作蒙版 inset:0 不参与布局，收到响应后由上层清掉 busyKey / stopBusy 撤除，避免重复下发。
+        <!-- 状态区绝对定位在 .row 下；.mt 有 overflow:hidden，放里面会被裁切。
+             待确认与状态词同级，占同一格：等用户裁决优先，其次才是当前动作。 -->
+        <span v-if="r.word || r.needConfirm" class="tb" :class="`tb-${r.tone}`">
+          <em v-if="r.needConfirm" class="needok">{{ t("待用户确认") }}</em>
+          <span v-else>{{ r.word }}</span>
+        </span>
+        <!-- 操作蒙版 inset:0 不参与布局，收到响应后由上层清除 busyKey、调用 stopBusy 撤除，避免重复下发。
              只给动态图标不给文案：动作名已经在确认框里说明，蒙版负责表达“正在执行”。 -->
         <span
           v-if="busyKey && (busyKey === r.t.id || busyKey === (r.t.dispatch || ''))"
@@ -205,11 +215,11 @@
               role="button"
               tabindex="0"
               :aria-label="`${t('唤醒')} ${r.title}`"
-              :data-tip="t('只解除这一张，转为待调度')"
+              :data-tip="t('只解除该派单，转为待调度')"
               @click.stop="wakeTap(r)"
               @keydown.enter.stop.prevent="wakeTap(r)"
             >
-              <PlayCircleOutlined aria-hidden="true" />
+              <PlayCircleOutlined aria-hidden="true"/>
             </span>
           </template>
           <template v-else>
@@ -220,7 +230,7 @@
               :aria-label="t('确认唤醒')"
               @click.stop="wakeConfirm(r)"
               @keydown.enter.stop.prevent="wakeConfirm(r)"
-              >{{ t("确认") }}</span
+            >{{ t("确认") }}</span
             >
             <span
               class="ract"
@@ -229,7 +239,7 @@
               :aria-label="t('取消唤醒')"
               @click.stop="waking = ''"
               @keydown.enter.stop.prevent="waking = ''"
-              >{{ t("取消") }}</span
+            >{{ t("取消") }}</span
             >
           </template>
         </span>
@@ -244,22 +254,42 @@
               @click.stop="promoteTap(r)"
               @keydown.enter.stop.prevent="promoteTap(r)"
             >
-              <ThunderboltOutlined aria-hidden="true" />
+              <ThunderboltOutlined aria-hidden="true"/>
             </span>
           </template>
           <template v-else>
-            <span
-              class="ract ok"
-              role="button"
-              tabindex="0"
-              :aria-label="t('确认立即执行')"
-              @click.stop="promoteConfirm(r)"
-              @keydown.enter.stop.prevent="promoteConfirm(r)"
+            <!-- 等待屏障的派单：确认前将“排在几个任务之后”说明清楚，插队即越过这些任务。 -->
+            <span v-if="promoteAsk(r.t)" class="rpop" role="dialog" @click.stop>
+              <em>{{ promoteAsk(r.t) }}</em>
+              <span class="rpop-btns">
+                <span
+                  class="ract ok"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="t('确认立即执行')"
+                  @click.stop="promoteConfirm(r)"
+                  @keydown.enter.stop.prevent="promoteConfirm(r)"
+                >{{ t("确认") }}</span
+                >
+                <span class="ract" role="button" tabindex="0" :aria-label="t('取消立即执行')"
+                      @click.stop="promoting = ''" @keydown.enter.stop.prevent="promoting = ''">{{ t("取消") }}</span
+                >
+              </span>
+            </span>
+            <template v-else>
+              <span
+                class="ract ok"
+                role="button"
+                tabindex="0"
+                :aria-label="t('确认立即执行')"
+                @click.stop="promoteConfirm(r)"
+                @keydown.enter.stop.prevent="promoteConfirm(r)"
               >{{ t("确认") }}</span
-            >
-            <span class="ract" role="button" tabindex="0" :aria-label="t('取消立即执行')"
-              @click.stop="promoting = ''" @keydown.enter.stop.prevent="promoting = ''">{{ t("取消") }}</span
-            >
+              >
+              <span class="ract" role="button" tabindex="0" :aria-label="t('取消立即执行')"
+                    @click.stop="promoting = ''" @keydown.enter.stop.prevent="promoting = ''">{{ t("取消") }}</span
+              >
+            </template>
           </template>
         </span>
         <span v-if="canClose(r.t)" class="racts" @click.stop>
@@ -273,7 +303,7 @@
               @click.stop="closeTap(r)"
               @keydown.enter.stop.prevent="closeTap(r)"
             >
-              <CloseOutlined aria-hidden="true" />
+              <CloseOutlined aria-hidden="true"/>
             </span>
           </template>
           <template v-else>
@@ -281,17 +311,17 @@
               class="ract danger"
               role="button"
               tabindex="0"
-              :aria-label="`${t('确认')}${closeWord(r.t)}`"
+              :aria-label="t('确认{word}', {word: closeWord(r.t)})"
               @click.stop="closeConfirm(r)"
               @keydown.enter.stop.prevent="closeConfirm(r)"
-              >{{ t("确认") }}{{ closeWord(r.t) }}</span
+            >{{ t("确认{word}", {word: closeWord(r.t)}) }}</span
             >
             <span class="ract" role="button" tabindex="0" :aria-label="t('取消关闭')"
-              @click.stop="closing = ''" @keydown.enter.stop.prevent="closing = ''">{{ t("取消") }}</span
+                  @click.stop="closing = ''" @keydown.enter.stop.prevent="closing = ''">{{ t("取消") }}</span
             >
           </template>
         </span>
-        <!-- 已完成、已关闭与异常档的任务卡提供两段式清除；清除只打标记让卡离开列表，历史台账不删除。 -->
+        <!-- 已完成、已取消与异常档的任务卡提供两段式清除；清除仅添加标记使卡片移出列表，历史记录不删除。 -->
         <span v-if="canClearCard(r.t)" class="racts" @click.stop>
           <template v-if="busyKey === r.t.id">
             <span class="ract busy" role="status">{{ t("清除中…") }}</span>
@@ -306,7 +336,7 @@
               @click.stop="clearTap(r)"
               @keydown.enter.stop.prevent="clearTap(r)"
             >
-              <DeleteOutlined aria-hidden="true" />
+              <DeleteOutlined aria-hidden="true"/>
             </span>
           </template>
           <template v-else>
@@ -317,10 +347,10 @@
               :aria-label="`${t('确认清除')} ${r.title}`"
               @click.stop="clearConfirm(r)"
               @keydown.enter.stop.prevent="clearConfirm(r)"
-              >{{ t("确认清除") }}</span
+            >{{ t("确认清除") }}</span
             >
             <span class="ract" role="button" tabindex="0" :aria-label="t('取消清除')"
-              @click.stop="clearing = ''" @keydown.enter.stop.prevent="clearing = ''">{{ t("取消") }}</span
+                  @click.stop="clearing = ''" @keydown.enter.stop.prevent="clearing = ''">{{ t("取消") }}</span
             >
           </template>
         </span>
@@ -335,7 +365,7 @@
       >
         <div class="shead">
           <b>{{ t("卡点") }} {{ r.stuck.label }}</b>
-          <span class="satt">{{ t("第 {n} 次指导", { n: r.stuck.attempts }) }}</span>
+          <span class="satt">{{ t("第 {n} 次指导", {n: r.stuck.attempts}) }}</span>
           <span v-if="r.stuck.channel === 'consumed'" class="sok">{{ t("已送达") }}</span>
           <span v-else-if="r.stuck.channel === 'hook'" class="sok">{{ t("已写入，等待工作进程领取") }}</span>
           <span v-else class="sbad">{{ t("送达失败") }}</span>
@@ -361,7 +391,7 @@
           :data-tid="h.t.id"
           @click="touchThread(h.t.id); emit('pick', h.t.id)"
         >
-          <i class="dot" :class="h.tone" />
+          <i class="dot" :class="h.tone"/>
           <em v-if="h.short" class="hsid">#{{ h.short }}</em>
           <span class="hat">{{ h.at }}</span>
           <span v-if="h.word" class="hst">{{ h.word }}</span>
@@ -372,9 +402,9 @@
     </template>
     <EmptyState
       v-if="!list.length && !threads.length"
-      :desc="t('监工派单后会出现在这里')"
+      :desc="t('无任务单数据')"
     />
-    <div v-else-if="!list.length" class="empty">{{ t("没有匹配的进程") }}</div>
+    <div v-else-if="!list.length" class="empty">{{ t("无匹配的进程") }}</div>
 
     <button v-if="staleCount > 0 && !showStale" type="button" class="more" @click="showStale = true">
       {{ t("显示") }} <b>{{ staleCount }}</b> {{ t("个旧任务（结束超过 3 小时）") }}
@@ -391,8 +421,8 @@
   <!-- 清空为归档操作，记录移入 .capitalist/archive/，界面仅声明卡片从列表移除。 -->
   <Teleport to="body">
     <div v-if="clearAsk" class="askwrap" @click.self="clearAsk = false">
-      <div class="askbox" role="dialog" aria-modal="true" :aria-label="`${t('清空')}${curFilter.label}`">
-        <div class="askhd">{{ t("清空“{label}”", { label: curFilter.label }) }}</div>
+      <div class="askbox" role="dialog" aria-modal="true" :aria-label="t('清空{label}', {label: curFilter.label})">
+        <div class="askhd">{{ t("清空“{label}”", {label: curFilter.label}) }}</div>
         <div class="askbd">
           <p>{{ clearBody }}</p>
         </div>

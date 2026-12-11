@@ -1,10 +1,10 @@
 <script setup>
-import { InboxOutlined } from "@ant-design/icons-vue";
+import {InboxOutlined} from "@ant-design/icons-vue";
 
 defineProps({
-  icon: { type: [Object, Function], default: () => InboxOutlined },
-  title: { type: String, default: "" },
-  desc: { type: String, default: "" },
+  icon: {type: [Object, Function], default: () => InboxOutlined},
+  title: {type: String, default: ""},
+  desc: {type: String, default: ""},
 });
 </script>
 

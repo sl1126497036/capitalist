@@ -2,14 +2,13 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const {mkdtempSync, mkdirSync, writeFileSync, rmSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const { parseWorkerLog } = require(join(PKG, "dist/supervisor/worker/workerLog.js"));
-const { buildThreadMessages } = require(join(PKG, "dist/supervisor/board"));
-
+const {WorkerLogService} = require("../dist/service/worker/WorkerLogService.js");
+const {MessageStreamService} = require("../dist/service/board/message/MessageStreamService.js");
 const POLICY = [
   '[WB-Policy] keep base safe: "echo"',
   '[WB-Policy] keep base safe: "cd"',
@@ -19,15 +18,15 @@ const POLICY = [
 ];
 
 test("纯 [WB-Policy] 噪声：不计数成可展开内容，展开也没有原文", () => {
-  const parts = parseWorkerLog(POLICY, { stream: true });
+  const parts = WorkerLogService.of().parseWorkerLog(POLICY, {stream: true});
   assert.deepStrictEqual(parts.debug, [], "运维噪声不许进展开块");
   assert.deepStrictEqual(parts.text, [], "也不许落进正文");
   assert.strictEqual(parts.hidden, POLICY.length, "丢弃仍然计数，便于排查");
 });
 
-test("混合日志：噪声丢掉，真诊断留着", () => {
+test("混合日志：噪声被滤除，真实诊断保留", () => {
   const real = "TypeError: cannot read properties of undefined (reading 'x')";
-  const parts = parseWorkerLog([...POLICY, real, "    at foo (bar.js:1:2)"], { stream: true });
+  const parts = WorkerLogService.of().parseWorkerLog([...POLICY, real, "    at foo (bar.js:1:2)"], {stream: true});
   assert.deepStrictEqual(parts.debug, [real, "    at foo (bar.js:1:2)"], "真错误与堆栈要留下");
   assert.ok(
     !parts.debug.some((l) => l.startsWith("[WB-Policy]")),
@@ -36,7 +35,7 @@ test("混合日志：噪声丢掉，真诊断留着", () => {
 });
 
 test("非 stream 模式同样不把噪声写进展开块", () => {
-  const parts = parseWorkerLog(['[CliMemWatch] pid=1 heapUsed=2MB', '[WB-Policy] keep base safe: "ls"', "worker 自己说的一句话"], {
+  const parts = WorkerLogService.of().parseWorkerLog(['[CliMemWatch] pid=1 heapUsed=2MB', '[WB-Policy] keep base safe: "ls"', "worker 自己说的一句话"], {
     stream: false,
   });
   assert.deepStrictEqual(parts.debug, []);
@@ -47,18 +46,18 @@ test("消息流中的真实诊断使用折叠块：整块只有噪声时不发�
   const run = (lines) => {
     const root = mkdtempSync(join(tmpdir(), "capitalist-noise-"));
     try {
-      for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), { recursive: true });
-      mkdirSync(join(root, ".capitalist", "workers"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", "runtime"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", "ledger"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", ".root"), { recursive: true });
+      for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
+      mkdirSync(join(root, ".capitalist", "workers"), {recursive: true});
+      mkdirSync(join(root, ".capitalist", "runtime"), {recursive: true});
+      mkdirSync(join(root, ".capitalist", "ledger"), {recursive: true});
+      mkdirSync(join(root, ".capitalist", ".root"), {recursive: true});
       const now = Date.now();
       const id = "W-noise";
       const log = join(root, ".capitalist", "workers", id, "output.log");
-      mkdirSync(join(root, ".capitalist", "workers", id), { recursive: true });
+      mkdirSync(join(root, ".capitalist", "workers", id), {recursive: true});
       writeFileSync(log, lines.join("\n") + "\n");
       const iso = new Date(now - 60_000).toISOString();
-  writeFileSync(
+      writeFileSync(
         join(root, ".capitalist", "workers", id, "record.json"),
         JSON.stringify({
           id,
@@ -73,7 +72,7 @@ test("消息流中的真实诊断使用折叠块：整块只有噪声时不发�
           log,
         }),
       );
-      writeFileSync(join(root, ".capitalist", ".root", "index.jsonl"), JSON.stringify({ id }) + "\n");
+      writeFileSync(join(root, ".capitalist", ".root", "index.jsonl"), JSON.stringify({id}) + "\n");
       writeFileSync(
         join(root, ".capitalist", "inbox", "dispatch.jsonl"),
         JSON.stringify({
@@ -90,9 +89,9 @@ test("消息流中的真实诊断使用折叠块：整块只有噪声时不发�
           lineage: "D-noise",
         }) + "\n",
       );
-      return buildThreadMessages(root, "shard:noise", "noise", {}).messages;
+      return MessageStreamService.of().messages(root, "shard:noise", "noise", {}).messages;
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, {recursive: true, force: true});
     }
   };
 
@@ -100,11 +99,11 @@ test("消息流中的真实诊断使用折叠块：整块只有噪声时不发�
   assert.ok(!pure.some((m) => m.kind === "engine"), "整块只有噪声：不许出引擎块");
   assert.ok(
     !pure.some((m) => /已隐藏 \d+ 行引擎调试输出/.test(String(m.text || ""))),
-    "连“已隐藏 N 行”的入口都不该出现",
+    "连“已隐藏 N 行”的入口都不应出现",
   );
 
   const mixed = run([
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "我在改附件绑定" }] } }),
+    JSON.stringify({type: "assistant", message: {content: [{type: "text", text: "我在改附件绑定"}]}}),
     '[WB-Policy] keep base safe: "cd"',
     "Warning: unknown field in config",
   ]);
@@ -121,7 +120,7 @@ test("消息流中的真实诊断使用折叠块：整块只有噪声时不发�
   assert.strictEqual(engineMsg.lines, 1, "折叠条上的 N 与块内行数同源");
   assert.ok(
     mixed.some((m) => m.kind === "output" && String(m.text).includes("我在改附件绑定")),
-    "LLM 说的话照常进流",
+    "LLM 的发言照常进入消息流",
   );
 });
 
@@ -129,9 +128,9 @@ test("宿主事件 JSON 行（file-history-snapshot）不进正文", () => {
   const hostEvent = JSON.stringify({
     type: "file-history-snapshot",
     messageId: "m-1",
-    snapshot: { trackedFileBackups: { "a.ts": { backupFileName: "b" } } },
+    snapshot: {trackedFileBackups: {"a.ts": {backupFileName: "b"}}},
   });
-  const parts = parseWorkerLog([hostEvent, "worker 自己说的一句话"], { stream: false });
+  const parts = WorkerLogService.of().parseWorkerLog([hostEvent, "worker 自己说的一句话"], {stream: false});
   assert.deepStrictEqual(parts.text, ["worker 自己说的一句话"], "系统事件不得进正文");
-  assert.ok(!parts.text.join("\n").includes("trackedFileBackups"), "原始 JSON 字段不上屏");
+  assert.ok(!parts.text.join("\n").includes("trackedFileBackups"), "原始 JSON 字段不显示");
 });

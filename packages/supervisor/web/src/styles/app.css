@@ -23,7 +23,7 @@ body {
   overflow: hidden;
 }
 
-/* 四层光晕以伪元素挂在 #app 上，避免额外 DOM 节点。 */
+/* 四层光晕以伪元素挂载在 #app 上，避免额外 DOM 节点。 */
 #app::before,
 #app::after,
 #app > .glow-a,
@@ -69,25 +69,29 @@ body {
 
 /*
  * 滚动条尺寸的唯一来源：8px 在高分屏上偏粗，全站按 6px 统一。
- * 各滚动容器不要再写 `::-webkit-scrollbar { width }`，需要更细的滚动条时先改这里，
- * 由 test/web-scrollbar.test.js 守住。
+ * 各滚动容器不要重复定义 `::-webkit-scrollbar { width }`，需要更细的滚动条时先改这里，
+ * 由 test/web-scrollbar.test.js 保障。
  *
- * 悬停才显形；两栏留固定 gutter 避免滚动条出现时宽度抖动（见 App.vue）。
+ * 仅在悬停时显示；两栏保留固定间距避免滚动条出现时宽度抖动（见 App.vue）。
  */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: var(--r-pill);
 }
+
 *:hover::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
@@ -101,7 +105,7 @@ body {
   }
 }
 
-/* AntD Tooltip 配色改用令牌以与主题一致；只改颜色与字号，不改定位与动效。 */
+/* AntD Tooltip 配色改用令牌以与主题一致；仅修改颜色与字号，不修改定位与动效。 */
 .ant-tooltip .ant-tooltip-inner {
   background: var(--raise);
   color: var(--t1);
@@ -111,12 +115,13 @@ body {
   line-height: 1.5;
   box-shadow: none;
 }
+
 .ant-tooltip .ant-tooltip-arrow-content,
 .ant-tooltip .ant-tooltip-arrow::before {
   background: var(--raise);
 }
 
-/* 统一浮层提示由 lib/tooltip.js 驱动；宽度随内容、最长 340px，不设指针事件。 */
+/* 统一浮层提示由 lib/tooltip.js 驱动；宽度随内容、最长 340px，不设置指针事件。 */
 .su-tip {
   position: fixed;
   z-index: 9000;
@@ -136,6 +141,7 @@ body {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
   transition: opacity 0.12s ease, transform 0.12s ease;
 }
+
 .su-tip.on {
   opacity: 1;
   transform: none;
@@ -144,11 +150,11 @@ body {
 /*
  * 消息正文的 Markdown 排版。
  *
- * 放在全局样式而非组件 scoped 样式：这些节点由 msg-text 的渲染函数生成，不带组件的
- * scopeId，scoped 选择器匹配不到。类名统一 md- 前缀，与组件内的 .mtx 根元素配合使用。
+ * 放在全局样式而非组件 scoped 样式：这些节点由 msg-text 的渲染函数生成，不携带组件的
+ * scopeId，scoped 选择器无法匹配。类名统一 md- 前缀，与组件内的 .mtx 根元素配合使用。
  */
 
-/* 单号与技能色块：纯文本与 Markdown 两条渲染路径共用，颜色跟随所在气泡。 */
+/* 派单号与技能色块：纯文本与 Markdown 两条渲染路径共用，颜色跟随所在气泡。 */
 .mref {
   display: inline;
   margin: 0 1px;
@@ -163,10 +169,12 @@ body {
   white-space: nowrap;
   cursor: pointer;
 }
+
 .mref:hover {
   color: var(--t1);
   border-color: var(--accent);
 }
+
 .mref:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -199,10 +207,12 @@ body {
   color: var(--t1);
   line-height: 1.4;
 }
+
 .md-h1,
 .md-h2 {
   font-size: 1.06em;
 }
+
 .md-h + .md-p,
 .md-p + .md-h,
 .md-ul + .md-p,
@@ -219,13 +229,16 @@ body {
   margin: var(--s4) 0 0;
   padding-left: 1.4em;
 }
+
 .md-ul li,
 .md-ol li {
   margin-top: 2px;
 }
+
 .md-ul {
   list-style: disc;
 }
+
 .md-ol {
   list-style: decimal;
 }
@@ -250,6 +263,7 @@ body {
   line-height: 1.5;
   white-space: pre;
 }
+
 .md-pre code {
   font: inherit;
   color: inherit;
@@ -261,7 +275,7 @@ body {
   border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
 }
 
-/* 行内代码与正文同色系，不用强调色。 */
+/* 行内代码与正文同色系，不使用强调色。 */
 .md-code {
   padding: 0 3px;
   border-radius: 4px;
@@ -275,13 +289,27 @@ body {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/*
+ * 尾随时间戳：接在正文末行末尾，标注该条消息的发送时刻。
+ * 与正文同一条基线，因此不设 display；只压低字号与亮度，让读者先读正文。
+ */
+.mtail {
+  margin-left: var(--s8);
+  color: var(--t6);
+  font-family: var(--num);
+  font-size: var(--f-tiny);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .md-a:hover {
   color: var(--accent-2);
 }
 
 /*
- * 确认框：遮罩铺满视口，卡片之外的指针事件全部落在遮罩上，打开期间点不到背后的控件。
- * 看板各处的确认框共用这一套，不在组件里各写一份，避免改一处漏一处。
+ * 确认框：遮罩覆盖视口，卡片之外的指针事件全部由遮罩接收，打开期间无法点击背后的控件。
+ * 看板各处的确认框共用这一套，不在组件里各自编写，避免修改一处而遗漏其他。
  */
 .askwrap {
   position: fixed;
@@ -298,7 +326,11 @@ body {
   padding: var(--s16);
   border: 1px solid var(--line-2);
   border-radius: var(--r-block);
-  background: var(--surface-3);
+  /*
+   * 弹窗底色必须不透明：`--surface-3` 带 alpha，卡片会透出背后的消息与按钮，
+   * 文字重叠时无法辨认该层内容，也难以区分可点击的层级。
+   */
+  background: var(--pop-bg);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   color: var(--t2);
   font-family: var(--font);
@@ -319,13 +351,16 @@ body {
   line-height: 1.6;
   color: var(--t5);
 }
+
 .askbd p {
   margin: 0;
 }
+
 .askbd b {
   color: var(--t2);
   font-variant-numeric: tabular-nums;
 }
+
 .askwarn {
   color: var(--warn);
 }

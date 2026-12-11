@@ -7,31 +7,24 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, writeFileSync, mkdirSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
-const { execFileSync } = require("node:child_process");
+const {mkdtempSync, writeFileSync, mkdirSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
+const {execFileSync} = require("node:child_process");
 
 const PKG = resolve(__dirname, "..");
-const { createTaskRoot } = require(join(PKG, "dist/core/policy/init.js"));
-const {
-  resolveDispatchNo,
-  ensureTaskForDispatch,
-  readTasks,
-} = require(join(PKG, "dist/core/record/tasks.js"));
-const {
-  appendDispatch,
-  claimDispatch,
-  newWorkerId,
-  releaseWorkerNo,
-  readDispatches,
-} = require(join(PKG, "dist/core/record/supervisor.js"));
-const { withNoLock, NoLockTimeoutError, NoLockNestingError } = require(join(PKG, "dist/core/record/noLock.js"));
-const { buildThreadsPage } = require(join(PKG, "dist/supervisor/board/threads.js"));
-
+const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+const {TasksModel} = require("../dist/model/record/TasksModel.js");
+const {WorkerSeqModel} = require("../dist/model/record/WorkerSeqModel.js");
+const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
+const {WorkerRegistryService} = require("../dist/service/worker/WorkerRegistryService.js");
+const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {IdLockTimeoutError, IdLockNestingError} = require("../dist/model/record/IdLockModel.js");
+const {IdLockModel} = require("../dist/model/record/IdLockModel.js");
+const {ThreadPageService} = require("../dist/service/board/thread/ThreadPageService.js");
 function sandbox(name) {
   const base = mkdtempSync(join(tmpdir(), `capitalist-idissue-${name}-`));
-  createTaskRoot({ target: "取号回归", policySpec: "minimal", root: base });
+  RootInitModel.of().createTaskRoot({target: "取号回归", policySpec: "minimal", root: base});
   return base;
 }
 
@@ -48,16 +41,16 @@ function openDispatch(root, id, title, lineage) {
     attempt: 1,
     lineage: lineage || id,
   };
-  appendDispatch(root, d);
-  ensureTaskForDispatch(root, d);
+  DispatchWriteModel.of().appendDispatch(root, d);
+  TasksModel.of().ensureTaskForDispatch(root, d);
   return d;
 }
 
 test("连续取号不撞号：号一发行就占位，未落派单也不复用", () => {
   const root = sandbox("seq");
-  const a = resolveDispatchNo(root).dispatchId;
-  const b = resolveDispatchNo(root).dispatchId;
-  const c = resolveDispatchNo(root).dispatchId;
+  const a = TasksModel.of().resolveDispatchNo(root).dispatchId;
+  const b = TasksModel.of().resolveDispatchNo(root).dispatchId;
+  const c = TasksModel.of().resolveDispatchNo(root).dispatchId;
   assert.deepStrictEqual([a, b, c], ["1-1", "2-1", "3-1"]);
 });
 
@@ -66,54 +59,60 @@ test("重派取号按任务号递增，不跨任务干扰", () => {
   openDispatch(root, "1-1", "任务一");
   openDispatch(root, "2-1", "任务二");
 
-  assert.strictEqual(resolveDispatchNo(root, "1-1").dispatchId, "1-2");
-  assert.strictEqual(resolveDispatchNo(root, "1-1").dispatchId, "1-3");
-  assert.strictEqual(resolveDispatchNo(root, "2-1").dispatchId, "2-2");
+  assert.strictEqual(TasksModel.of().resolveDispatchNo(root, "1-1").dispatchId, "1-2");
+  assert.strictEqual(TasksModel.of().resolveDispatchNo(root, "1-1").dispatchId, "1-3");
+  assert.strictEqual(TasksModel.of().resolveDispatchNo(root, "2-1").dispatchId, "2-2");
 });
 
 test("锁被占用且未到期：连续重试后明确失败，不是静默猜号", () => {
   const root = sandbox("timeout");
   const dir = join(root, ".capitalist", "locks");
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, {recursive: true});
   /* 持有者是本进程且未到期：锁有效，取号必须失败。 */
   writeFileSync(
     join(dir, "no-task-no.lock"),
-    JSON.stringify({ key: "task-no", token: "other", pid: process.pid, at: Date.now(), expires_at: Date.now() + 60000 }),
+    JSON.stringify({key: "task-no", token: "other", pid: process.pid, at: Date.now(), expires_at: Date.now() + 60000}),
   );
   assert.throws(
-    () => resolveDispatchNo(root),
-    (e) => e instanceof NoLockTimeoutError,
-    "取不到锁应抛 NoLockTimeoutError",
+    () => TasksModel.of().resolveDispatchNo(root),
+    (e) => e instanceof IdLockTimeoutError,
+    "无法取得锁时应抛出 IdLockTimeoutError",
   );
 });
 
 test("锁已到期：后来者自动接管，不需要人工清锁", () => {
   const root = sandbox("stale");
   const dir = join(root, ".capitalist", "locks");
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, {recursive: true});
   writeFileSync(
     join(dir, "no-task-no.lock"),
-    JSON.stringify({ key: "task-no", token: "stale", pid: process.pid, at: Date.now() - 9000, expires_at: Date.now() - 1000 }),
+    JSON.stringify({
+      key: "task-no",
+      token: "stale",
+      pid: process.pid,
+      at: Date.now() - 9000,
+      expires_at: Date.now() - 1000
+    }),
   );
-  assert.strictEqual(resolveDispatchNo(root).dispatchId, "1-1");
+  assert.strictEqual(TasksModel.of().resolveDispatchNo(root).dispatchId, "1-1");
 });
 
 test("锁的持有进程已退出：可立即接管", () => {
   const root = sandbox("dead");
   const dir = join(root, ".capitalist", "locks");
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, {recursive: true});
   writeFileSync(
     join(dir, "no-task-no.lock"),
-    JSON.stringify({ key: "task-no", token: "dead", pid: 999999, at: Date.now(), expires_at: Date.now() + 60000 }),
+    JSON.stringify({key: "task-no", token: "dead", pid: 999999, at: Date.now(), expires_at: Date.now() + 60000}),
   );
-  assert.strictEqual(resolveDispatchNo(root).dispatchId, "1-1");
+  assert.strictEqual(TasksModel.of().resolveDispatchNo(root).dispatchId, "1-1");
 });
 
 test("嵌套不同锁键：直接拒绝，避免死锁", () => {
   const root = sandbox("nest");
   assert.throws(
-    () => withNoLock(root, "a", () => withNoLock(root, "b", () => 1)),
-    (e) => e instanceof NoLockNestingError,
+    () => IdLockModel.of().withNoLock(root, "a", () => IdLockModel.of().withNoLock(root, "b", () => 1)),
+    (e) => e instanceof IdLockNestingError,
   );
 });
 
@@ -122,12 +121,12 @@ test("跨进程并发取号：六个进程拿到六个不同任务号", () => {
   const script = join(root, "issue.cjs");
   writeFileSync(
     script,
-    `const { resolveDispatchNo } = require(${JSON.stringify(join(PKG, "dist/core/record/tasks.js"))});\n` +
-      `process.stdout.write(resolveDispatchNo(${JSON.stringify(root)}).dispatchId + "\\n");\n`,
+    `const {TasksModel} = require(${JSON.stringify(join(PKG, "dist/model/record/TasksModel.js"))});\n` +
+    `process.stdout.write(TasksModel.of().resolveDispatchNo(${JSON.stringify(root)}).dispatchId + "\\n");\n`,
   );
   const out = [];
   for (let i = 0; i < 6; i += 1) {
-    out.push(execFileSync(process.execPath, [script], { encoding: "utf8" }).trim());
+    out.push(execFileSync(process.execPath, [script], {encoding: "utf8"}).trim());
   }
   assert.strictEqual(new Set(out).size, 6, `并发取号出现重复：${out.join(",")}`);
 });
@@ -137,14 +136,14 @@ test("进程号：同任务不同派单递增，派单失败释放后复用", ()
   openDispatch(root, "1-1", "第一次");
   openDispatch(root, "1-2", "第二次");
 
-  const first = withNoLock(root, "worker-1", () => {
-    const id = newWorkerId(root, "1-1");
-    claimDispatch(root, "1-1", id, id);
+  const first = IdLockModel.of().withNoLock(root, "worker-1", () => {
+    const id = WorkerRegistryService.of().newWorkerId(root, "1-1");
+    DispatchWriteModel.of().claimDispatch(root, "1-1", id, id);
     return id;
   });
-  const second = withNoLock(root, "worker-1", () => {
-    const id = newWorkerId(root, "1-2");
-    claimDispatch(root, "1-2", id, id);
+  const second = IdLockModel.of().withNoLock(root, "worker-1", () => {
+    const id = WorkerRegistryService.of().newWorkerId(root, "1-2");
+    DispatchWriteModel.of().claimDispatch(root, "1-2", id, id);
     return id;
   });
   assert.strictEqual(first, "1-P1");
@@ -152,18 +151,18 @@ test("进程号：同任务不同派单递增，派单失败释放后复用", ()
 
   /* 拉起失败：释放后下次仍用同一个号（派单失败时进程号不 +1）。 */
   openDispatch(root, "1-3", "第三次");
-  const third = withNoLock(root, "worker-1", () => {
-    const id = newWorkerId(root, "1-3");
-    const claimed = claimDispatch(root, "1-3", id, id);
+  const third = IdLockModel.of().withNoLock(root, "worker-1", () => {
+    const id = WorkerRegistryService.of().newWorkerId(root, "1-3");
+    const claimed = DispatchWriteModel.of().claimDispatch(root, "1-3", id, id);
     assert.ok(claimed);
-    releaseWorkerNo(root, id);
+    WorkerSeqModel.of().releaseWorkerNo(root, id);
     return id;
   });
   assert.strictEqual(third, "1-P3");
   openDispatch(root, "1-4", "第四次");
-  const again = withNoLock(root, "worker-1", () => {
-    const id = newWorkerId(root, "1-4");
-    claimDispatch(root, "1-4", id, id);
+  const again = IdLockModel.of().withNoLock(root, "worker-1", () => {
+    const id = WorkerRegistryService.of().newWorkerId(root, "1-4");
+    DispatchWriteModel.of().claimDispatch(root, "1-4", id, id);
     return id;
   });
   assert.strictEqual(again, "1-P3", "释放过的号应被复用，而不是跳到 P4");
@@ -176,8 +175,8 @@ test("界面任务号直接取派单号前缀，不再按列表顺序另发", ()
   openDispatch(root, "2-1", "第二个任务");
   openDispatch(root, "3-1", "第三个任务");
 
-  const page = buildThreadsPage(root, 50);
-  const rows = page.threads.map((t) => ({ no: t.no, dispatch: t.dispatch, title: t.title }));
+  const page = ThreadPageService.of().buildThreadsPage(root, 50);
+  const rows = page.threads.map((t) => ({no: t.no, dispatch: t.dispatch, title: t.title}));
   const byDispatch = new Map(rows.map((r) => [r.dispatch, r.no]));
   assert.strictEqual(byDispatch.get("1-1"), "01");
   assert.strictEqual(byDispatch.get("2-1"), "02");
@@ -188,11 +187,11 @@ test("同一任务多次派单只占一行，派单号仍按任务号派生", ()
   const root = sandbox("oneline");
   openDispatch(root, "1-1", "同一件事");
   /* 第二次派单：同一任务、下一张单。 */
-  const second = resolveDispatchNo(root, "1-1").dispatchId;
+  const second = TasksModel.of().resolveDispatchNo(root, "1-1").dispatchId;
   /* 重派单继承原单的派生链，线程键因此不变。 */
   openDispatch(root, second, "同一件事", "1-1");
 
-  const page = buildThreadsPage(root, 50);
+  const page = ThreadPageService.of().buildThreadsPage(root, 50);
   const titles = page.threads.filter((t) => String(t.title).includes("同一件事"));
   assert.strictEqual(titles.length, 1, `同一任务应只有一行，实际 ${titles.length} 行`);
   assert.strictEqual(titles[0].no, "01");
@@ -202,14 +201,14 @@ test("同一任务多次派单只占一行，派单号仍按任务号派生", ()
   );
 });
 
-test("任务台账与派单号前缀保持一致", () => {
+test("任务记录与派单号前缀保持一致", () => {
   const root = sandbox("align");
   for (let i = 1; i <= 3; i += 1) {
-    const id = resolveDispatchNo(root).dispatchId;
+    const id = TasksModel.of().resolveDispatchNo(root).dispatchId;
     openDispatch(root, id, `任务 ${i}`);
   }
-  const tasks = readTasks(root);
-  const rows = readDispatches(root);
+  const tasks = TasksModel.of().readTasks(root);
+  const rows = DispatchReadsModel.of().readDispatches(root);
   for (const t of tasks) {
     const own = rows.filter((d) => Number(String(d.id).split("-")[0]) === Number(t.no));
     assert.ok(own.length > 0, `任务 ${t.no} 没有任何派单`);

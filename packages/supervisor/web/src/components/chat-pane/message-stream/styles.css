@@ -1,0 +1,1909 @@
+/* 消息流：消息区、折叠块、气泡、拖尾与状态行。 */
+
+.msgs.squeezed {
+  min-height: 96px;
+}
+
+.msgs {
+  flex: 1 1 0;
+
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+}
+
+.streamhd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  min-height: 24px;
+  /* .chat 已有 16px 左内边距，此处不叠加，避免与消息卡片左缘错位。 */
+  padding: 0 var(--s4) 0 0;
+  font-size: var(--f-tiny);
+  color: var(--t7);
+  /* 分界只做到“与底色略有差别”：取正文色 3%，与底色接近。
+     比 --line-3（8%）更浅，不做渐变阴影，仍是 1px 实线。 */
+  border-bottom: 1px solid color-mix(in srgb, var(--t1) 3%, transparent);
+}
+
+.hdot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+
+.hdot.worker {
+  background: var(--ok);
+}
+
+.hname {
+  font-weight: 500;
+  color: var(--t5);
+  white-space: nowrap;
+}
+
+.hbadge {
+  height: 16px;
+  padding: 0 var(--s5);
+  border-radius: var(--r-pill);
+  background: var(--warn-chip-bg);
+  color: var(--warn-label);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.hmeta {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--num);
+  color: var(--t8);
+  font-variant-numeric: tabular-nums;
+}
+
+.logbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  align-self: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--fill-weak);
+  color: var(--t6);
+  font-size: var(--f-tiny);
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.logbar:hover {
+  color: var(--t2);
+  border-color: var(--line-3);
+}
+
+.logbar .anticon {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: var(--t8);
+}
+
+.lgname {
+  flex: 0 0 auto;
+  color: var(--t5);
+}
+
+.lgcount {
+  flex: 0 0 auto;
+  font-family: var(--num);
+  font-weight: 600;
+  color: var(--t4);
+  font-variant-numeric: tabular-nums;
+}
+
+.rdup .bdot {
+  background: var(--t7);
+}
+
+.rdupc {
+  flex: 0 0 auto;
+  padding: 0 var(--s5);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  font-size: var(--f-tiny);
+  line-height: 15px;
+  color: var(--t7);
+  font-variant-numeric: tabular-nums;
+}
+
+.rdupsum {
+  max-width: 100%;
+}
+
+.rdupwrap {
+  margin-top: var(--s6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-left: var(--s8);
+  border-left: 1px dashed var(--line-2);
+}
+
+.rduprow {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s8);
+  padding: 2px var(--s4);
+  border-radius: var(--r-row);
+  font-size: var(--f-tiny);
+  color: var(--t6);
+}
+
+.rduprow:hover {
+  background: var(--raise-2);
+}
+
+.rdtime {
+  font-family: var(--num);
+  color: var(--t8);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rdtext {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.logpane {
+  flex: 0 0 auto;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--s6) var(--s4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-block);
+  background: var(--surface-3);
+}
+
+.logrow {
+  display: grid;
+  grid-template-columns: 78px 60px 44px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s8);
+  padding: 2px var(--s6);
+  border-radius: var(--r-row);
+  font-size: var(--f-tiny);
+  color: var(--t6);
+}
+
+.logrow:hover {
+  background: var(--raise-2);
+}
+
+.lgtime {
+  font-family: var(--num);
+  color: var(--t8);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lgtag {
+  color: var(--t6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lgtimes {
+  font-family: var(--num);
+  color: var(--t5);
+  white-space: nowrap;
+}
+
+.lgtxt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t5);
+}
+
+/* 工具行：一次调用一行，展开后才显示结果；与正文同属工作进程一侧。 */
+.trow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s6);
+  margin-left: var(--s4);
+  padding: 3px var(--s8);
+  border-radius: var(--r-row);
+  color: var(--t5);
+  font-size: var(--f-tiny);
+  line-height: 1.6;
+}
+
+.trow.first {
+  margin-top: var(--s4);
+}
+
+.trow:hover {
+  background: var(--blk-bg);
+}
+
+.tdot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tool-label);
+}
+
+.trow.ok .tdot {
+  background: var(--ok);
+}
+
+.trow.bad .tdot {
+  background: var(--bad);
+}
+
+.tname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t4);
+}
+
+.tstate {
+  flex: 0 0 auto;
+  color: var(--t6);
+}
+
+.tstate.bad {
+  color: var(--bad);
+}
+
+.ttime {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-family: var(--num);
+  color: var(--t6);
+}
+
+.tmore {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t6);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.tmore:hover {
+  color: var(--t4);
+  text-decoration: underline;
+}
+
+.tresult {
+  flex: 1 0 100%;
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: var(--s4);
+  padding: var(--s8) var(--s10);
+  border-left: 2px solid var(--blk-line);
+  border-radius: 0 var(--r-row) var(--r-row) 0;
+  background: var(--blk-bg);
+  color: var(--t5);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tcut {
+  display: block;
+  margin-top: var(--s4);
+  color: var(--t6);
+}
+
+/*
+ * 执行轨迹：一段过程记录，收起时只占一行摘要，展开后按步骤分节。
+ *
+ * 分节不绘卡片外壳：标题靠字重、正文靠左侧细线与标题关联，都用正文字号。
+ * 抬头紧跟在文字后面，避免读者横跨整屏点击行尾。
+ */
+.trace {
+  max-width: var(--w-prose);
+  margin-top: var(--s2);
+  margin-left: 12px;
+}
+
+/*
+ * 收起状态的轨迹是紧随其后的正文的前置过程，与正文之间仅留少量间距；
+ * 默认 12px 的流间距会把「做了什么」与「因此说了什么」拆成两段互不关联的文字。
+ * 展开时仍按正常段间距，否则轨迹里的步骤会和正文粘成一段。
+ */
+/*
+ * 轨迹抬头本身已是一行分隔，上下只留少量间距：正文→抬头 10px、抬头→正文 8px。
+ * 行间隔 12px，用负边距各收 2px / 4px。
+ */
+.bub.k-worker + .msg.trace {
+  margin-top: -2px;
+}
+
+.msg.trace.shut + .bub.k-worker {
+  margin-top: -4px;
+}
+
+.thd {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  max-width: 100%;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--t6);
+  font-size: var(--f-meta);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.thd:hover .tsum {
+  color: var(--t4);
+}
+
+.tsum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thd .chev {
+  flex: 0 0 auto;
+  opacity: 0.6;
+}
+
+/*
+ * 轨迹窗口：固定高度的滚动区，抬头留在窗口外，滚多远都点得到收起。
+ *
+ * 段多时内容在窗口内滚动，而不是把消息流撑长——展开一段轨迹不该把底部输入区和
+ * 后续正文一起推出视野。
+ */
+.tview {
+  max-height: 420px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  /* 滚动区自成一个整体：消息流按消息锚定位置，内部滚动不该带动它。 */
+  overflow-anchor: none;
+  margin: var(--s6) 0 0;
+  padding-right: 4px;
+}
+
+/* 定高窗口里内容会被切成半行；还有内容的一侧渐隐，读者据此判断能继续翻。 */
+.tview.fade-d {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
+
+.tview.fade-u {
+  mask-image: linear-gradient(to bottom, transparent, #000 18px);
+}
+
+.tview.fade-u.fade-d {
+  mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+
+/* 折叠态只剩标题行，段间留一点呼吸；展开的段由正文自己撑开间距。 */
+.tsec + .tsec {
+  margin-top: var(--s6);
+}
+
+/*
+ * 展开后的轨迹按步骤分节：默认只露小标题，点开才给正文。
+ * 标题用正文字号加粗、正文降一档字色，读者按字重区分「做了什么」与「结果是什么」。
+ */
+.tsec-h {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--t4);
+  font-family: inherit;
+  font-size: var(--f-body);
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tsec-h:hover {
+  color: var(--t2);
+}
+
+/* 展开的段抬到最前：同一列标题里，正在读的那条一眼可辨。 */
+.tsec.open > .tsec-h {
+  color: var(--t1);
+}
+
+/* 段首箭头：折叠时朝右，展开时朝下；不共用抬头那颗，两者方向基准不同。 */
+.tarr {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  opacity: 0.5;
+  transform: rotate(-90deg);
+  transition: transform 0.14s ease;
+}
+
+.tarr.on {
+  transform: none;
+}
+
+.tsec-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbad {
+  flex: 0 0 auto;
+  color: var(--bad);
+  font-weight: 400;
+}
+
+/*
+ * 节内正文按正文排版：字号与正文一致，左侧一条细线关联到上方标题。
+ * 不另设滚动：滚动交给整条轨迹的窗口，避免滚动套滚动、指针落进夹层。
+ */
+.tsec-b {
+  margin: var(--s4) 0 0;
+  padding-left: var(--s12);
+  border-left: 1px solid var(--line-3);
+  color: var(--t3);
+  font-size: var(--f-body);
+  line-height: 1.72;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 打字中的段末尾一根游标，说明这段还在推进，而不是内容到此为止。 */
+.tsec-b.typing::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.16em;
+  background: currentColor;
+  opacity: 0.45;
+  animation: tcaret 1s steps(1) infinite;
+}
+
+@keyframes tcaret {
+  0%,
+  50% {
+    opacity: 0.45;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.tsec-empty {
+  margin: 0;
+  color: var(--t6);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+}
+
+.streamwrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.stream {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s12);
+
+  /* 尾部留白：收尾行按它算出上间距，上下对称（见 .runfoot）。 */
+  --tail-reserve: 36px;
+  padding-bottom: var(--tail-reserve);
+  padding-right: 2px;
+}
+
+/* 消息区滚动条沿用全局尺寸（见 styles/app.css），只在此保留容器自身的间距。 */
+
+.chatload {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  color: var(--t6);
+  font-size: var(--f-meta);
+}
+
+.chatload .ldots {
+  color: var(--accent-2);
+}
+
+.olderbtn {
+  flex: 0 0 auto;
+  align-self: center;
+  margin: 4px 0 2px;
+  padding: 2px var(--s10);
+  border-radius: var(--r-row);
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--t7);
+  font-size: var(--f-meta);
+  cursor: pointer;
+}
+
+.olderbtn:hover {
+  color: var(--t5);
+  border-color: var(--line-3);
+}
+
+.msg {
+  flex: 0 0 auto;
+  position: relative;
+}
+
+.msg.fresh {
+  animation: fadein 120ms ease-out;
+}
+
+.msg.flash {
+  outline: 1px solid var(--select-line);
+  outline-offset: 2px;
+}
+
+/* 手型光标只给带编号的回执标签；button 的 UA 默认样式须清除并重新继承字体，否则会退回 Arial 13.33px。 */
+.sayst.jump {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.sayst.jump:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.seam {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  font-size: var(--f-tiny);
+  color: var(--t8);
+  white-space: nowrap;
+}
+
+/* 角色切换处用蚂蚁线分隔：虚线本身表示“换人说话”，不再叠一道实线。 */
+.seam::before,
+.seam::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  opacity: 0.5;
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px);
+}
+
+.blk {
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--r-block);
+  background: var(--blk-bg);
+  border: 1px solid var(--blk-line);
+  padding: var(--s10) var(--s12);
+}
+
+.blk.bad {
+  background: var(--bad-block);
+  border-color: var(--bad-line);
+}
+
+.blk.warn {
+  background: var(--warn-block);
+  border-color: var(--warn-line);
+}
+
+/* 顶部规格只作用于 .blk 任务状态卡；思考、工具与进程输出块不在此列。 */
+.blk.sys {
+  padding: var(--s11);
+  border-radius: var(--r-bubble);
+}
+
+.blk.sys .bhead {
+  font-size: var(--f-tiny);
+  line-height: 1.6;
+}
+
+.blk.sys .btime,
+.blk.sys .bst {
+  font-size: var(--f-tiny);
+}
+
+.bhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  min-width: 0;
+  font-size: var(--f-meta);
+  line-height: 1.3;
+}
+
+.bdot {
+  order: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--sys-dot);
+}
+
+.btag {
+  order: 1;
+  flex: 0 0 auto;
+  font-weight: 500;
+  color: var(--sys-label);
+  white-space: nowrap;
+}
+
+.bst {
+  order: 2;
+  font-size: var(--f-meta);
+  flex: 0 0 auto;
+}
+
+/* 回执标签带编号时可点：清除 button 默认样式并继承字体，否则会退回 Arial 13.33px。 */
+.bst.jump {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.bst.jump:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cmdchip {
+  order: 2;
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 var(--s6);
+  border-radius: var(--s4);
+  border: 1px solid var(--cmd-chip-line);
+  background: var(--cmd-chip-bg);
+  color: var(--cmd-chip-text);
+  font-family: var(--mono);
+  font-size: var(--f-tiny);
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.bacts {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  flex: 0 0 auto;
+}
+
+.bact {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--f-tiny);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--t5);
+  cursor: pointer;
+  opacity: 0.92;
+  transition: opacity 120ms ease;
+}
+
+.bact:hover {
+  opacity: 1;
+  color: var(--t1);
+}
+
+.bact.jump {
+  min-width: 0;
+  padding: 0 6px;
+  border: 1px solid var(--fill-line);
+  border-radius: 6px;
+  color: var(--accent-2);
+}
+
+.bact.jump:hover {
+  border-color: var(--accent-2);
+  color: var(--t1);
+}
+
+.bhead .bacts .mact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: var(--icon-box-sm);
+  height: var(--icon-box-sm);
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--icon-radius);
+  background: none;
+  font: inherit;
+  font-size: var(--f-tiny);
+  line-height: 1;
+  text-align: center;
+  color: var(--icon-color);
+  cursor: pointer;
+  opacity: 0.95;
+  transition: background 120ms ease,
+  color 120ms ease;
+}
+
+.bhead .bacts .mact .anticon {
+  font-size: var(--icon-size-sm);
+}
+
+.bhead .bacts .mact:hover {
+  opacity: 1;
+  color: var(--t1);
+  background: var(--fill-weak);
+}
+
+.bhead .bacts .mact.done {
+  min-width: 46px;
+  color: var(--ok);
+}
+
+.btime {
+  order: 5;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--f-meta);
+  color: var(--blk-time);
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.blk.think .bdot,
+.blk.worker .bdot {
+  background: var(--accent-2);
+}
+
+.blk.tool .bdot {
+  background: var(--tool-label);
+}
+
+.blk.tool .btag {
+  color: var(--tool-label);
+}
+
+.blk.bad .bdot {
+  background: var(--bad);
+}
+
+.blk.bad .btag {
+  color: var(--bad-label);
+}
+
+.blk.bad .btime {
+  color: var(--bad-time);
+}
+
+.blk.warn .bdot {
+  background: var(--warn);
+}
+
+.blk.warn .btag {
+  color: var(--warn-label);
+}
+
+.blk.warn .btime {
+  color: var(--warn-time);
+}
+
+.tnote {
+  order: 2;
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 var(--s6);
+  border-radius: var(--s4);
+  border: 1px solid var(--warn-line);
+  background: var(--warn-chip-bg);
+  color: var(--warn-label);
+  font-size: var(--f-tiny);
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.bst.ok {
+  color: var(--ok);
+}
+
+.bst.bad {
+  color: var(--bad);
+}
+
+.qref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  height: 18px;
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--s4);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--f-tiny);
+  line-height: 1;
+  white-space: nowrap;
+
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.qref:hover {
+  color: var(--accent-2);
+  background: var(--fill-weak);
+}
+
+.btxt {
+  margin-top: var(--s6);
+  font-size: var(--f-body);
+  line-height: var(--lh-body);
+  color: var(--t4);
+  /* 派单与裁决按条换行，正文保留原始换行。 */
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  overflow-wrap: anywhere;
+}
+
+.blk.bad .btxt {
+  color: var(--bad-body);
+}
+
+.blk.warn .btxt {
+  color: var(--warn-body);
+}
+
+.btxt.clamp {
+  max-height: var(--chat-fold-h);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.bpeek {
+  margin-top: var(--s6);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  color: var(--t7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.blk.bad .bpeek {
+  color: var(--bad-body);
+}
+
+.blk.warn .bpeek {
+  color: var(--warn-body);
+}
+
+.bfoot {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--s6);
+  margin-top: var(--s6);
+  font-size: var(--f-tiny);
+  color: var(--t7);
+}
+
+.bmark {
+  order: 2;
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 var(--s6);
+  border-radius: var(--s4);
+  background: var(--bad);
+  color: var(--on-bad);
+  font-size: var(--f-tiny);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.logtog {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--s8);
+  width: 100%;
+  margin-top: var(--s6);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.logsum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  color: var(--t5);
+}
+
+.logtog:hover .logsum {
+  color: var(--t2);
+}
+
+.logact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  flex: 0 0 auto;
+  font-size: var(--f-tiny);
+  white-space: nowrap;
+  color: var(--t7);
+}
+
+.logtog:hover .logact {
+  color: var(--t3);
+}
+
+/*
+ * 折叠开关的箭头由本组件的模板绘制，必须在这里定义：chat-pane 的同名规则带自身的
+ * scoped 属性，作用不到子组件的 svg。缺少宽高时 svg 在 inline-flex 里取不到固有尺寸，
+ * 会将「展开」压缩为一字宽折行。
+ */
+.chev {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  transition: transform 0.16s ease;
+}
+
+.chev.on {
+  transform: rotate(180deg);
+}
+
+/* 展开态限高并在块内滚动，标题行 sticky 吸顶；高度沿用 --chat-fold-h。 */
+.thinkwrap.open {
+  margin-top: var(--s6);
+  max-height: calc(var(--chat-fold-h) + 32px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.thinkwrap.open .thinktog {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: 0;
+  padding-bottom: var(--s4);
+  background: var(--blk-bg);
+}
+
+.dbgtog {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--s8);
+  width: 100%;
+  margin-top: var(--s6);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dbgsum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  color: var(--t5);
+}
+
+.dbgtog:hover .dbgsum {
+  color: var(--t2);
+}
+
+.dbgact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  flex: 0 0 auto;
+  font-size: var(--f-tiny);
+  color: var(--t7);
+}
+
+.dbgtog:hover .dbgact {
+  color: var(--t3);
+}
+
+.dbgwrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 180ms ease,
+  opacity 160ms ease;
+}
+
+.dbgwrap.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.dbgclip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dbgtext {
+  margin: var(--s8) 0 0;
+  padding: var(--s8) var(--s10);
+  max-height: var(--chat-fold-h);
+  overflow: auto;
+  border-radius: var(--s6);
+  background: var(--fill-weak);
+  font-family: var(--mono);
+  font-size: var(--f-tiny);
+  line-height: 1.55;
+  color: var(--t5);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bub {
+  max-width: 100%;
+}
+
+.bub.k-user {
+  align-self: flex-end;
+  max-width: var(--w-bubble);
+}
+
+.bub.k-human {
+  align-self: flex-end;
+  max-width: var(--w-bubble);
+}
+
+.bub.k-supervisorsay {
+  align-self: flex-start;
+  max-width: var(--w-bubble);
+}
+
+/* 工作进程面板里监工发给工作进程的消息：与用户发言同侧，呈现为对方发言。 */
+.bub.k-supervisorcmd {
+  align-self: flex-end;
+  max-width: var(--w-bubble);
+}
+
+/*
+ * 工作进程的正文与轨迹整体内缩一格，与流程卡片里的文字左对齐。
+ * 卡片是 1px 描边加 11px 内边距，正文按 12px 退让对齐。
+ */
+.bub.k-worker {
+  align-self: stretch;
+  max-width: var(--w-prose);
+  margin-left: 12px;
+}
+
+.bub.grp {
+  margin-top: calc(-1 * var(--s8));
+}
+
+.bub :deep(.ant-bubble-content) {
+  border-radius: var(--r-bubble);
+  padding: var(--s11);
+  font-size: var(--f-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  overflow-wrap: anywhere;
+}
+
+/*
+ * 工作进程的正文按文档流呈现：不画气泡底与描边。
+ * 一个会话里正文出现几十次，边框会把页面切成碎片；过程已由轨迹承担，正文只需清楚可读。
+ */
+.bub.k-worker :deep(.ant-bubble-content) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--t2);
+  /* 长段报告的正文比气泡正文大一档：13px 配满宽行，字色偏灰，连续阅读数行容易疲劳。 */
+  font-size: var(--f-prose);
+  line-height: var(--lh-prose);
+  /* 气泡默认为正文保留 46px 最小高度，一行正文会被撑成两行的高度。 */
+  min-height: 0;
+}
+
+/* 正文与收尾行之间只留一档间距：留白过多会读成两段，紧贴又会让时间贴在最后一行上。 */
+.bub.k-worker .bmeta {
+  margin-top: var(--s4);
+}
+
+/*
+ * 工作进程的整段回复是一条消息，按气泡呈现；逐段输出是过程日志，继续无底无框。
+ *
+ * 回复是工作进程给出的完整答复，应与过程日志分开呈现：日志一段接一段地流，加框会碎成几十个块；
+ * 而一次完整回复只有一条，用气泡呈现才能区分答复与过程。
+ * 底色取对话气泡的同两档令牌，正文仍用 --f-prose 与 1.8 行高，不随气泡缩回 13px。
+ */
+/*
+ * 气泡按内容宽度收拢，短回复不拉成一条 700px 的横条；上限仍是 --w-prose。
+ * 左缘也不再随正文内缩 12px：过程输出要与卡片文字对齐，回复是独立消息，须与分隔线、
+ * 其他气泡共用同一条左边线。
+ */
+.bub.k-worker.rbub {
+  align-self: flex-start;
+  margin-left: 0;
+}
+
+/*
+ * 申报是工作进程发给监工的正式来件：按消息卡呈现，与过程输出分开。
+ * 长报告在卡内成段，卡片边界说明这条消息到哪结束，回执状态也在卡尾。
+ */
+.bub.k-mqin {
+  align-self: flex-start;
+  max-width: var(--w-prose);
+  margin-left: 0;
+}
+
+.bub.k-mqin :deep(.ant-bubble-content) {
+  padding: var(--s12) var(--s14);
+  border: 1px solid var(--talk-line);
+  border-radius: var(--r-bubble);
+  background: var(--talk-bg);
+}
+
+.bub.k-mqin .bmeta {
+  margin-top: var(--s8);
+}
+
+.bub.k-worker.rbub :deep(.ant-bubble-content) {
+  padding: var(--s12) var(--s14);
+  border: 1px solid var(--talk-line);
+  border-radius: var(--r-bubble);
+  background: var(--talk-bg);
+}
+
+.bub.k-worker.rbub .bmeta {
+  margin-top: var(--s8);
+}
+
+
+/*
+ * 收尾行：运行区间与共耗时，以浅底胶囊呈现，居中于整条消息流。
+ *
+ * 该行标记整条任务结束，不属于左侧正文：正文有自己的行宽（--w-prose）和 12px 左内缩，
+ * 胶囊随正文居中，视线参照的是一段话而不是整屏，看起来像被正文挤到一侧。
+ * 将收尾行置于消息流中单独成行，居中参照整个流宽，读完最后一段正好落在视线中间。
+ *
+ * 不绘制虚线：末条下方没有其他内容，横贯正文的虚线只会将报告分出第二个层次。
+ * 底色仅取 --fill-weak，深色主题下不喧宾夺主，浅色主题下也仅作轻微衬托。
+ * 上距在消息流的 12px 行距之外再加 8px，胶囊才不会紧贴末行文字而被误读为正文的一部分。
+ */
+/*
+ * 收尾行上下留相同间距：下方是消息流尾部留白（--tail-reserve，状态胶囊位于其中），
+ * 上方只有行距，因此补足相同的量——上间距合计等于尾部留白，胶囊居中于留白区。
+ */
+.runfoot {
+  align-self: center;
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--tail-reserve) - var(--s12));
+}
+
+.runline {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 2px var(--s10);
+  border-radius: var(--r-pill);
+  background: var(--fill-weak);
+  color: var(--t5);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* 区间用等宽数字对齐，跨条的两次数值能直接比长短。 */
+/* 行首的结案词：说明该行内容的含义，比区间重一档，比耗时轻。 */
+.rtail {
+  color: var(--t4);
+}
+
+.rspan {
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* 句末点号不参与加粗与数字等宽，单独成段。 */
+.rend {
+  color: var(--t5);
+}
+
+/* 标签与加粗耗时之间留少量间距；HTML 会忽略跨标签的行尾空格，只能由间距补足。 */
+.rlbl {
+  margin-right: var(--s4);
+  color: var(--t6);
+}
+
+/* 共耗时是这行要回答的问题，加粗提亮。 */
+.rdur {
+  font-family: var(--num);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--t2);
+}
+
+.bub.k-user :deep(.ant-bubble-content) {
+  background: var(--user-grad);
+  color: var(--user-text);
+  padding: var(--s12) var(--s16);
+}
+
+.bub.k-human :deep(.ant-bubble-content) {
+  background: var(--human-bubble);
+  border: 1px solid var(--human-line);
+  color: var(--human-text);
+  padding: var(--s12) var(--s16);
+}
+
+.bub.k-supervisorcmd :deep(.ant-bubble-content) {
+  background: var(--talk-bg);
+  border: 1px solid var(--talk-line);
+  color: var(--talk-text);
+}
+
+.bub.k-supervisorsay :deep(.ant-bubble-content) {
+  background: var(--talk-bg);
+  border: 1px solid var(--talk-line);
+  color: var(--talk-text);
+}
+
+.bub :deep(.ant-bubble-footer) {
+  margin-top: var(--s5);
+}
+
+.bthumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s6);
+  margin-bottom: var(--s6);
+}
+
+.bthumb {
+
+  /* 宽高固定使占位与最终尺寸一致，避免加载后跳变或按原图比例变形。 */
+  width: 128px;
+  height: 72px;
+
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--fill-line);
+  background: var(--scrim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+
+  position: relative;
+
+  cursor: zoom-in;
+  transition: border-color 120ms ease;
+}
+
+/* .btag 须限定在 .bthumb 内：块头 .bhead 同样使用该类名，无前缀规则会将其一并绝对定位。 */
+.bthumb .btag {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  max-width: calc(100% - 6px);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(8, 10, 14, 0.72);
+  color: var(--t7);
+  font-size: 9px;
+  line-height: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.btag b {
+  font-weight: 600;
+  color: var(--t5);
+}
+
+.btag i {
+  font-style: normal;
+  opacity: 0.75;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bthumb:hover {
+  border-color: var(--accent-2);
+}
+
+.bthumb img {
+  display: block;
+  /* 图片按 cover 裁切：contain 会在宽扁图上留大片底色。 */
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.bfile {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  padding: 0 8px;
+  font-size: var(--f-tiny);
+  color: var(--user-time);
+  word-break: break-all;
+  text-align: center;
+  /* .bthumb 为 line-height: 0，文字回落须自行恢复行高，否则取图失败时整块塌成一条横线。 */
+  line-height: 1.4;
+}
+
+.bfile :deep(.anticon) {
+  font-size: var(--icon-size);
+  opacity: 0.7;
+}
+
+.bmeta {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  margin-top: var(--s6);
+  font-size: var(--f-tiny);
+  line-height: 1.4;
+}
+
+.bmeta .bacts {
+
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bmeta .sayst {
+  order: 0;
+}
+
+.bmeta .mact,
+.bmeta .qref {
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+
+  min-width: var(--icon-box-sm);
+  height: var(--icon-box-sm);
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--icon-radius);
+  background: none;
+  font: inherit;
+  font-size: var(--f-tiny);
+  line-height: 1;
+  text-align: center;
+  color: var(--icon-color);
+  cursor: pointer;
+
+  /* 操作条常驻：引用与复制一直可见，悬停只做强调。 */
+  opacity: 0.95;
+  transition: opacity 120ms ease,
+  background 120ms ease;
+}
+
+.bmeta .mact .anticon,
+.bmeta .qref .anticon {
+  font-size: var(--icon-size-sm);
+}
+
+/* 撤回按钮的锚点：小浮层紧贴其上方展开，不影响尾标。 */
+.rwrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.rpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  min-width: 150px;
+  padding: var(--s10) var(--s12);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pop-bg);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  text-align: left;
+}
+
+.rpop em {
+  font-style: normal;
+  font-size: var(--f-tiny);
+  line-height: 1.4;
+  color: var(--t2);
+  white-space: nowrap;
+}
+
+.rpop-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s6);
+}
+
+.rpop-btns button {
+  height: 22px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t3);
+  font-family: inherit;
+  font-size: var(--f-tiny);
+  cursor: pointer;
+}
+
+.rpop-btns button:hover {
+  background: var(--fill-weak);
+}
+
+.rpop-btns .ryes {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.bmeta .mact.done {
+  min-width: 46px;
+  color: var(--ok);
+}
+
+/* 用户与转发气泡底色特殊，引用摘要分别取 --user-time / --human-text，深色渐变下才可读。 */
+.bmeta .qref {
+  color: var(--t3);
+}
+
+.bub.k-user .bmeta .qref {
+  color: var(--user-time);
+}
+
+.bub.k-human .bmeta .qref {
+  color: var(--human-text);
+}
+
+/*
+ * 操作条常驻，不随悬停出现。
+ *
+ * 悬停显隐曾尝试两种写法：:focus-within 在鼠标点击后持续高亮，:focus-visible 则将整条隐藏，
+ * 使用者需先猜测何处可悬停。操作条只有引用与复制两个图标，常驻优于猜测；
+ * 悬停仅将图标提亮并垫一层浅底，作为指向的反馈。
+ */
+.bmeta .mact:hover,
+.bmeta .qref:hover {
+  opacity: 1;
+  background: var(--fill-weak);
+}
+
+.bub.k-user .bmeta .mact,
+.bub.k-human .bmeta .mact,
+.bub.k-user .bmeta .mact .anticon,
+.bub.k-human .bmeta .mact .anticon {
+  color: var(--user-time);
+}
+
+.mtime {
+  order: 2;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--f-tiny);
+  color: var(--t6);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usig {
+  font-size: var(--f-tiny);
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--user-time);
+  opacity: 0.9;
+}
+
+.bub.k-human .usig {
+  color: var(--human-text);
+}
+
+.rhdr {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s6);
+  margin-bottom: var(--s6);
+  min-width: 0;
+}
+
+.rtitle {
+  flex: 0 0 auto;
+  font-size: var(--f-tiny);
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--talk-sig);
+}
+
+.rsig {
+  flex: 0 0 auto;
+  padding: 0 var(--s6);
+  border: 1px solid var(--talk-line);
+  border-radius: 999px;
+  font-size: var(--f-tiny);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--talk-sig);
+  opacity: 0.8;
+}
+
+.assocchip {
+  flex: 0 0 auto;
+  padding: 0 var(--s6);
+  border: 1px dashed color-mix(in srgb, var(--talk-line) 70%, transparent);
+  border-radius: 999px;
+  font-size: var(--f-tiny);
+  line-height: 1.5;
+  color: var(--talk-sig);
+  opacity: 0.85;
+}
+
+/* 可点击的关联标签：跳到该派单的工作进程会话。悬停加深边框，表示可跳。 */
+.assocchip.jump {
+  background: transparent;
+  cursor: pointer;
+}
+
+.assocchip.jump:hover {
+  border-style: solid;
+  opacity: 1;
+}
+
+.bub.k-supervisorsay.dcard :deep(.ant-bubble-content),
+.bub.k-supervisorcmd.dcard :deep(.ant-bubble-content) {
+  background: color-mix(in srgb, var(--talk-line) 16%, var(--talk-bg));
+  border-color: color-mix(in srgb, var(--talk-line) 72%, transparent);
+}
+
+.bub.k-user .sig,
+.bub.k-user .mtime {
+  color: var(--user-time);
+}
+
+.bub.k-human .sig,
+.bub.k-human .mtime {
+  color: var(--human-tail);
+}
+
+/* 被拒指令的原因：整段换行显示。尾标只有一行，长原因会被省略号截断并压到卡片底边。 */
+/* 用户气泡是深色渐变底：拒因块用同底半透明，避免浅色块跳出来压过正文。 */
+.bub.k-user .bfail {
+  background: rgb(255 255 255 / 14%);
+  color: var(--user-text);
+}
+
+.bfail {
+  /*
+   * 左右留 8px：整块带红底，文字贴边会压到色块边缘，看起来像溢出。
+   * 该内缩使红底退到正文之后，失败原因仍是同一气泡中最先被读到的一段。
+   */
+  margin-top: var(--s6);
+  padding: var(--s5) var(--s8);
+  border-radius: var(--r-row);
+  background: var(--bad-bg);
+  color: var(--bad-body);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sayst {
+  /* 拒因尾标放不下时收缩截断，为同行操作按钮留位；全文由悬停提示给出。 */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--f-tiny);
+  font-weight: 500;
+  color: var(--warn);
+}
+
+.sayst.pending {
+  color: var(--warn);
+}
+
+.sayst.executed,
+.sayst.ok {
+  color: var(--ok);
+}
+
+.sayst.rejected,
+.sayst.bad {
+  color: var(--bad);
+}
+
+/* 已撤回是终态说明，不是告警：跟着气泡底色走，只降一档不抢眼。 */
+.sayst.revoked {
+  color: inherit;
+  opacity: 0.72;
+}
+
+/* 用户气泡为渐变底，通用状态色对比度不足；各主题另给 --user-ok / --user-warn / --user-bad，语义分档不变。 */
+.bub.k-user .sayst,
+.bub.k-user .sayst.pending {
+  color: var(--user-warn);
+}
+
+.bub.k-user .sayst.executed,
+.bub.k-user .sayst.ok {
+  color: var(--user-ok);
+}
+
+.bub.k-user .sayst.rejected,
+.bub.k-user .sayst.bad {
+  color: var(--user-bad);
+}
+
+.liverow {
+  position: absolute;
+  /* 定位基准为 .streamwrap 的 padding 盒，left 取 0；宽度随文案，上限 70%，锚点在左。 */
+  left: 0;
+  /* bottom 取 0 贴住 .streamwrap 底沿；再往下会被 overflow:hidden 裁掉。 */
+  bottom: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+
+  max-width: min(70%, 620px);
+  height: 22px;
+  padding: 0 var(--s10);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-soft);
+  background: var(--raise-2);
+  backdrop-filter: blur(3px);
+
+  font-size: var(--f-tiny);
+  color: var(--t6);
+
+  pointer-events: none;
+
+  overflow: hidden;
+}
+
+/*
+ * 活跃行不再在文字前放圆点。
+ *
+ * 该 4px 圆点仅为装饰，运行中与异常状态已由 `.run` `.bad` `.warn` 的字色与文案表达；
+ * 该圆点位于胶囊最左侧，与文字、三点动画并列时显得杂乱。
+ */
+.liverow.run {
+  color: var(--accent-2);
+}
+
+.liverow.bad {
+  color: var(--bad);
+}
+
+.liverow.warn {
+  color: var(--warn);
+}
+
+/* 状态行贴底浮在消息之上，尾部留出高度，最后一段不会被压住。 */
+.stream.has-state {
+  /* 22px 是状态胶囊的高度，再加 22px 让最后一条压不到胶囊上。 */
+  --tail-reserve: 44px;
+}
+
+.ltxt {
+
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 带动态点的状态行用 text-overflow: clip，避免省略号与右侧三点重复；无动态点的行仍用 ellipsis。 */
+.ltxt.noell {
+  text-overflow: clip;
+}
+
+.ltag {
+  flex: 0 0 auto;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+/* 浮动按钮水平居中并贴消息区底部；垂直位置须让开左下角状态行，避免互相遮挡。 */
+.newfloat {
+  position: absolute;
+  bottom: calc(0px + 22px + var(--s6));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  height: 24px;
+  padding: 0 var(--s10);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  background: var(--raise);
+  color: var(--t3);
+  font-size: var(--f-meta);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.newfloat:hover {
+  color: var(--t1);
+}
+
+.newfloat :deep(.anticon) {
+  font-size: var(--icon-size-sm);
+}
+
+/*
+ * 气泡上的技能标签。
+ *
+ * 发送后输入区即清空，随消息携带的技能只能在气泡上查看。字色取 `currentColor`，
+ * 不用主题灰阶：气泡底色随角色变化（本人消息为深蓝灰），固定灰阶在深色底上对比不足。
+ * 描边跟随同色，整体略微压暗，层级靠字号与透明度区分，不靠字色。
+ */
+.bskills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+.bskill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 0 var(--s6);
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  color: inherit;
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg.fresh,
+  .ldots i {
+    animation: none;
+  }
+
+  .dbgwrap {
+    transition: none;
+  }
+}
+
+.ldots {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ldots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: typing 1.2s ease-in-out infinite;
+}
+
+.ldots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.ldots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.45;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

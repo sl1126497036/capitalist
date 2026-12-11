@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-08T08:35:48.787Z",
+  "command": "CAPITALIST_TEST_CONCURRENCY=1 node scripts/run-tests.mjs",
+  "totalFailed": 0,
+  "files": {}
+}

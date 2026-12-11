@@ -1,0 +1,221 @@
+/* 面板内蒙版：绝对定位到 .chat，不遮住左栏与其他面板；面板本身 overflow:hidden，弹窗不会溢出。 */
+.gveil {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s16);
+  background: color-mix(in srgb, var(--bg-deep) 62%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.gmodal {
+  width: 460px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s10);
+  padding: var(--s16);
+  border-radius: var(--r-card);
+  background: var(--raise);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.ghead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s8);
+}
+
+.ghead h2 {
+  margin: 0;
+  font-size: var(--f-card);
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.gstep {
+  color: var(--t5);
+  font-size: var(--f-tiny);
+}
+
+.gkindrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-width: 0;
+}
+
+.gkind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--warn-chip-bg);
+  color: var(--warn-label);
+  font-size: 12px;
+}
+
+.gkind.del {
+  color: var(--bad);
+}
+
+.gwho {
+  color: var(--t5);
+  font-size: var(--f-meta);
+}
+
+.gfields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+}
+
+.gfield {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--s8);
+  align-items: start;
+}
+
+.gfield dt {
+  color: var(--t5);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+}
+
+.gfield dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gid,
+.gpath,
+.gcmd {
+  font-family: var(--mono);
+  font-size: var(--f-meta);
+  word-break: break-all;
+}
+
+.gid {
+  color: var(--t3);
+}
+
+.gpath {
+  color: var(--t1);
+}
+
+.gcmd {
+  color: var(--t4);
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--raise-2);
+}
+
+.gtext {
+  color: var(--t2);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.gdim {
+  color: var(--t6);
+  font-size: var(--f-meta);
+}
+
+.gtip {
+  margin: 0;
+  color: var(--t5);
+  font-size: var(--f-tiny);
+  line-height: 1.6;
+}
+
+.gdeny {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+}
+
+.glabel {
+  color: var(--t4);
+  font-size: var(--f-meta);
+}
+
+.gtextarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--raise-2);
+  color: var(--t1);
+  font: inherit;
+  font-size: var(--f-meta);
+  line-height: 1.6;
+}
+
+.gtextarea:focus {
+  outline: none;
+  border-color: var(--select-line);
+}
+
+.gacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s8);
+}
+
+.gbtn {
+  height: 28px;
+  padding: 0 var(--s14);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  background: var(--raise-2);
+  color: var(--t3);
+  font-size: var(--f-meta);
+  cursor: pointer;
+}
+
+.gbtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gbtn:hover:not(:disabled) {
+  color: var(--t1);
+}
+
+.gbtn.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.gbtn.ok:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+
+.gbtn.no {
+  border-color: var(--bad-line);
+  color: var(--bad);
+}
+
+.gbtn.no:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+
+.gerr {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--f-meta);
+}

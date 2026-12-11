@@ -1,0 +1,558 @@
+{
+  "plain": {
+    "question": "这一单现在到哪一步了？",
+    "reply": "收到，当前没有在跑的单。",
+    "frames": [
+      {
+        "kind": "status",
+        "text": "正在思考",
+        "from": "supervisor",
+        "reply": "<reply>"
+      },
+      {
+        "kind": "text",
+        "text": "收到，当前没有在跑的单。"
+      },
+      {
+        "kind": "done",
+        "reply": "收到，当前没有在跑的单。",
+        "display": "收到，当前没有在跑的单。",
+        "want": "",
+        "applied": ""
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "这一单现在到哪一步了？",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "answered_only"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "这一单现在到哪一步了？",
+        "reply": "收到，当前没有在跑的单。",
+        "want": "",
+        "applied": "",
+        "thread": "",
+        "from": "supervisor"
+      }
+    ]
+  },
+  "dispatch": {
+    "question": "安排一下耗时统计",
+    "reply": "我来安排。\nDO: dispatch 补一列耗时统计",
+    "replyBody": "我来安排。",
+    "done": {
+      "kind": "done",
+      "reply": "",
+      "display": "",
+      "want": "",
+      "applied": "已加入队列",
+      "directive": "<directive>"
+    },
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "安排一下耗时统计",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "supervisor_direct_inject",
+        "action": "dispatch",
+        "arg": "补一列耗时统计",
+        "text": "dispatch 补一列耗时统计",
+        "rejected": false
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "dispatched",
+        "action": "dispatch"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "安排一下耗时统计",
+        "reply": "我来安排。",
+        "want": "",
+        "applied": "已加入队列",
+        "thread": "",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "action": "dispatch",
+        "arg": "补一列耗时统计",
+        "consumed": false,
+        "confirm": true,
+        "via": "capitalist",
+        "atts": []
+      }
+    ]
+  },
+  "next": {
+    "question": "下一步要做什么",
+    "reply": "先确认口径。\nACTION: 整理接口清单",
+    "replyBody": "先确认口径。",
+    "done": {
+      "kind": "done",
+      "reply": "",
+      "display": "",
+      "want": "整理接口清单",
+      "applied": "已登记为下一步要求，下一轮生效",
+      "directive": "<directive>"
+    },
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "下一步要做什么",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "supervisor_direct_inject",
+        "action": "set-next",
+        "arg": "整理接口清单",
+        "text": "set-next 整理接口清单",
+        "rejected": false
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "queued",
+        "action": "set-next"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "下一步要做什么",
+        "reply": "先确认口径。",
+        "want": "整理接口清单",
+        "applied": "已登记为下一步要求，下一轮生效",
+        "thread": "",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "action": "set-next",
+        "arg": "整理接口清单",
+        "consumed": false,
+        "confirm": false,
+        "via": "capitalist",
+        "atts": []
+      }
+    ]
+  },
+  "preempt": {
+    "question": "被打断的问题",
+    "reason": "被更新的用户消息打断，本条消息未执行",
+    "frames": [
+      {
+        "kind": "status",
+        "text": "正在思考",
+        "from": "supervisor",
+        "reply": "<reply>"
+      },
+      {
+        "kind": "preempted",
+        "text": "被更新的用户消息打断，本条消息未执行",
+        "applied": "被更新的用户消息打断，本条消息未执行"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "被打断的问题",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "answered_only",
+        "error": "被更新的用户消息打断，本条消息未执行"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "被打断的问题",
+        "reply": "",
+        "want": "",
+        "applied": "被更新的用户消息打断，本条消息未执行",
+        "thread": "",
+        "from": "supervisor",
+        "preempted": true
+      }
+    ]
+  },
+  "quota": {
+    "question": "还有额度吗",
+    "frames": [
+      {
+        "kind": "status",
+        "text": "正在思考",
+        "from": "supervisor",
+        "reply": "<reply>"
+      },
+      {
+        "kind": "error",
+        "code": "dialog_failed",
+        "scope": "dialog",
+        "text": "额度已耗尽"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "还有额度吗",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "answered_only",
+        "error": "额度已耗尽"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "还有额度吗",
+        "reply": "额度已耗尽",
+        "want": "",
+        "applied": "",
+        "thread": "",
+        "from": "supervisor"
+      }
+    ]
+  },
+  "workerSay": {
+    "question": "补充一点要求",
+    "thread": "a",
+    "reply": "已登记到当前派单，执行中的进程随后会收到",
+    "frames": [
+      {
+        "kind": "done",
+        "reply": "",
+        "display": "",
+        "want": "",
+        "applied": "已登记到当前派单，执行中的进程随后会收到"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "补充一点要求",
+        "thread": "a",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "direct_inject",
+        "text": "补充一点要求",
+        "thread": "a",
+        "shard": "a",
+        "target": "D-1"
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "amended",
+        "thread": "a"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "补充一点要求",
+        "reply": "",
+        "want": "",
+        "applied": "已登记到当前派单，执行中的进程随后会收到",
+        "thread": "a",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "text": "补充一点要求",
+        "thread": "a",
+        "shard": "a",
+        "target": "D-1",
+        "consumed": false,
+        "hasMsgId": true
+      }
+    ],
+    "dispatch": "D-1"
+  },
+  "workerSayQueued": {
+    "question": "补充一点要求",
+    "thread": "a",
+    "reply": "已登记到当前派单，启动后一并下发",
+    "frames": [
+      {
+        "kind": "done",
+        "reply": "",
+        "display": "",
+        "want": "",
+        "applied": "已登记到当前派单，启动后一并下发"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "补充一点要求",
+        "thread": "a",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "direct_inject",
+        "text": "补充一点要求",
+        "thread": "a",
+        "shard": "a",
+        "target": "D-1"
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "amended",
+        "thread": "a"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "补充一点要求",
+        "reply": "",
+        "want": "",
+        "applied": "已登记到当前派单，启动后一并下发",
+        "thread": "a",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "text": "补充一点要求",
+        "thread": "a",
+        "shard": "a",
+        "target": "D-1",
+        "consumed": false,
+        "hasMsgId": true
+      }
+    ],
+    "dispatch": "D-1"
+  },
+  "workerSayQuote": {
+    "question": "就按这个改",
+    "thread": "a",
+    "quote": "S0-U2W-1",
+    "quote_text": "把耗时统计补上",
+    "reply": "已登记到当前派单，执行中的进程随后会收到",
+    "frames": [
+      {
+        "kind": "done",
+        "reply": "",
+        "display": "",
+        "want": "",
+        "applied": "已登记到当前派单，执行中的进程随后会收到"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "就按这个改",
+        "thread": "a",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "direct_inject",
+        "text": "就按这个改",
+        "thread": "",
+        "shard": "a",
+        "target": "D-1"
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "amended",
+        "thread": "a"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "就按这个改",
+        "reply": "",
+        "want": "",
+        "applied": "已登记到当前派单，执行中的进程随后会收到",
+        "thread": "a",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "text": "就按这个改",
+        "shard": "a",
+        "target": "D-1",
+        "lane": "a",
+        "via": "user",
+        "quote": "S0-U2W-1",
+        "quote_text": "把耗时统计补上",
+        "consumed": false,
+        "hasMsgId": true
+      }
+    ],
+    "dispatch": "D-1"
+  },
+  "workerResume": {
+    "question": "接着刚才的进度",
+    "thread": "a",
+    "reply": "这张单已经做完了。",
+    "frames": [
+      {
+        "kind": "status",
+        "text": "正在续接会话",
+        "from": "worker",
+        "reply": "<reply>"
+      },
+      {
+        "kind": "text",
+        "text": "这张单已经做完了。"
+      },
+      {
+        "kind": "done",
+        "reply": "这张单已经做完了。",
+        "display": "这张单已经做完了。",
+        "want": "",
+        "applied": ""
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "接着刚才的进度",
+        "thread": "a",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "answered_only",
+        "thread": "a"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "接着刚才的进度",
+        "reply": "这张单已经做完了。",
+        "want": "",
+        "applied": "",
+        "thread": "a",
+        "from": "worker"
+      }
+    ]
+  },
+  "amend": {
+    "question": "两单都补一下耗时统计",
+    "reply": "两单都加上。\nDO: amend 补一列耗时统计\nTARGETS: #01, #02\nWHY: #01 标题“设计稿：顶栏布局”；#02 标题“设计稿：数据表字段”",
+    "replyBody": "两单都加上。",
+    "done": {
+      "kind": "done",
+      "reply": "",
+      "display": "",
+      "want": "",
+      "applied": "已追加到 #01、#02",
+      "directive": "<directive>"
+    },
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "两单都补一下耗时统计",
+        "thread": "",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "supervisor_direct_inject",
+        "action": "amend",
+        "arg": "#01 补一列耗时统计",
+        "text": "amend #01 补一列耗时统计",
+        "rejected": false
+      },
+      {
+        "event": "supervisor_direct_inject",
+        "action": "amend",
+        "arg": "#02 补一列耗时统计",
+        "text": "amend #02 补一列耗时统计",
+        "rejected": false
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "amended",
+        "action": "amend"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "两单都补一下耗时统计",
+        "reply": "两单都加上。",
+        "want": "",
+        "applied": "已追加到 #01、#02",
+        "thread": "",
+        "from": "supervisor"
+      }
+    ],
+    "directives": [
+      {
+        "action": "amend",
+        "arg": "#01 补一列耗时统计",
+        "consumed": false,
+        "confirm": true,
+        "via": "capitalist",
+        "atts": []
+      },
+      {
+        "action": "amend",
+        "arg": "#02 补一列耗时统计",
+        "consumed": false,
+        "confirm": true,
+        "via": "capitalist",
+        "atts": []
+      }
+    ]
+  },
+  "workerSayFail": {
+    "question": "补充一点要求",
+    "thread": "a",
+    "error": "Write failed: .capitalist/ledger/direct.jsonl",
+    "frames": [
+      {
+        "kind": "done",
+        "reply": "",
+        "display": "",
+        "want": "",
+        "applied": "登记失败：Write failed: .capitalist/ledger/direct.jsonl"
+      }
+    ],
+    "events": [
+      {
+        "event": "supervisor_chat_ask",
+        "text": "补充一点要求",
+        "thread": "a",
+        "from": "user",
+        "atts": []
+      },
+      {
+        "event": "chat_settled",
+        "verdict": "amended",
+        "thread": "a",
+        "error": "Write failed: .capitalist/ledger/direct.jsonl"
+      },
+      {
+        "event": "supervisor_reply",
+        "ask": "补充一点要求",
+        "reply": "",
+        "want": "",
+        "applied": "登记失败：Write failed: .capitalist/ledger/direct.jsonl",
+        "thread": "a",
+        "from": "supervisor"
+      }
+    ],
+    "directives": []
+  }
+}

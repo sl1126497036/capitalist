@@ -1,0 +1,866 @@
+/**
+ * 一条会话的消息投影：将派单、指令、事件与工作进程输出整理为有序消息。
+ *
+ * 投影顺序即构造顺序，最后由 {@link finalize} 按时间与正文重排；
+ * 各分支只负责将自身的记录转成消息，不处理编号与去重。
+ */
+
+import {LogChunkService} from "./LogChunkService";
+import {MessageSnapshotService, ThreadMessage} from "./MessageSnapshotService";
+import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {AttachmentsRules} from "../../../model/rules/AttachmentsRules";
+import {DIRECTIVE_OUTCOME, Directive, DirectivesModel} from "../../../model/dispatch/DirectivesModel";
+import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
+import {MsgIdModel} from "../../../model/message/MsgIdModel";
+import {MqModel} from "../../../model/dispatch/MqModel";
+import {TextUtils} from "../../../kernel/util/TextUtils";
+import {TasksModel} from "../../../model/record/TasksModel";
+import {WORKER_STATUS, WorkerRecord} from "../../../model/record/WorkersModel";
+import {Dispatch} from "../../../model/record/DispatchReadsModel";
+import {MessageLogsService, LIMITS as LOGS_LIMITS} from "./MessageLogsService";
+import {MessageRenderService} from "./MessageRenderService";
+import type {WorkerLogResult, WorkerLogStep} from "../../worker/WorkerLogService";
+import {SourcesService, LIMITS as SOURCES_LIMITS} from "./SourcesService";
+import {ThreadStateService} from "../thread/ThreadStateService";
+import {IdentityService, PROC_SEGMENTS, type ProcNoScope, type ProcSegment} from "./IdentityService";
+import {statSync} from "node:fs";
+
+/*
+ * 验收面板的取材上限。判据原文与单条插话按字符截断，条数只取最近的几条：
+ * 面板用于复核，不做插话全文的备份，完整正文在同一条会话的消息里。
+ */
+const ACCEPT_LIMITS = Object.freeze({
+  acceptanceChars: 300,
+  directiveChars: 120,
+  directiveRows: 6,
+});
+
+// 工具结果在消息流里只作展开查看，超出部分截断；完整原文仍在工作进程日志里。
+const RESULT_DISPLAY_CHARS = 2_000;
+
+// 一条会话取数所需的共享上下文，由 MessageStreamService 组装一次给多条会话复用。
+export interface ThreadContext {
+  dispatches: Dispatch[];
+  workers: WorkerRecord[];
+  directives: Directive[];
+  /*
+   * 事件按归属键取行，不整表载入：记录是全局追加文件，整段读进内存既受窗口限制
+   * 又会随历史增长变慢。取到哪条由投影决定，交给记录索引按需读回。
+   */
+  eventsByDispatch: EventLookup;
+  eventsByWorker: EventLookup;
+  // 事件记录的 text 只留前 400 字，任务面板按申报 id 回查原文显示。
+  mqById: Map<string, Record<string, unknown>>;
+  triaged: Set<string>;
+  // 派单 id 到任务编号只读一次编号表，与守卫同源。
+  nos: Map<string, string>;
+  // 用户是否自己写了守卫；默认守卫下不描述守卫过程。
+  customPolicy: boolean;
+}
+
+// 事件查找：按派单 id 或进程 id 取对应归属下的全部事件，按记录顺序。
+export interface EventLookup {
+  get(key: string): Array<Record<string, unknown>>;
+}
+
+export interface ThreadMessageOptions {
+  limit?: number;
+  since?: number;
+  logTailBytes?: number;
+}
+
+// 插话记录的一条记录。
+type DirectiveRecord = ThreadContext["directives"][number];
+
+// 工作进程视图块：占位说明、工具行、思考、输出与引擎记录共用的时间轴。
+interface WorkerView {
+  worker: WorkerRecord;
+  events: ReturnType<MessageLogsService["readWorkerEvents"]>;
+  lines: string[];
+  // 过程信息归属的任务号：派单号与进程号都以任务号起头。
+  taskNo: string;
+  // 纯文本日志共用的过程号。日志没有事件边界，无法逐段取时刻，整段取进程起点一个号。
+  procNo: string;
+  t0: number;
+  t1: number;
+  span: number;
+}
+
+export class ThreadMessageProjection {
+  private readonly ctx: ThreadContext;
+  // 调用方传入的会话 id（保留原始大小写）。
+  private readonly threadId: string;
+  // 小写后的会话键，用于与进程键比对。
+  private readonly wantKey: string;
+  private readonly shard: string;
+  // 消息上标注的会话：会话 id 为空时退回进程 id，再退回 `shard:<分片>`。
+  private readonly tid: string;
+  private readonly worker: WorkerRecord | undefined;
+  private readonly nextMsgId: ReturnType<MsgIdModel["msgIdScope"]>;
+  private readonly nextProcNo: ProcNoScope;
+  private readonly opts: ThreadMessageOptions;
+  private readonly msgs: ThreadMessage[] = [];
+  // 过程块的块键分配：`过程号 + 段` 已用到的序号。块键必须是出现序而不是内容指纹，
+  // 否则记录一增长，同一块就换号重新显示。
+  private readonly segSeq = new Map<string, number>();
+  // 流式日志的工具行只从日志步骤投影；为真时记录中的 tool 事件不再重复显示。
+  private streamTools = false;
+
+  /**
+   * 选出会话对应的进程。依次按进程 id、会话键、派生链尾号、同分片最近进程匹配。
+   * threadId 本身就是进程 id 时，后面的键查找自然为空，不必先判断类型。
+   */
+  constructor(ctx: ThreadContext, threadId: string, shard: string, opts: ThreadMessageOptions = {}) {
+    this.ctx = ctx;
+    this.threadId = threadId;
+    this.opts = opts;
+    this.wantKey = threadId.trim().toLowerCase();
+    const {shard: s, lineageTail} = ThreadStateService.of().parseThreadKey(
+      threadId,
+      shard,
+      ctx.workers.map((w) => String(w.shard ?? "")),
+    );
+    this.shard = s;
+    this.worker = this.pickWorker(s, lineageTail);
+    this.tid = threadId || this.worker?.id || (s ? `shard:${s}` : "");
+    this.nextMsgId = MsgIdModel.of().msgIdScope();
+    this.nextProcNo = IdentityService.of().procNoScope();
+  }
+
+  /** 投影出这条会话的消息，按时间重排后交给出口改写。 */
+  build(): { messages: ThreadMessage[]; total: number; next_since: number } {
+    const related = this.relatedDispatches();
+    this.pushDispatchCards(related);
+    this.pushSupersedeNotices(related);
+    this.pushWorkerViewCards();
+    this.pushEventCards(related);
+    this.pushDirectiveCards();
+    this.attachReceipts();
+    return ThreadMessageProjection.finalize(this.ctx, this.msgs, this.opts, this.workerLive);
+  }
+
+  // 工作进程是否仍在写日志：运行中尾部片段要随每轮增量重发，正文才能逐行增长。
+  private workerLive = false;
+
+  private pickWorker(shard: string, lineageTail: string | undefined): WorkerRecord | undefined {
+    const workers = this.ctx.workers;
+    const byKey = [...workers]
+      .filter((w) => this.workerKey(w) === this.wantKey)
+      .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
+    const sameLineage = lineageTail
+      ? [...workers]
+        .filter((w) => {
+          if (String(w.shard ?? "").trim()) return false;
+          const d = w.dispatch ? this.ctx.dispatches.find((x) => x.id === w.dispatch) : undefined;
+          const lin = String((d as { lineage?: string } | undefined)?.lineage ?? "");
+          // 精确比尾号，不用 endsWith。
+          return lin !== "" && lin.slice(-6) === lineageTail;
+        })
+        .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0]
+      : undefined;
+    return (
+      workers.find((w) => w.id === this.threadId) ??
+      byKey ??
+      sameLineage ??
+      (shard
+        ? [...workers]
+          .filter((w) => String(w.shard ?? "").toLowerCase() === shard.toLowerCase())
+          .sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0]
+        : undefined)
+    );
+  }
+
+  // 进程所属会话键：与会话创建处使用同一份实现（laneKeyOf），不另算一份。
+  private workerKey(w: WorkerRecord): string {
+    const d = w.dispatch ? this.ctx.dispatches.find((x) => x.id === w.dispatch) : undefined;
+    return DirectiveRefRules.of().laneKeyOf({
+      shard: w.shard,
+      lineage: String((d as { lineage?: string } | undefined)?.lineage ?? "")
+    });
+  }
+
+  private dispatchKey(d: Dispatch): string {
+    return DirectiveRefRules.of().laneKeyOf({
+      shard: d.shard,
+      lineage: String((d as { lineage?: string }).lineage ?? "")
+    });
+  }
+
+  // 这条会话应包含哪些派单：有进程时按进程归属，无进程时按会话键 / 分片 / 派单 id 兼容旧链接。
+  private relatedDispatches(): Set<string> {
+    const related = new Set<string>();
+    for (const d of this.ctx.dispatches) {
+      if (this.worker) {
+        if (d.worker === this.worker.id || d.id === this.worker.dispatch) related.add(d.id);
+        continue;
+      }
+      if (this.dispatchKey(d) === this.wantKey) related.add(d.id);
+      else if (this.shard && d.shard === this.shard) related.add(d.id);
+      else if (!this.shard && d.id === this.threadId) related.add(d.id);
+    }
+    return related;
+  }
+
+  // 派单卡：一个派单一条。
+  private pushDispatchCards(related: Set<string>): void {
+    for (const d of this.ctx.dispatches) {
+      if (!related.has(d.id)) continue;
+      const dur = d.done_at ? Math.max(0, SourcesService.of().atTs(d.done_at) - SourcesService.of().atTs(d.at)) : undefined;
+      const dAtts = SourcesService.of().attachmentsOf({atts: d.atts, text: d.action});
+      const dNo = this.ctx.nos.get(d.id) ?? "";
+      /*
+       * 验收面板的取材：判据原文与尚未给出结论的插话，均随派单卡下发，
+       * 前端不再从正文解析编号条目，也不读 `/api/state` 里的检查项。
+       */
+      const acceptance = TextUtils.oneLine(String(d.acceptance ?? ""), ACCEPT_LIMITS.acceptanceChars, {ellipsis: "free"});
+      const openDirectives = DirectivesModel.of()
+        .directivesOfDispatch(this.ctx.directives, d)
+        .filter((r) => DirectiveRefRules.of().isDirectiveOpen(r))
+        .slice(-ACCEPT_LIMITS.directiveRows)
+        .map((r) => ({
+          ref: DirectiveRefRules.of().directiveShortRef(r),
+          text: TextUtils.oneLine(
+            AttachmentsRules.of().stripAttachments(String(r.text ?? "")),
+            ACCEPT_LIMITS.directiveChars,
+            {ellipsis: "free"},
+          ),
+        }));
+      // 派单卡的身份是派单 id（`19-1`），不是消息编号：派单 id 代表一个派单，不代表一条消息。
+      // 无消息号就不提供引用与复制，由前端按 `isMsgNo` 判定，这里不伪造消息号。
+      this.msgs.push({
+        id: String(d.id),
+        at: d.at,
+        role: "supervisor",
+        kind: "dispatch",
+        text: d.action,
+        tool: "",
+        cmd: d.action,
+        status: d.status,
+        thread: this.tid,
+        ...(dNo ? {no: dNo} : {}),
+        ...(dAtts.length ? {atts: dAtts} : {}),
+        ...(dur !== undefined ? {duration_sec: Math.round(dur)} : {}),
+        ...(acceptance ? {acceptance} : {}),
+        ...(openDirectives.length ? {open_directives: openDirectives} : {}),
+      });
+    }
+  }
+
+  /**
+   * 接替通知：原派单被重派成新派单后，在原派单的会话里留一条记录。
+   * 重派出来的是新派单，不与原派单共用派生链，原派单会话看不到接手方；接替关系已写在
+   * `supersedes` 上，这里按记录派生，记录改挂或归档时通知随之消失。
+   */
+  private pushSupersedeNotices(related: Set<string>): void {
+    for (const id of related) {
+      const next = this.supersederOf(id);
+      if (!next) continue;
+      /*
+       * 过程号归属原派单：这条通知挂在被接替的会话里，读的人关心的是原派单出了什么事。
+       * 时刻取接替动作发生的时间，同一原派单被接替多次时各自成一条。
+       */
+      const ms = Math.round(SourcesService.of().atTs(String(next.at ?? "")) * 1000);
+      const procNo = this.nextProcNo(this.taskNoOfRef(id), ms);
+      this.msgs.push({
+        id: this.blockOf(procNo, PROC_SEGMENTS.superseded),
+        view: true,
+        at: String(next.at ?? ""),
+        role: "supervisor",
+        kind: "verdict",
+        text: `当前派单已重派给 ${String(next.id)} 执行`,
+        tool: "",
+        cmd: "",
+        // 事件名供气泡标签取词（TermsService），与真实事件同一套取值。
+        status: "dispatch_superseded_by",
+        event: "dispatch_superseded_by",
+        thread: this.tid,
+      });
+    }
+  }
+
+  // 接替原派单的新派单：同一目标被接替多次时取记录里最后一条，与组判定规则一致。
+  private supersederOf(id: string): Dispatch | undefined {
+    let out: Dispatch | undefined;
+    for (const d of this.ctx.dispatches) {
+      if (String(d.supersedes ?? "") === id) out = d;
+    }
+    return out;
+  }
+
+  // 工作进程相关的全部视图块。
+  private pushWorkerViewCards(): void {
+    const v = this.workerView();
+    if (!v) return;
+    this.pushWorkerPlaceholder(v);
+    if (v.events.stream) {
+      // 流式日志按事件片段投影，一条一段；工具调用回到正文之间。
+      this.pushWorkerSteps(v);
+    } else {
+      // 纯文本日志没有事件边界，沿用按行切块的既有展示；工具信息在记录事件卡里。
+      this.pushThinkingBlocks(v, this.thinkSayTimes(v.t0));
+      this.pushOutputBlocks(v);
+    }
+    this.pushEngineLines(v);
+  }
+
+  /**
+   * 任务号：派单号（`110-1`）与进程号（`110-P1`）都以任务号起头，取首段即可，不必先分辨是哪一种。
+   * 取不到时返回空串，由过程号的发号入口统一补 `S0`。
+   */
+  private taskNoOfRef(ref: string): string {
+    return /^(\d+)-/.exec(String(ref ?? "").trim())?.[1] ?? "";
+  }
+
+  // 过程块身份：过程号定归属与时刻，块键取该过程号内同段的出现序。
+  private blockOf(procNo: string, seg: ProcSegment): string {
+    const key = `${procNo}\u0000${seg}`;
+    const n = (this.segSeq.get(key) ?? 0) + 1;
+    this.segSeq.set(key, n);
+    return IdentityService.of().blockId(procNo, seg, n);
+  }
+
+  // 工作进程视图：日志解析结果加时间窗，供各类块共用。
+  private workerView(): WorkerView | null {
+    const worker = this.worker;
+    if (!worker) return null;
+    const events = MessageLogsService.of().readWorkerEvents(worker.log, this.opts.logTailBytes);
+    this.streamTools = events.stream && events.steps.some((s) => s.kind === "tool");
+    const lines = events.text;
+    const relatedDispatch = this.ctx.dispatches.find((d) => d.id === worker.dispatch);
+    const taskNo = this.taskNoOfRef(String(worker.dispatch ?? "") || String(worker.id ?? ""));
+    const t0 = SourcesService.of().atTs(worker.started_at) || SourcesService.of().atTs(relatedDispatch?.at) || Date.now() / 1000;
+    const logTouched = ((): number => {
+      try {
+        return statSync(worker.log).mtimeMs / 1000;
+      } catch {
+        return 0;
+      }
+    })();
+    const t1 = relatedDispatch?.done_at
+      ? SourcesService.of().atTs(relatedDispatch.done_at)
+      : logTouched > 0
+        ? logTouched
+        : SourcesService.of().atTs(worker.heartbeat_at) || t0 + lines.length;
+    return {worker, events, lines, taskNo, procNo: this.nextProcNo(taskNo, Math.round(t0 * 1000)), t0, t1, span: Math.max(t1 - t0, 1)};
+  }
+
+  // 日志与工具行均无内容时给一条占位，说明进程是仍在运行还是已经结束。
+  private pushWorkerPlaceholder(v: WorkerView): void {
+    if (v.lines.length > 0 || v.events.tools.length > 0 || v.events.steps.length > 0) return;
+    const live = v.worker.status === WORKER_STATUS.running || v.worker.status === WORKER_STATUS.starting;
+    const idle = LogChunkService.of().logIdleSec(v.worker.log);
+    const fresh = Number.isFinite(idle) && idle < LOGS_LIMITS.freshLogSec;
+    this.msgs.push({
+      id: this.blockOf(v.procNo, PROC_SEGMENTS.empty),
+      view: true,
+      at: new Date(v.t1 * 1000).toISOString(),
+      role: "worker",
+      kind: "tool",
+      text: live
+        ? fresh
+          ? "进程运行中，正在输出"
+          : `进程运行中，日志 ${Math.round(idle)} 秒前更新`
+        : "进程已结束，无输出文本，日志仅含宿主运行记录",
+      tool: "",
+      cmd: "",
+      status: v.worker.status,
+      thread: this.tid,
+      lines: 0,
+    });
+  }
+
+  /**
+   * 流式日志的步骤投影：正文、思考、工具各一条，按日志顺序生成。时间取事件自带时刻，
+   * 缺失时用进程起点加序号兜底；工具结果挂到调用行上。块身份在这里统一分配：同一条
+   * 事件的各段共用同一个过程号，段内再按出现序编号。
+   */
+  private pushWorkerSteps(v: WorkerView): void {
+    // 进程状态决定增量是否补发尾部；一次投影里只取一次，供 finalize 使用。
+    this.workerLive = v.worker.status === WORKER_STATUS.running || v.worker.status === WORKER_STATUS.starting;
+    const results = new Map<string, WorkerLogResult>();
+    for (const r of v.events.results) if (r.toolId) results.set(r.toolId, r);
+    // 同一事件切出的各段时刻相同，共用一个过程号；时刻一变就换下一条过程记录。
+    let procNo = "";
+    let lastMs = -1;
+    v.events.steps.forEach((s: WorkerLogStep, i: number) => {
+      const ms = s.at > 0 ? s.at : Math.round(v.t0 * 1000) + i + 1;
+      if (ms !== lastMs) {
+        lastMs = ms;
+        procNo = this.nextProcNo(v.taskNo, ms);
+      }
+      const at = new Date(ms).toISOString();
+      if (s.kind === "tool") {
+        this.pushStepTool(v, s, at, this.blockOf(procNo, PROC_SEGMENTS.tool), results);
+      } else {
+        const seg = s.kind === "text" ? PROC_SEGMENTS.output : PROC_SEGMENTS.thinking;
+        this.pushStepBody(v, s, at, this.blockOf(procNo, seg));
+      }
+    });
+  }
+
+  // 正文与思考：同一套字段，只有类型与块身份不同。
+  private pushStepBody(v: WorkerView, s: WorkerLogStep, at: string, id: string): void {
+    const kind = s.kind === "text" ? "output" : "thinking";
+    const body = String(s.text ?? "");
+    this.msgs.push({
+      id,
+      view: true,
+      at,
+      role: "worker",
+      kind,
+      text: body,
+      tool: "",
+      cmd: "",
+      status: v.worker.status,
+      thread: this.tid,
+      lines: body.split("\n").filter((x) => x.trim() !== "").length,
+      seg: true,
+    });
+  }
+
+  // 工具行走单独字段；只在有结果时标状态，避免把被拒绝或仍在执行的工具行一律标成进行中。
+  private pushStepTool(v: WorkerView, s: WorkerLogStep, at: string, id: string, results: Map<string, WorkerLogResult>): void {
+    const r = s.toolId ? results.get(s.toolId) : undefined;
+    // 编排物料的读取结果只留在工作进程日志里，正文不进界面。
+    const result = !s.internal && r ? TextUtils.clipText(r.text, RESULT_DISPLAY_CHARS) : "";
+    const resultAt = r && r.at > 0 ? new Date(r.at).toISOString() : "";
+    this.msgs.push({
+      id,
+      view: true,
+      at,
+      role: "worker",
+      kind: "tool",
+      text: s.brief || s.tool || "工具调用",
+      tool: s.tool ?? "",
+      cmd: s.cmd ?? "",
+      status: r ? (r.ok ? "ok" : "bad") : "",
+      thread: this.tid,
+      ...(result
+        ? {
+          result,
+          result_lines: r!.lines,
+          ...(resultAt ? {result_at: resultAt} : {}),
+          ...(r!.truncated ? {result_truncated: true} : {}),
+        }
+        : {}),
+    });
+  }
+
+  // 插话时刻：只认指向本派单或本进程的插话，用于切分思考块。
+  private thinkSayTimes(t0: number): number[] {
+    const worker = this.worker;
+    if (!worker) return [];
+    return this.ctx.directives
+      .filter((d) => {
+        const target = String(d.target ?? "");
+        const from = String(d.thread ?? "");
+        if (target) return target === String(worker.dispatch ?? "") || target === String(worker.id ?? "");
+        return Boolean(from) && from === String(worker.id ?? "");
+      })
+      .map((d) => d.at_ts)
+      .filter((t) => t > t0)
+      .sort((a, b) => a - b);
+  }
+
+  // 思考按“用户插话”切块：同一次插话区间内的推理合并，越过一次插话才另起一块。
+  private pushThinkingBlocks(v: WorkerView, sayTimes: number[]): void {
+    if (v.events.thinking.length === 0) return;
+    const blocks: { at: number; body: string[] }[] = [];
+    v.events.thinking.forEach((body, i) => {
+      // 思考段无时间戳，按段序号在 t0..t1 之间插值；首段晚于 t0，让“启动进程”稳定排在前。
+      const at = v.t0 + (v.span * (i + 1)) / (v.events.thinking.length + 1);
+      // 已经越过几次插话，就属于第几块。
+      const idx = sayTimes.filter((t) => t < at).length;
+      while (blocks.length <= idx) blocks.push({at, body: []});
+      const block = blocks[idx]!;
+      if (block.body.length === 0) block.at = at;
+      block.body.push(body);
+    });
+    blocks.forEach((block) => {
+      if (block.body.length === 0) return;
+      const body = block.body.join("\n");
+      // 思考块不是消息：身份由过程号加段与块序组成，界面不显示编号、不提供引用。
+      // 块序由插话切分的位置决定，只随插话增加而增长；块上插值出来的 `at` 随日志长度变化，
+      // 用插值时刻当身份会让同一块在每次重建时换号。
+      this.msgs.push({
+        id: this.blockOf(v.procNo, PROC_SEGMENTS.thinking),
+        view: true,
+        at: new Date(block.at * 1000).toISOString(),
+        role: "worker",
+        kind: "thinking",
+        text: body,
+        tool: "",
+        cmd: "",
+        status: v.worker.status,
+        thread: this.tid,
+        lines: body.split("\n").length,
+      });
+    });
+  }
+
+  // 输出块：按行切块后投影，块序即切块结果的顺序。
+  private pushOutputBlocks(v: WorkerView): void {
+    const chunks = LogChunkService.of().chunkWorkerLines(v.lines);
+    let offset = 0;
+    for (const block of chunks) {
+      const at = v.t0 + (v.span * (offset + block.length)) / (v.lines.length + 1);
+      // 输出块不是消息：身份由过程号加段与块序组成。块序取切块结果的位置而非块首行偏移：
+      // 日志只追加不改写，前面各块的行数固定，块序因此可复现，编号也读得出来。
+      this.msgs.push({
+        id: this.blockOf(v.procNo, PROC_SEGMENTS.output),
+        view: true,
+        at: new Date(at * 1000).toISOString(),
+        role: "worker",
+        kind: "output",
+        text: block.join("\n"),
+        tool: "",
+        cmd: "",
+        status: v.worker.status,
+        thread: this.tid,
+        lines: block.length,
+      });
+      offset += block.length;
+    }
+  }
+
+  // 引擎记录：宿主的调试行，默认折叠。整段只有一块，块键恒为 1。
+  private pushEngineLines(v: WorkerView): void {
+    if (v.events.debug.length === 0) return;
+    this.msgs.push({
+      id: this.blockOf(v.procNo, PROC_SEGMENTS.engine),
+      view: true,
+      at: new Date(v.t1 * 1000).toISOString(),
+      role: "worker",
+      kind: "engine",
+      text: v.events.debug.join("\n"),
+      tool: "",
+      cmd: "",
+      status: v.worker.status,
+      thread: this.tid,
+      lines: v.events.debug.length,
+      hidden: v.events.hidden,
+    });
+  }
+
+  // 事件归属任务号：申报答复按被答复的那条申报取，其余按事件上的派单或本会话的派单取。
+  private eventTaskNo(e: Record<string, unknown>): string {
+    const fromMsg = MsgIdModel.of().msgTaskNo(String(e.msg ?? ""));
+    if (fromMsg) return fromMsg;
+    const d = String(e.dispatch ?? e.target ?? "");
+    const byNo = this.ctx.nos.get(d);
+    if (byNo) return String(byNo);
+    const direct = TasksModel.of().taskNoOfDispatchId(d);
+    if (direct) return String(direct);
+    return String(TasksModel.of().taskNoOfDispatchId(String(this.worker?.dispatch ?? "")) || "S0");
+  }
+
+  // 事件卡：工具事件单独成条，其余按裁决文本投影，无文本的丢弃。
+  private pushEventCards(related: Set<string>): void {
+    const picked = new Set<Record<string, unknown>>();
+    for (const id of related) {
+      for (const e of this.ctx.eventsByDispatch.get(id) ?? []) picked.add(e);
+    }
+    if (this.worker) {
+      for (const e of this.ctx.eventsByWorker.get(this.worker.id) ?? []) picked.add(e);
+    }
+    // 回报正文与申报正文是同一份内容的两种记录；申报已显示时不再单列回报。
+    const reported = [...picked]
+      .filter((e) => String(e.event ?? e.kind ?? "") === "mq_message")
+      .map((e) => TextUtils.bodyKey(e.text ?? ""))
+      .filter((b) => b !== "");
+    // 申报消息号：回报事件携带消息编号时按身份对账，不必比正文。
+    const reportedIds = new Set(
+      [...picked]
+        .filter((e) => String(e.event ?? e.kind ?? "") === "mq_message")
+        .map((e) => String(e.id ?? ""))
+        .filter((id) => id !== ""),
+    );
+    for (const e of picked) {
+      const name = String(e.event ?? e.kind ?? "");
+      if (name === "tool") {
+        // 流式日志里的工具调用（含结果）已经按步骤显示，记录事件只作守卫记录，不再重复。
+        if (!this.streamTools) this.pushToolEvent(e);
+        continue;
+      }
+      if (name === "dispatch_open") continue;
+      if (this.reportEchoed(e, reported, reportedIds)) continue;
+      this.pushVerdictEvent(e, name);
+    }
+  }
+
+  // 记录里的工具事件：只有纯文本日志会走到这里。
+  private pushToolEvent(e: Record<string, unknown>): void {
+    const t = MessageRenderService.of().toolSummary(e);
+    const ms = Math.round(SourcesService.of().atTs(String(e.at ?? "")) * 1000);
+    const procNo = this.nextProcNo(this.eventTaskNo(e), ms);
+    this.msgs.push({
+      id: this.blockOf(procNo, PROC_SEGMENTS.tool),
+      view: true,
+      at: String(e.at ?? ""),
+      role: "worker",
+      kind: "tool",
+      text: t.text,
+      tool: String(e.tool ?? ""),
+      cmd: t.cmd,
+      status: String(e.decision ?? ""),
+      thread: this.tid,
+    });
+  }
+
+  /**
+   * 回报已被同一次上报的申报覆盖时不再显示。
+   *
+   * 优先按身份：上报时入队拿到消息号，回报事件携带消息编号（`msg`），命中即丢，与正文是否一致无关。
+   * 旧记录没有 `msg` 字段，退回正文键前缀比对——申报事件的正文落盘只留 400 字（见
+   * `MqService.recordMqMessage`），长回报的键只剩前半段，截断侧才是前缀；只判一个方向在
+   * 正文超过 400 字时必然落空，两个方向都判，与截断长度解耦。
+   */
+  private reportEchoed(
+    e: Record<string, unknown>,
+    reported: string[],
+    reportedIds: Set<string>,
+  ): boolean {
+    if (String(e.event ?? e.kind ?? "") !== "dispatch_reported") return false;
+    const msg = String(e.msg ?? "");
+    if (msg) return reportedIds.has(msg);
+    const note = TextUtils.bodyKey(e.note ?? e.text ?? "");
+    if (note.length < 30) return false;
+    return reported.some((b) => b.length >= 30 && (b.startsWith(note) || note.startsWith(b)));
+  }
+
+  // 裁决卡：身份与监工事件流同源，自带消息号优先，可引用事件补号，其余按过程块。
+  private pushVerdictEvent(e: Record<string, unknown>, name: string): void {
+    const text = MessageRenderService.of().verdictText(e, this.ctx.mqById, this.ctx.nos, {customPolicy: this.ctx.customPolicy});
+    if (!text.trim()) return;
+    const ref = IdentityService.of().eventRef(e, {
+      taskNo: this.eventTaskNo(e),
+      nextId: this.nextMsgId,
+      nextProcNo: this.nextProcNo,
+    });
+    /*
+     * 方向按事件来源定：申报与完成回报都是工作进程写的，归工作进程一侧；其余事件是监工自己的
+     * 裁决与播报。申报带编号，仍按方向段 `W2S` 复核一次；回报没有编号，来源即方向。
+     */
+    const inbound =
+      (name === "mq_message" && MsgIdModel.of().msgDirection(String(e.id ?? "")) === "W2S") ||
+      name === "dispatch_reported";
+    // 答复先记住所答的申报，申报卡的尾标按答复编号回指（见 attachReceipts）。
+    if (name === "mq_triage" && String(e.msg ?? "") !== "") {
+      this.receiptsOf.set(String(e.msg), ref.id);
+    }
+    this.msgs.push({
+      id: ref.id,
+      ...(ref.view ? {view: true} : {}),
+      at: String(e.at ?? ""),
+      role: inbound ? "worker" : "supervisor",
+      kind: "verdict",
+      text,
+      tool: "",
+      cmd: "",
+      // 申报带受理状态；其余事件的状态码由各自字段表达，不在这里重复事件名。
+      status: name === "mq_message" ? this.mqStatus(e) : "",
+      event: name,
+      // 申报的类型（`question` / `done` 等）：同一条 `mq_message` 既承载提问也承载回报，
+      // 两者都是工作进程的申报，类型只作抬头标签，不改变方向。
+      ...(name === "mq_message" ? {mqkind: String(e.kind ?? "")} : {}),
+      thread: this.tid,
+    });
+  }
+
+  // 申报 id -> 答复消息编号；同一申报有多条答复时以后到的为准。
+  private readonly receiptsOf = new Map<string, string>();
+
+  /*
+   * 把答复编号挂到申报卡上。
+   *
+   * 答复与申报分属两个事件，投影时先产出答复再回头补号：申报先显示也不会丢指向。
+   */
+  private attachReceipts(): void {
+    if (this.receiptsOf.size === 0) return;
+    for (const m of this.msgs) {
+      if (m.event !== "mq_message") continue;
+      const receipt = this.receiptsOf.get(m.id);
+      if (receipt) m.receipt = receipt;
+    }
+  }
+
+  // 申报的受理状态：规则在模型层，与监工面板同一规则。
+  private mqStatus(e: Record<string, unknown>): string {
+    return MqModel.of().receiptState(e, this.ctx.triaged.has(String(e.id ?? "")));
+  }
+
+  // 一条插话可能归属的会话键：分片、会话 id 与目标派单的派生链均算。
+  private directiveKeys(r: { thread?: unknown; shard?: unknown; target?: unknown; lineage?: unknown }): Set<string> {
+    const keys = new Set<string>();
+    const thread = String(r.thread ?? "").trim();
+    const target = String(r.target ?? "").trim();
+    const lineage = String(r.lineage ?? "").trim();
+    const rshard = String(r.shard ?? "").trim();
+    if (rshard) keys.add(`shard:${rshard.toLowerCase()}`);
+    if (thread) {
+      keys.add(thread);
+      const w = this.ctx.workers.find((x) => x.id === thread);
+      if (w) keys.add(this.workerKey(w));
+    }
+    if (!target && !lineage && !rshard) return keys;
+    for (const d of this.ctx.dispatches) {
+      const dl = String((d as { lineage?: string }).lineage ?? "");
+      if (target && target !== d.id && target !== String(d.worker ?? "")) continue;
+      if (lineage && lineage !== dl) continue;
+      if (rshard && String(d.shard ?? "") !== rshard) continue;
+      keys.add(this.dispatchKey(d));
+      if (d.worker) keys.add(String(d.worker));
+    }
+    if (rshard) {
+      for (const d of this.ctx.dispatches) {
+        if (String(d.shard ?? "") === rshard) keys.add(this.dispatchKey(d));
+      }
+      // 分片上可能暂时无在册派单，会话键仍要能认领落在该分片上的插话。
+      keys.add(DirectiveRefRules.of().laneKeyOf({shard: rshard}));
+    }
+    return keys;
+  }
+
+  /**
+   * 气泡上的状态文案。状态与文案同源：状态决定气泡上的短词，文案只作悬停提示；
+   * 两者分头计算会让一条已送达的记录带上一句待送达的原因。
+   */
+  private deliveryLabel(r: DirectiveRecord): string {
+    const delivery = IdentityService.of().directiveDelivery(r);
+    if (delivery === "bad") return "未投递，所属派单已终结";
+    if (delivery === "ok") {
+      const base = String(r.consumed_via ?? "") === "hook" ? "已送达执行中的进程" : "已并入派单";
+      const outcome = String(r.outcome ?? "");
+      const tail =
+        outcome === DIRECTIVE_OUTCOME.done
+          ? " | 已执行"
+          : outcome === DIRECTIVE_OUTCOME.not_mine
+            ? " | 不属于本任务"
+            : outcome === DIRECTIVE_OUTCOME.blocked
+              ? " | 卡住"
+              : r.delivered === true
+                ? " | 待完结"
+                : "";
+      return base + tail;
+    }
+    const targetId = String(r.target ?? "");
+    const td = targetId ? this.ctx.dispatches.find((x) => String(x.id) === targetId) : undefined;
+    const ts = String(td?.status ?? "");
+    if (!td) return "已登记，随归属派单带入";
+    if (ts === DISPATCH_STATUS.open) return "随派单启动带入";
+    if (ts === DISPATCH_STATUS.claimed || ts === DISPATCH_STATUS.reported || ts === DISPATCH_STATUS.review)
+      return "已登记，进程下一次动作时送达";
+    return "待补投递";
+  }
+
+  // 插话气泡：收件人为工作进程、且确实送达的发言改写为转告表述，用户发言与未送达的保留原文。
+  private pushDirectiveCards(): void {
+    for (const r of this.ctx.directives) {
+      const keys = this.directiveKeys(r);
+      // 归属无法确定且无匹配项的记录不显示。
+      if (keys.size === 0) continue;
+      if (!keys.has(this.threadId) && !keys.has(this.wantKey) && !keys.has(this.tid)) continue;
+      const took = r.consumed === true ? String((r as { consumed_by?: unknown }).consumed_by ?? "").trim() : "";
+      const tookNo = took ? this.ctx.nos.get(took) ?? "" : "";
+      // 收件人为工作进程的发言是调度指令，不直接展示，界面改为转告表述。
+      // 用户发言（audience 默认）保留原文，改写会失真。
+      const toWorker = r.audience === "worker";
+      const body = String(r.text ?? "");
+      const delivery = IdentityService.of().directiveDelivery(r);
+      // 身份按来源取：监工记录用自身编号（`id`，方向 `S`），用户发言使用对应的用户消息编号
+      // （`msg_id`，方向 `U2W` / `U2S`）。两者均须为消息编号形态；旧记录两者均不合规
+      // 时按过程块处理，界面不显示编号、不提供引用，避免将内容指纹当作消息编号。
+      const dirMsgId = [String(r.id ?? "").trim(), String(r.msg_id ?? "").trim()].find((x) => MsgIdModel.of().isMsgNo(x)) ?? "";
+      const dirQuote = String((r as { quote?: unknown }).quote ?? "").trim();
+      const dirQuoteText = String((r as { quote_text?: unknown }).quote_text ?? "").trim();
+      const atts = SourcesService.of().attachmentsOf(r);
+      // 缺号的旧记录按过程块处理：归属取所指向的派单，取不到时归监工面板。
+      let id = dirMsgId;
+      if (!id) {
+        // 缺时刻的老记录取 0，过程号照常稳定。
+        const sec = SourcesService.of().atTs(String(r.at ?? "")) || Number(r.at_ts ?? 0);
+        id = this.blockOf(this.nextProcNo(this.taskNoOfRef(String(r.target ?? "")), Math.round(sec * 1000)), PROC_SEGMENTS.say);
+      }
+      this.msgs.push({
+        id,
+        ...(dirMsgId ? {} : {view: true}),
+        ...(dirQuote ? {quote: dirQuote} : {}),
+        ...(dirQuote && dirQuoteText ? {quote_text: dirQuoteText} : {}),
+        at: String(r.at ?? ""),
+        role: (r as { via?: unknown }).via === "capitalist" ? "supervisor" : "user",
+        kind: "say",
+        /*
+         * 转告口吻只用于真的送到工作进程的记录。被判未送达（所属派单已终结、无人领取）的插话
+         * 仍写“已转告工作进程”，会让读者以为工作进程收到了答复，实际没有；未送达的插话按原文显示，
+         * 未送达由状态码说明。
+         */
+        text: toWorker && delivery !== "bad" ? `已转告工作进程：${body}` : body,
+        tool: "",
+        cmd: "",
+        status: this.deliveryLabel(r),
+        delivery,
+        audience: toWorker ? "worker" : "user",
+        ...(tookNo ? {no: tookNo} : {}),
+        thread: this.tid,
+        ...(atts.length ? {atts} : {}),
+      });
+    }
+  }
+
+  // 去重与增量的正文归一：去掉附件行与全部空白，只比内容。
+  // 同一句话既在派单正文里又在插话里时只留插话。
+  // 只处理“派单 X 追加内容”一种情形，正文太短不判，避免将正常事件卡误删。
+  private static dropEchoedAmends(msgs: ThreadMessage[]): ThreadMessage[] {
+    const saidBodies = msgs
+      .filter((m) => (m.role === "user" || m.role === "supervisor") && m.kind === "say")
+      .map((m) => TextUtils.bodyKey(m.text))
+      .filter((s) => s.length > 0);
+    return msgs.filter((m) => {
+      if (m.kind !== "verdict") return true;
+      const text = String(m.text ?? "");
+      if (!/^派单 \S+ 追加内容/.test(text)) return true;
+      const body = TextUtils.bodyKey(
+        text.replace(/^派单 \S+ 追加内容(?:（未给出正文）)?[：:]?/, ""),
+      );
+      if (body.length < 8) return true;
+      return !saidBodies.some((saidBody) => saidBody.startsWith(body));
+    });
+  }
+
+  // 收尾：排序、去重、筛空、按游标取增量、截断上限，再统一过一遍出口改写。
+  private static finalize(
+    ctx: ThreadContext,
+    msgs: ThreadMessage[],
+    opts: ThreadMessageOptions,
+    live: boolean,
+  ): { messages: ThreadMessage[]; total: number; next_since: number } {
+    // 时间取真实事件时刻；同一毫秒的片段按生成顺序排列，不用正文比较决定先后。
+    const order = new Map(msgs.map((m, i) => [m, i] as const));
+    msgs.sort((a, b) => SourcesService.of().atTs(a.at) - SourcesService.of().atTs(b.at) || (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const nonEmpty = ThreadMessageProjection.dropEchoedAmends(msgs).filter((m) => m.text.trim() !== "");
+    const total = nonEmpty.length;
+    const sinceTs = opts.since !== undefined && Number.isFinite(opts.since) && opts.since > 0 ? opts.since : 0;
+    // 消息时间全部取自事件，可直接按游标取增量；工具行还看结果时刻，结果晚到也能补发。
+    // 运行中还要把最后一个事件的片段整段带上：片段正文还在增长，仅靠游标会停在半句话中间。
+    const maxAt = nonEmpty.reduce((v, m) => Math.max(v, SourcesService.of().atTs(m.at)), 0);
+    const fresh = sinceTs > 0
+      ? nonEmpty.filter((m) =>
+        (m.kind === "tool" && Boolean(m.result_at) && SourcesService.of().atTs(m.result_at) > sinceTs)
+        || SourcesService.of().atTs(m.at) > sinceTs
+        || (live && SourcesService.of().atTs(m.at) === maxAt))
+      : nonEmpty;
+    const limit = Math.min(Math.max(opts.limit ?? 400, 1), 2000);
+    const limited = fresh.length > limit ? fresh.slice(fresh.length - limit) : fresh;
+    // 所有消息对象统一交给 maskThreadMessage 改写一次，字段规则集中在一处维护。
+    // 上游分支只负责构造消息，不各自处理编号。
+    const messages = limited.map((m) => MessageRenderService.of().maskThreadMessage(m, ctx.nos));
+    // 游标只前进不后退，无新增时停在调用方传入的 since。
+    let nextSince = sinceTs;
+    for (const m of messages) {
+      // 工具行按结果时刻推进游标，避免结果已下发的行每轮重复补发。
+      const ts = Math.max(SourcesService.of().atTs(m.at), SourcesService.of().atTs(m.result_at));
+      if (ts > nextSince) nextSince = ts;
+    }
+    return {messages, total, next_since: nextSince};
+  }
+}

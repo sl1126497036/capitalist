@@ -1,0 +1,76 @@
+<div v-if="files.length || uploading || uploadFails.length" class="attachbar">
+  <div v-for="(a, i) in files" :key="a.path" class="athumb">
+    <img :src="a.url" :alt="a.name"/>
+    <span class="adel">
+      <button class="xclose" type="button" :aria-label="t('移除这张附件')"
+              @click="remove(i)">×</button>
+    </span>
+  </div>
+  <span v-if="uploading" class="aupload">{{ t("上传中，完成后可发送") }}</span>
+  <span v-if="uploadFails.length" class="aupload bad" role="alert">
+    {{ t("{n} 张上传失败", {n: uploadFails.length}) }}
+    <button class="uret" type="button" @click="retryUploads">{{ t("重试") }}</button>
+  </span>
+</div>
+
+<Teleport to="body">
+  <div
+    v-if="zoom"
+    class="zoombox"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="t('附件预览')"
+    @click.self="closeZoom"
+    @wheel.stop
+  >
+    <div ref="zoomStage" class="zstage" @click="onZoomBlank" @wheel="onZoomWheel">
+      <div v-if="zoomFail" class="zerr" role="alert">
+        <FileImageOutlined aria-hidden="true"/>
+        <p class="zerr-t">{{ t("图片加载失败") }}</p>
+        <p class="zerr-p">{{ zoomItem?.path || zoomItem?.name }}</p>
+        <p class="zerr-h">{{ t("附件可能已被清理，或暂时无法读取。") }}</p>
+        <button class="zretry" type="button" @click.stop="retryZoom">{{ t("重试") }}</button>
+      </div>
+      <img
+        v-else
+        :src="zoomSrc"
+        :alt="zoomItem?.name || ''"
+        :style="zoomSize.w ? { width: `${zoomSize.w}px`, height: `${zoomSize.h}px` } : null"
+        @load="onZoomLoad"
+        @error="onZoomError"
+      />
+    </div>
+    <button
+      v-if="zoomCount > 1"
+      class="znav prev"
+      type="button"
+      :aria-label="t('上一张')"
+      @click.stop="stepZoom(-1)"
+    >
+      <LeftOutlined aria-hidden="true"/>
+    </button>
+    <button
+      v-if="zoomCount > 1"
+      class="znav next"
+      type="button"
+      :aria-label="t('下一张')"
+      @click.stop="stepZoom(1)"
+    >
+      <RightOutlined aria-hidden="true"/>
+    </button>
+    <div class="zbar">
+      <span class="zname">{{ zoomItem?.name || zoomItem?.path }}</span>
+      <span v-if="zoomCount > 1" class="zidx">{{ zoom.i + 1 }} / {{ zoomCount }}</span>
+      <span v-if="zoomSize.w" class="zctrl">
+        <button type="button" :aria-label="t('缩小')" @click.stop="stepScale(1 / 1.25)">−</button>
+        <button type="button" class="zpct" :aria-label="t('恢复初始大小')"
+                @click.stop="resetScale">{{ zoomPct }}%</button>
+        <button type="button" :aria-label="t('放大')" @click.stop="stepScale(1.25)">+</button>
+      </span>
+      <span class="zclose">
+        <button class="xclose" type="button" :aria-label="t('关闭预览（Esc）')"
+                @click="closeZoom">×</button>
+      </span>
+    </div>
+  </div>
+</Teleport>

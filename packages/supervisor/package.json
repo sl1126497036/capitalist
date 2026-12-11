@@ -1,6 +1,6 @@
 {
   "name": "capitalist",
-  "version": "0.1.52",
+  "version": "1.0.1",
   "description": "Supervise long-running AI tasks from outside the model: guards (redlines and local boundaries), task trees, ledgers, and a review queue.",
   "license": "Apache-2.0",
   "author": {
@@ -31,20 +31,20 @@
   "engines": {
     "node": ">=18.17"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "dist/Capitalist.js",
+  "types": "dist/Capitalist.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "require": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/Capitalist.d.ts",
+      "require": "./dist/Capitalist.js",
+      "default": "./dist/Capitalist.js"
     },
     "./package.json": "./package.json"
   },
   "bin": {
-    "capitalist": "dist/cli/main.js",
-    "cap": "dist/cli/main.js",
-    "capitalist-hook": "dist/agent/main.js"
+    "capitalist": "dist/api/cli/CliEntry.js",
+    "cap": "dist/api/cli/CliEntry.js",
+    "capitalist-hook": "dist/adapter/agent/HookEntry.js"
   },
   "files": [
     "dist",
@@ -70,10 +70,15 @@
     "build:dist": "npm run build && npm run build:web && npm run verify:package",
     "watch": "tsc -p tsconfig.json --watch",
     "test": "npm run build && node scripts/run-tests.mjs",
+    "test:one": "node scripts/run-tests.mjs",
+    "test:baseline": "node scripts/collect-test-baseline.mjs --check",
+    "test:baseline:update": "node scripts/collect-test-baseline.mjs",
+    "test:style:baseline": "node scripts/collect-style-baseline.mjs --check",
+    "test:style:baseline:update": "node scripts/collect-style-baseline.mjs",
     "verify:package": "node scripts/verify-package.mjs",
     "prepack": "npm run build:dist",
     "prepare": "npm run build",
-    "postinstall": "node dist/cli/postinstall.js"
+    "postinstall": "node dist/api/cli/PostinstallCommand.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

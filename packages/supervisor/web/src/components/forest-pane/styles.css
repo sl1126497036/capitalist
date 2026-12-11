@@ -2,6 +2,11 @@
  * 面板尺寸固定为 min(1200px, 94vw) × min(880px, 88vh)，森林在内部滚动；
  * 多棵树纵向堆叠，横向并排会压窄每棵树。
  */
+/*
+ * 遮罩不用 backdrop-filter：会盖住整个视口，底层每次重绘（左栏 5 秒轮询、状态点脉冲、
+ * 回复呼吸动画）均要重算一遍全屏模糊，面板停留时 CPU 会被一直拉高。
+ * 遮罩色本身已足够不透明，去掉模糊不影响可读性。
+ */
 .fv-veil {
   position: fixed;
   inset: 0;
@@ -11,7 +16,6 @@
   justify-content: center;
   padding: var(--s16);
   background: var(--veil);
-  backdrop-filter: blur(2px);
 }
 
 .fv-panel {
@@ -32,6 +36,7 @@
   align-items: flex-start;
   gap: var(--s16);
 }
+
 .fv-hl {
   flex: 1 1 auto;
   min-width: 0;
@@ -39,22 +44,26 @@
   flex-direction: column;
   gap: 2px;
 }
+
 .fv-hl h2 {
   margin: 0;
   font-size: var(--f-card);
   font-weight: 600;
   color: var(--t1);
 }
+
 .fv-sub {
   margin: 0;
   font-size: var(--f-meta);
   color: var(--t4);
 }
+
 .fv-actions {
   display: flex;
   align-items: center;
   gap: var(--s6);
 }
+
 .fv-ghost,
 .fv-x {
   display: inline-flex;
@@ -70,15 +79,18 @@
   font-size: var(--f-meta);
   cursor: pointer;
 }
+
 .fv-ghost:hover,
 .fv-x:hover {
   color: var(--t1);
   border-color: var(--line-soft);
 }
+
 .fv-ghost:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
 .fv-x {
   width: 22px;
   padding: 0;
@@ -95,6 +107,7 @@
   font-size: 10px;
   color: var(--t5);
 }
+
 .fv-lg {
   display: inline-flex;
   align-items: center;
@@ -107,25 +120,32 @@
   border-radius: 50%;
   background: var(--t8);
 }
+
 .fv-dot.running {
   background: var(--accent-2);
 }
+
 .fv-dot.queued {
   background: var(--t5);
 }
+
 .fv-dot.waiting {
   background: var(--violet);
 }
+
 .fv-dot.review {
   background: var(--orange);
 }
+
 .fv-dot.done {
   background: var(--ok);
 }
+
 .fv-dot.failed {
   background: var(--bad);
 }
-.fv-dot.closed {
+
+.fv-dot.canceled {
   background: var(--t8);
 }
 
@@ -141,6 +161,7 @@
   font-size: var(--f-meta);
   line-height: 1.55;
 }
+
 .fv-err {
   border-color: var(--bad-line);
   background: var(--bad-bg);
@@ -156,6 +177,7 @@
   flex-direction: column;
   gap: var(--s10);
 }
+
 .fv-hint,
 .fv-empty {
   margin: var(--s16) 0;
@@ -169,8 +191,8 @@
  * 溢出留在树内，不越出边框。
  * 同时作为容器查询的参照，组按树宽选择每行列数。
  *
- * `flex: 0 0 auto` 不能省：`overflow-x: auto` 把树变成滚动容器后，纵向 overflow 一并成 auto，
- * flex 子项的自动最小高度随之归零。树多时森林区高度不够，每棵树都会被压扁到只剩标题行，
+ * `flex: 0 0 auto` 不能省：`overflow-x: auto` 将树变成滚动容器后，纵向 overflow 一并成 auto，
+ * flex 子项的自动最小高度随之归零。树多时森林区高度不够，每棵树均会被压缩到仅剩标题行，
  * 内容被裁掉。固定按内容高度由森林区纵向滚动，才是预期表现。
  */
 .fv-tree {
@@ -182,9 +204,11 @@
   container-type: inline-size;
   flex: 0 0 auto;
 }
+
 .fv-tree.dead {
   background: var(--surface-3);
 }
+
 .fv-tree.bad {
   border-color: var(--bad-line);
 }
@@ -196,6 +220,7 @@
   gap: var(--s8);
   margin-bottom: var(--s10);
 }
+
 .fv-tidx {
   /* 徽标放真实任务编号，比单个序号宽，左右各留半格内边距。 */
   min-width: 16px;
@@ -211,15 +236,18 @@
   /* 编号字号与树标题一致。 */
   font-size: var(--f-card);
 }
+
 .fv-tt {
   font-size: var(--f-card);
   color: var(--t1);
   font-weight: 600;
 }
+
 .fv-tmeta {
   font-size: 10px;
   color: var(--t5);
 }
+
 .fv-tag {
   height: 18px;
   display: inline-flex;
@@ -230,6 +258,7 @@
   font-size: 10px;
   color: var(--t4);
 }
+
 .fv-tag.bad {
   border-color: var(--bad-line);
   background: var(--bad-bg);

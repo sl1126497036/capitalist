@@ -6,13 +6,16 @@
    */
   --fv-card-w: 218px;
   --fv-kid-gap: 12px;
-  --fv-kid-indent: 16px;
   /* 父卡片下沿到干线、干线到子卡片，两段竖线的高度。 */
   --fv-kid-drop: 14px;
   --fv-kid-rise: 12px;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  /*
+   * 卡片压在子节点行正中：列宽取节点与子行中较宽的一侧，两侧均居中后中线恒在 50%，
+   * 竖线就不必再按缩进量算偏移，独子与多子走同一套几何。
+   */
+  align-items: center;
   flex: 0 0 auto;
 }
 
@@ -53,9 +56,11 @@
   font-size: 10px;
   color: var(--t5);
 }
+
 .fv-nmeta .dim {
   color: var(--t8);
 }
+
 .fv-nmeta .warn {
   color: var(--warn);
 }
@@ -67,7 +72,7 @@
   min-width: 0;
 }
 
-/* 读数整项不折行，空间不足时由 .fv-nmeta 的 flex-wrap 整项换到下一行，避免项内被压缩。 */
+/* 数值整项不折行，空间不足时由 .fv-nmeta 的 flex-wrap 整项换到下一行，避免项内被压缩。 */
 .fv-nmeta > span {
   white-space: nowrap;
 }
@@ -92,6 +97,23 @@
   font-size: 10px;
   line-height: 1.5;
 }
+
+.fv-nactor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s6);
+  margin: 2px 0 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--t4);
+}
+
+/* 重派次数跟着操作人走，警示色与模型行的同类提示一致。 */
+.fv-nactor .warn {
+  color: var(--warn);
+}
+
 .fv-nreason {
   color: var(--t4);
   overflow: hidden;
@@ -99,11 +121,21 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+
 .fv-nflag {
   color: var(--bad);
 }
+
 .fv-nwait {
   color: var(--violet);
+}
+
+/* 暂停标记与标题同行，纯文本不抢状态点的颜色。 */
+.fv-npaused {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--t5);
 }
 
 /* 状态色点，与图例同一套。 */
@@ -116,27 +148,91 @@
   flex: 0 0 auto;
   background: var(--t8);
 }
+
 .fv-dot.running {
   background: var(--accent-2);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 22%, transparent);
 }
+
 .fv-dot.queued {
   background: var(--t5);
 }
+
 .fv-dot.waiting {
   background: var(--violet);
 }
+
 .fv-dot.review {
   background: var(--orange);
 }
+
 .fv-dot.done {
   background: var(--ok);
 }
+
 .fv-dot.failed {
   background: var(--bad);
 }
-.fv-dot.closed {
+
+.fv-dot.canceled {
   background: var(--t8);
+}
+
+/* 标题下的一行注释：状态词与重派来源并排，字号与失败原因一致。 */
+.fv-nsub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s6);
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* 卡面的状态词，配色取状态点同一套令牌；色点盲或缩略视图下仍能读出状态。
+ * 标签与值的间距取 3px，与时间行的 `.fv-tm` 一致，四行的值才能对齐一列。 */
+.fv-nstate {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+  color: var(--t5);
+}
+
+/* “状态：”这一层是标签，颜色压暗一档，让状态词本身带色。 */
+.fv-nstate em {
+  font-style: normal;
+  color: var(--t8);
+}
+
+.fv-nstate.running {
+  color: var(--accent-2);
+}
+
+.fv-nstate.waiting {
+  color: var(--violet);
+}
+
+.fv-nstate.review {
+  color: var(--orange);
+}
+
+.fv-nstate.done {
+  color: var(--ok);
+}
+
+.fv-nstate.failed {
+  color: var(--bad);
+}
+
+.fv-nstate.canceled {
+  color: var(--t8);
+}
+
+/* 重派来源：整行的出处说明，字号与失败原因一致，颜色比标题弱。 */
+.fv-nredis {
+  color: var(--t4);
 }
 
 /* 非常态 */
@@ -164,25 +260,22 @@
 }
 
 /*
- * 子节点：父上子下，兄弟并排。
- * 连线三段：父卡片中线 -> 14px 竖线 -> 横向干线 -> 每个子卡片中线 12px 竖线。
- * 干线按“自身左边缘 -> 下一个兄弟左边缘”一段一段接力，末位只画到自身中线；
- * 接力点取列边界而非“上个子中线”，兄弟自带子树把列撑宽时也不会断开。
+ * 子节点：父上子下，兄弟并排，父卡片居中压在子节点行上。
+ * 连线三段：父中线 -> 14px 竖线 -> 横向干线 -> 每个子卡片中线 12px 竖线。
  */
 .fv-kids {
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--fv-kid-gap);
-  margin-left: var(--fv-kid-indent);
   padding-top: calc(var(--fv-kid-drop) + var(--fv-kid-rise));
 }
 
-/* 父卡片中线向下 14px 接干线；kids 容器左移 indent，故减掉这段缩进。 */
+/* 父卡片中线向下 14px 接干线；列与子行均居中，中线就是容器中线。 */
 .fv-kids::before {
   content: "";
   position: absolute;
-  left: calc(var(--fv-card-w) / 2 - var(--fv-kid-indent));
+  left: 50%;
   top: 0;
   width: 1px;
   height: var(--fv-kid-drop);
@@ -193,40 +286,45 @@
   position: relative;
 }
 
-/* 干线：从自身左边缘画到下一个兄弟的左边缘（含中间间距）。 */
+/*
+ * 干线逐段接力，三段拼成“首个子节点中线 -> 末个子节点中线”的整条横线：
+ * 中间兄弟画整段（含两侧半个间距），首个兄弟只画右半，末个兄弟只画左半，独子不画。
+ */
 .fv-kids > .fv-col::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: calc(-1 * var(--fv-kid-gap) / 2);
   top: calc(-1 * var(--fv-kid-rise));
   width: calc(100% + var(--fv-kid-gap));
   height: 1px;
   background: var(--line-soft);
 }
 
-/* 末位兄弟右侧没有兄弟：只画到自身中线，不向右伸出。 */
-.fv-kids > .fv-col:last-child::before {
-  left: 0;
-  width: calc(var(--fv-card-w) / 2);
-}
-
-/* 首个兄弟左边是父卡片的空白：补上“父中线 -> 自身左边缘”这一小段。 */
+/* 首个兄弟左边没有兄弟，横线从自身中线起。 */
 .fv-kids > .fv-col:first-child::before {
-  left: calc(var(--fv-card-w) / 2 - var(--fv-kid-indent));
-  width: calc(100% - var(--fv-card-w) / 2 + var(--fv-kid-indent) + var(--fv-kid-gap));
+  left: 50%;
+  width: calc(50% + var(--fv-kid-gap) / 2);
 }
 
-/* 独子：父中线直接接到自身中线，不再向右延伸。 */
+/* 末个兄弟右边没有兄弟，横线画到自身中线止。 */
+.fv-kids > .fv-col:last-child::before {
+  left: calc(-1 * var(--fv-kid-gap) / 2);
+  width: calc(50% + var(--fv-kid-gap) / 2);
+}
+
+/* 独子：两侧均没有兄弟，父中线与子中线同一条竖线，不画横线。 */
 .fv-kids > .fv-col:first-child:last-child::before {
-  left: calc(var(--fv-card-w) / 2 - var(--fv-kid-indent));
-  width: var(--fv-kid-indent);
+  display: none;
 }
 
-/* 干线落到子卡片：12px 竖线，接在卡片中线。 */
+/*
+ * 干线落到子卡片：12px 竖线接在卡片中线。
+ * 组卡片比成员卡宽，中线仍是列中线，故与普通节点同一取值。
+ */
 .fv-kids > .fv-col::after {
   content: "";
   position: absolute;
-  left: calc(var(--fv-card-w) / 2);
+  left: 50%;
   top: calc(-1 * var(--fv-kid-rise));
   width: 1px;
   height: var(--fv-kid-rise);
@@ -245,10 +343,10 @@
 .fv-col.has-group {
   --fv-group-cols: 4;
   --fv-gcols: min(var(--fv-gn), var(--fv-group-cols));
-  /* 2px 为组卡片左右边框：全局 border-box，公式需把边框算进外宽。 */
+  /* 2px 为组卡片左右边框：全局 border-box，公式需将边框算进外宽。 */
   --fv-self-w: calc(
     var(--fv-gcols) * var(--fv-card-w) + (var(--fv-gcols) - 1) * var(--fv-kid-gap) + 2 * var(--s10) +
-      2px
+    2px
   );
 }
 
@@ -279,11 +377,13 @@
     --fv-group-cols: 3;
   }
 }
+
 @container (max-width: 729px) {
   .fv-col.has-group {
     --fv-group-cols: 2;
   }
 }
+
 @container (max-width: 499px) {
   .fv-col.has-group {
     --fv-group-cols: 1;
@@ -296,63 +396,10 @@
   line-height: 1.3;
 }
 
-/* 组卡片底部的下游说明：组下面那一层是下一单，不是第四个成员。 */
+/* 组卡片底部的下游说明：组下面那一层是下一张派单，不是第四个成员。 */
 .fv-gnext-note {
   margin: 0;
   font-size: 10px;
   color: var(--t6);
   line-height: 1.5;
-}
-
-/*
- * 挂组的下游：组卡片比成员卡宽，父中线不再落在 `--fv-card-w / 2`，
- * 故竖线与干线改由容器按 `--fv-self-w` 定位，子节点不再各自画接力干线。
- */
-.fv-kids.of-group::before {
-  left: calc(var(--fv-self-w) / 2 - var(--fv-kid-indent));
-}
-
-.fv-kids.of-group > .fv-col::before {
-  display: none;
-}
-
-.fv-kids.of-group::after {
-  content: "";
-  position: absolute;
-  top: var(--fv-kid-drop);
-  height: 1px;
-  /*
-   * 组框比成员卡宽，父中线可能落在子节点行的右侧之外，两端收口与百分比都不成立：
-   * 子节点容器被组框撑宽，`100%` 不等于子节点行宽。故按子节点数算出行的实际宽度，
-   * 干线从较左的一端画到较右的一端，宽度取两者之差。
-   */
-  left: min(calc(var(--fv-self-w) / 2 - var(--fv-kid-indent)), calc(var(--fv-card-w) / 2));
-  width: calc(
-    max(
-        calc(var(--fv-self-w) / 2 - var(--fv-kid-indent)),
-        calc(
-          var(--fv-gafter) * var(--fv-card-w) + (var(--fv-gafter) - 1) * var(--fv-kid-gap) -
-            var(--fv-card-w) / 2
-        )
-      ) - min(calc(var(--fv-self-w) / 2 - var(--fv-kid-indent)), calc(var(--fv-card-w) / 2))
-  );
-  background: var(--line-soft);
-}
-
-/*
- * 组只有一个下游时，子节点行移到组框正下方居中，两者中线对齐，一条竖线直连。
- * 保留折线会画成两个岔口，而这里确实只有一个下一单。
- */
-.fv-kids.of-group.single {
-  margin-left: calc(var(--fv-self-w) / 2 - var(--fv-card-w) / 2);
-}
-
-.fv-kids.of-group.single::before {
-  left: calc(var(--fv-card-w) / 2);
-  height: calc(var(--fv-kid-drop) + var(--fv-kid-rise));
-}
-
-.fv-kids.of-group.single::after,
-.fv-kids.of-group.single > .fv-col::after {
-  display: none;
 }

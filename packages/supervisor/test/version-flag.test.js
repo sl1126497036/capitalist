@@ -1,19 +1,19 @@
 /**
  * 版本号的两处来源必须一致，`--version` 必须只输出版本号。
  *
- * 版本号在 `src/cli/help.ts` 与 `package.json` 各有一份，发版时只改一处就会漂移：
+ * 版本号在 `src/api/cli/help.ts` 与 `package.json` 各有一份，发版时只改一处就会漂移：
  * `npm view capitalist version` 与 `capitalist --version` 给出不同答案，使用者无从判断
  * 装的是哪一版。这类漂移不会被编译发现，也没有类型系统约束，只能在测试里比对。
  */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { execFileSync } = require("node:child_process");
-const { readFileSync } = require("node:fs");
-const { join, resolve } = require("node:path");
+const {execFileSync} = require("node:child_process");
+const {readFileSync} = require("node:fs");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const CLI = join(PKG, "dist", "cli", "main.js");
+const CLI = join(PKG, "dist", "api", "cli", "CliEntry.js");
 
 function run(args) {
   return execFileSync(process.execPath, [CLI, ...args], {

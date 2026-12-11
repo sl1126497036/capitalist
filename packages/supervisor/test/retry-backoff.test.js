@@ -5,10 +5,10 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { join, resolve } = require("node:path");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const { retryDelayMs, retryDelaysMs } = require(join(PKG, "dist/supervisor/loop.js")).__testing;
+const {retryDelayMs, retryDelaysMs} = require("../dist/service/loop/LoopTestHooks.js").__testing;
 
 const KEYS = [
   "CAPITALIST_RETRY_DELAYS_MS",
@@ -53,7 +53,7 @@ test("阶梯按基数×倍数递增，到上限封顶", () => {
 });
 
 test("默认基数为 1、2、4 分钟并封顶 4 分钟", () => {
-  withEnv({ CAPITALIST_RETRY_JITTER: 0 }, () => {
+  withEnv({CAPITALIST_RETRY_JITTER: 0}, () => {
     assert.deepStrictEqual([...retryDelaysMs()], [60_000, 120_000, 240_000]);
     assert.strictEqual(retryDelayMs(3), 240_000);
     assert.strictEqual(retryDelayMs(4), 240_000);
@@ -62,7 +62,7 @@ test("默认基数为 1、2、4 分钟并封顶 4 分钟", () => {
 
 test("显式 CAPITALIST_RETRY_DELAYS_MS 整段替换阶梯", () => {
   withEnv(
-    { CAPITALIST_RETRY_DELAYS_MS: "10, 20 ,30", CAPITALIST_RETRY_JITTER: 0 },
+    {CAPITALIST_RETRY_DELAYS_MS: "10, 20 ,30", CAPITALIST_RETRY_JITTER: 0},
     () => {
       assert.deepStrictEqual([...retryDelaysMs()], [10, 20, 30]);
       assert.strictEqual(retryDelayMs(2), 20);
@@ -100,7 +100,7 @@ test("抖动不越过单次等待上限", () => {
 });
 
 test("未失败不等待", () => {
-  withEnv({ CAPITALIST_RETRY_JITTER: 0 }, () => {
+  withEnv({CAPITALIST_RETRY_JITTER: 0}, () => {
     assert.strictEqual(retryDelayMs(0), 0);
     assert.strictEqual(retryDelayMs(-1), 0);
   });

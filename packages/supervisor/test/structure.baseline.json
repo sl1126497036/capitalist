@@ -1,13 +1,1 @@
-{
-  "src/supervisor/loop.ts": 6882,
-  "src/supervisor/context/reload.ts": 2064,
-  "src/core/record/supervisor.ts": 1847,
-  "src/cli/main.ts": 1359,
-  "src/supervisor/worker/worker.ts": 1218,
-  "src/supervisor/channel/llm.ts": 1105,
-  "src/core/dispatch/commands.ts": 1073,
-  "src/agent/dispatch.ts": 956,
-  "src/supervisor/usage/usage.ts": 935,
-  "src/supervisor/board/commands.ts": 806,
-  "src/supervisor/board/routes/chat.ts": 832
-}
+{}

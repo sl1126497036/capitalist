@@ -47,9 +47,11 @@
   white-space: nowrap;
   line-height: 1;
 }
+
 .hlabel {
   color: var(--t8);
 }
+
 .hname {
   max-width: 160px;
   overflow: hidden;
@@ -82,6 +84,7 @@
   line-height: 1;
   cursor: pointer;
 }
+
 .acctbtn:hover,
 .acctbtn[aria-expanded="true"] {
   border-color: var(--select-line);
@@ -96,16 +99,26 @@
 
 /* 头部左右张望并带回停，读作监工在扫视。 */
 @keyframes aico-look {
-  0%, 40% { transform: rotate(0deg); }
-  50%, 58% { transform: rotate(8deg); }
-  68%, 76% { transform: rotate(-8deg); }
-  86%, 100% { transform: rotate(0deg); }
+  0%, 40% {
+    transform: rotate(0deg);
+  }
+  50%, 58% {
+    transform: rotate(8deg);
+  }
+  68%, 76% {
+    transform: rotate(-8deg);
+  }
+  86%, 100% {
+    transform: rotate(0deg);
+  }
 }
+
 .aico .head {
   transform-box: fill-box;
   transform-origin: 50% 95%;
   animation: aico-look 5.4s ease-in-out infinite;
 }
+
 @media (prefers-reduced-motion: reduce) {
   .aico .head {
     animation: none;
@@ -171,9 +184,11 @@
   text-align: left;
   white-space: nowrap;
 }
+
 .mopt {
   cursor: pointer;
 }
+
 .mopt:hover {
   background: var(--raise-3);
   color: var(--t1);
@@ -234,6 +249,7 @@
   padding: 0 var(--s4) var(--s4);
   scrollbar-width: thin;
 }
+
 .themes::-webkit-scrollbar-thumb {
   border-radius: var(--r-pill);
   background: var(--line-2);
@@ -255,18 +271,22 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
 .sopt .snm {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .sopt:hover {
   background: var(--raise-3);
   color: var(--t1);
 }
+
 .sopt.on {
   background: var(--select-bg);
   color: var(--t1);
 }
+
 .sopt.on .snote {
   color: var(--accent-2);
 }
@@ -276,6 +296,7 @@
   flex: 0 0 auto;
   gap: 2px;
 }
+
 .sw i {
   width: 7px;
   height: 7px;
@@ -283,9 +304,11 @@
   /* 浅色主题的小样在白底菜单上需细描边才能看出边界。 */
   box-shadow: 0 0 0 1px var(--line-soft);
 }
+
 .snm {
   flex: 1 1 auto;
 }
+
 .snote {
   flex: 0 0 auto;
   font-size: var(--f-tiny);
@@ -319,12 +342,15 @@
   flex: 0 0 auto;
   background: var(--t8);
 }
+
 .dot.run {
   background: var(--accent-2);
 }
+
 .dot.bad {
   background: var(--bad);
 }
+
 .dot.warn {
   background: var(--warn);
 }
@@ -336,6 +362,7 @@
   background: var(--surface-3);
   border-bottom: 1px solid var(--line-3);
 }
+
 .pbanner b {
   font-family: var(--mono);
   color: var(--warn);

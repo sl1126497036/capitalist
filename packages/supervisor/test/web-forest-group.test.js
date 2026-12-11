@@ -1,7 +1,7 @@
 /**
  * 组布局守卫：组成员数不再直接决定组框宽度。
  *
- * 11 个成员的组曾把组框撑到 2540px，远超树容器宽度，卡片画到边框之外被裁掉。
+ * 11 个成员的组曾把组框撑到 2540px，远超树容器宽度，卡片超出边框而被裁剪。
  * 判据五条：组宽公式只读列数变量、列数变量受上限约束、成员容器允许换行、
  * 树容器裁剪横向溢出并作为容器查询参照、树容器不参与纵向收缩。
  * 缺任一条都会让溢出重现，或让连线中线与组框错位，或让树被压扁。
@@ -9,8 +9,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { readFileSync } = require("node:fs");
-const { join, resolve } = require("node:path");
+const {readFileSync} = require("node:fs");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const NODE_CSS = join(PKG, "web/src/components/forest-pane/node.css");
@@ -62,7 +62,7 @@ test("成员容器允许换行", () => {
 test("窄面板按树宽降列数", () => {
   const src = readFileSync(NODE_CSS, "utf8");
   const breakpoints = [...src.matchAll(/@container\s*\(max-width:\s*(\d+)px\)\s*\{([^}]*)\}/g)];
-  assert.ok(breakpoints.length > 0, "缺少容器查询断点，面板收窄后末列会被树边框裁掉");
+  assert.ok(breakpoints.length > 0, "缺少容器查询断点，面板收窄后末列会被树边框裁剪");
   for (const [, width, rule] of breakpoints) {
     assert.match(
       rule,
@@ -88,6 +88,16 @@ test("树容器不参与纵向收缩", () => {
     body,
     /flex\s*:\s*0\s+0\s+auto/,
     "树容器需固定为内容高度：overflow-x 为 auto 时 flex 自动最小高度归零，" +
-      "树多时每棵都会被压扁到只剩标题行",
+    "树多时每棵都会被压扁到只剩标题行",
+  );
+});
+
+test("全屏遮罩不用背景模糊", () => {
+  const body = ruleBody(readFileSync(PANE_CSS, "utf8"), ".fv-veil");
+  assert.doesNotMatch(
+    body,
+    /backdrop-filter/,
+    "遮罩盖住整个视口，底层每次重绘都要重算全屏模糊：左栏轮询、状态点脉冲、回复呼吸动画" +
+    "都在跑，面板停留时 CPU 会被持续拉高",
   );
 });

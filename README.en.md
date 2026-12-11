@@ -3,26 +3,26 @@
 # Capitalist
 
 [![Node 18.17+](https://img.shields.io/badge/node-18.17%2B-blue.svg)](https://nodejs.org/)
+[![npm](https://img.shields.io/npm/v/capitalist.svg)](https://www.npmjs.com/package/capitalist)
 
 [中文](README.md)
 </div>
 
-An AI automated task scheduling plugin: long task flows are broken down automatically, multiple tasks are allocated, and similar tasks run as concurrent shards. Once a task is issued, a task tree is generated automatically, each task keeps its own context, and a supervisor process schedules everything, maintaining its own separate context and memory during scheduling. Designed, tested and reviewed by hand; coded with Deepseek.
-
-The project is still in testing and not yet stable.
+An AI automated task scheduling plugin: long task flows are broken down automatically, multiple tasks are allocated, and
+similar tasks run as concurrent shards. Once a task is issued, a task tree is generated automatically, each task keeps
+its own context, and a supervisor process schedules everything, maintaining its own separate context and memory during
+scheduling. Designed, tested and reviewed by hand; coded with DeepSeek.
 
 ## What it does
 
 `capitalist` is a cross-agent AI plugin that automates AI process scheduling and helps the user verify task results.
 
-
-| Agent pain point | What this plugin does |
-|----|---|
-| Long tasks getting interrupted | The supervisor plays the user: it breaks long tasks down, decides on its own, and lets tasks pass, blocks them, or reports for acceptance |
-| Long contexts getting polluted | Every work process is separate, each with its own session and context, sharing nothing |
-| Parallel work colliding | Parallel file operations are locked; within one task, each shard maps to one work process and the change scope is isolated per shard |
+| Agent pain point                   | What this plugin does                                                                                                                                                                                                 |
+|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Long tasks getting interrupted     | The supervisor plays the user: it breaks long tasks down, decides on its own, and lets tasks pass, blocks them, or reports for acceptance                                                                             |
+| Long contexts getting polluted     | Every work process is separate, each with its own session and context, sharing nothing                                                                                                                                |
+| Parallel work colliding            | Parallel file operations are locked; within one task, each shard maps to one work process and the change scope is isolated per shard                                                                                  |
 | Instructions having to be repeated | The host hook injects in-flight dispatches, unmet items and the next action at input submission. The supervisor generates and optimizes prompts automatically from the work content, with no user intervention needed |
-
 
 ## Install
 
@@ -33,19 +33,21 @@ npm i -g capitalist
 capitalist install --agent <host>   # choose a host; writes the hook and the supervisor manual
 ```
 
-For `--agent` values see the "Supported hosts" table. Installation items are written for the selected host and nothing is written when none is given; on an interactive terminal the flag may be omitted and the installer shows a menu.
+For `--agent` values see the "Supported hosts" table. Installation items are written for the selected host and nothing
+is written when none is given; on an interactive terminal the flag may be omitted and the installer shows a menu.
 
-`capitalist install` must be run once after `npm i -g`: only then are the hook and the manual written, and hosts do not load the plugin without it.
+`capitalist install` must be run once after `npm i -g`: only then are the hook and the manual written, and hosts do not
+load the plugin without it.
 
-Requirements: Node.js ≥ 18.17; macOS / Windows; the work-process host must offer a non-interactive entry point (`claude -p`, `codebuddy -p`).
-
-
+Requirements: Node.js ≥ 18.17; macOS / Windows; the work-process host must offer a non-interactive entry point
+(`claude -p`, `codebuddy -p`).
 
 ### Notes for WorkBuddy
 
-- WorkBuddy runs inside a sandbox, so the supervisor can only be started by running the command manually from a terminal; otherwise the host reports "chat channel unavailable".
-- Once started in a terminal, you can keep sending instructions to the supervisor from WorkBuddy, and the supervisor can also identify the models and skills available in WorkBuddy.
-
+- WorkBuddy runs inside a sandbox, so the supervisor can only be started by running the command manually from a
+  terminal; otherwise the host reports "chat channel unavailable".
+- Once started in a terminal, you can keep sending instructions to the supervisor from WorkBuddy, and the supervisor can
+  also identify the models and skills available in WorkBuddy.
 
 ## Quick use from a host
 
@@ -56,11 +58,20 @@ Send these to a host with the plugin installed (selecting the `capitalist` skill
 - Add a login-page integration task to the supervisor.
 - Open a supervisor for this project and create a task tree following the "xxx" skill workflow.
 
-The host runs `capitalist supervise`, which creates the task root in the current directory and starts a resident supervisor; "add task" requests are appended with `capitalist say` and merged into the existing dispatch when work has not started, or delivered by the hook before the next tool call while it runs. See `skill/SKILL.md` for the trigger table.
+The host runs `capitalist supervise`, which creates the task root in the current directory and starts a resident
+supervisor; "add task" requests are appended with `capitalist say` and merged into the existing dispatch when work has
+not started, or delivered by the hook before the next tool call while it runs. Trigger words are listed in the
+description of `skill/SKILL.md`.
 
-When a third-party skill is referenced in a host, the supervisor can generate the guard and the task tree automatically following that skill's workflow. It can also split the skill into key points by work content and attach the full skill address so work processes can fetch it themselves.
+When a third-party skill is referenced in a host, the supervisor can generate the guard and the task tree automatically
+following that skill's workflow. It can also split the skill into key points by work content and attach the full skill
+address so work processes can fetch it themselves.
 
-The supervisor panel is recommended for task supervision and scheduling. The startup log prints the board address, for example `http://127.0.0.1:7788/`, and the same address can be read from `board_url` in `capitalist status`. From the panel you can resume dispatches, inspect the task tree, interact with running work processes, write new instructions and adjudicate questions. The access key is not checked by default, but leaving it unchecked may pose an intranet security risk; starting with `--secure` prints an address carrying `?key=`, and the key changes on every start.
+The supervisor panel is recommended for task supervision and scheduling. The startup log prints the board address, for
+example `http://127.0.0.1:7788/`, and the same address can be read from `board_url` in `capitalist status`. From the
+panel you can resume dispatches, inspect the task tree, interact with running work processes, write new instructions and
+adjudicate questions. The access key is not checked by default, but leaving it unchecked may pose an intranet security
+risk; starting with `--secure` prints an address carrying `?key=`, and the key changes on every start.
 
 ## Security policy
 
@@ -68,7 +79,8 @@ The project implements its own local security policy so it can run outside the h
 
 ### 1. Board security
 
-The supervisor board provides access to local folders, which may leak files on a LAN; an access key can be required with `--secure`.
+The supervisor board provides access to local folders, which may leak files on a LAN; an access key can be required with
+`--secure`.
 
 ### 2. File security
 
@@ -83,146 +95,181 @@ Tasks can be issued from the host directly or from the supervisor panel.
 
 ### 1. Literary creation
 
-For literary creation, the historical setting, story outline, character relationships and the detailed content of each chapter can be handed to separate processes, with the supervisor accepting and advancing the work as required.
+For literary creation, the historical setting, story outline, character relationships and the detailed content of each
+chapter can be handed to separate processes, with the supervisor accepting and advancing the work as required.
 
 ### 2. Coding tasks: frontend and backend in parallel
 
-For coding tasks the supervisor can let frontend and backend proceed independently and start integration and automated-test processes once both are done.
+For coding tasks the supervisor can let frontend and backend proceed independently and start integration and
+automated-test processes once both are done.
 
-Dispatch frontend and backend as two parallel dispatches, one work process each; integration and automated tests are created as parent-child nodes in the task tree and released automatically once the prerequisites are delivered.
+Dispatch frontend and backend as two parallel dispatches, one work process each; integration and automated tests are
+created as parent-child nodes in the task tree and released automatically once the prerequisites are delivered.
 
 ### 3. Security tasks: batch dispatch and split by domain
 
-For security tasks a skill can drive vulnerability hunting across several sites in one dispatch, with the supervisor enforcing redlines and accepting results as the skill requires; alternatively, split by site and dispatch by subdomain once asset collection is done.
-Multiple sites can be split into parallel dispatches per site, a single site into follow-up nodes per subdomain, or several src hunting instructions issued in one dispatch.
-
-
-
+For security tasks a skill can drive vulnerability hunting across several sites in one dispatch, with the supervisor
+enforcing redlines and accepting results as the skill requires; alternatively, split by site and dispatch by subdomain
+once asset collection is done.
+Multiple sites can be split into parallel dispatches per site, a single site into follow-up nodes per subdomain, or
+several src hunting instructions issued in one dispatch.
 
 ## Details
 
 ### Process model
 
-| Role | How it starts | Responsibility |
-|---|---|---|
-| Supervisor process | `capitalist supervise`, resident | Creates the task root, selects the guard, dispatches, accepts, reclaims and re-dispatches |
-| Work process | Separate host process (`claude -p` / `codebuddy -p`) | Executes dispatches; holds its own pid, session and context, and reports back to the supervisor for acceptance once the task is done |
-| Host hook | Called by the host at session lifecycle points | Injects state, judges commands against guard redlines and local boundaries |
+| Role               | How it starts                                        | Responsibility                                                                                                                       |
+|--------------------|------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| Supervisor process | `capitalist supervise`, resident                     | Creates the task root, selects the guard, dispatches, accepts, reclaims and re-dispatches                                            |
+| Work process       | Separate host process (`claude -p` / `codebuddy -p`) | Executes dispatches; holds its own pid, session and context, and reports back to the supervisor for acceptance once the task is done |
+| Host hook          | Called by the host at session lifecycle points       | Injects state, judges commands against guard redlines and local boundaries                                                           |
 
-`capitalist` ships three executables: the main command `capitalist`, the short alias `cap`, and the hook entry `capitalist-hook`. `capitalist board` serves a local board on `127.0.0.1:7788` (the port shifts when occupied, loopback only).
+`capitalist` ships three executables: the main command `capitalist`, the short alias `cap`, and the hook entry
+`capitalist-hook`. `capitalist board` serves a local board on `127.0.0.1:7788` (the port shifts when occupied, loopback
+only).
 
 ### Lifecycle of one task
 
-1. In the project directory run `capitalist supervise "<target>" --policy minimal`. The command creates `.capitalist/`, writes `state.json` and `inbox/`, and starts the resident supervisor and the local board.
-2. Click "resume dispatch" on the board or issue a new task there. The supervisor writes dispatches from the task tree, and each dispatch starts a separate work process.
-3. In the work process session the host calls the hook on input submission, injecting in-flight dispatches, unmet items and the next action; before each tool call it judges the command against guard redlines and local boundaries and rejects it on a `BLOCK` hit.
-4. The work process writes acceptance evidence with `capitalist record` and closes the dispatch with `capitalist report`. The supervisor accepts against the dispatch's acceptance criteria: when unmet it re-dispatches, when met it releases the next dispatch in the tree.
-5. State stays on disk after the session ends or the process exits. Running `capitalist supervise` again reuses the same task root; `capitalist reload` produces a snapshot and a resume plan, and the next dispatch adds a re-verification dispatch.
+1. In the project directory run `capitalist supervise "<target>" --policy minimal`. The command creates `.capitalist/`,
+   writes `runtime/state.json` and `inbox/`, and starts the resident supervisor and the local board.
+2. Click "resume dispatch" on the board or issue a new task there. The supervisor writes dispatches from the task tree,
+   and each dispatch starts a separate work process.
+3. In the work process session the host calls the hook on input submission, injecting in-flight dispatches, unmet items
+   and the next action; before each tool call it judges the command against guard redlines and local boundaries and
+   rejects it on a `BLOCK` hit.
+4. The work process writes acceptance evidence with `capitalist record` and closes the dispatch with
+   `capitalist report`. The supervisor accepts against the dispatch's acceptance criteria: when unmet it re-dispatches,
+   when met it releases the next dispatch in the tree.
+5. State stays on disk after the session ends or the process exits. Running `capitalist supervise` again reuses the same
+   task root; `capitalist reload` produces a snapshot and a resume plan, and the next dispatch adds a re-verification
+   dispatch.
 
 ### Task tree
 
-Task tree: the supervisor can break a task down on user instruction and build a task tree. Parallel slices are grouped, and when a later task depends on an earlier group, it is released only after every task in that group finishes.
-A task that cannot succeed can be removed or re-dispatched to avoid blocking. The figure below is a simple copy-editing task tree:
+Task tree: the supervisor can break a task down on user instruction and build a task tree. Parallel slices are grouped,
+and when a later task depends on an earlier group, it is released only after every task in that group finishes.
+A task that cannot succeed can be removed or re-dispatched to avoid blocking. The figure below is a simple copy-editing
+task tree:
 ![work-tree.png](work_tree.png)
 
 ### Task root and data
 
-`capitalist supervise` creates `.capitalist/` in the task directory. Main files:
+`capitalist supervise` creates `.capitalist/` in the task directory. Main paths:
 
-| File | Content |
-|---|---|
-| `state.json` | Target, guard, task tree progress, next action |
-| `inbox/dispatch.jsonl` / `inbox/qa.jsonl` | Dispatch queue / pending questions |
-| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | Event log / task pool / items awaiting review |
-| `violations.jsonl` / `justify.jsonl` | Redline hits / registered out-of-bound reasons |
-| `supervisor.json` / `workers/` | Supervisor heartbeat and board address / work process records and logs |
-| `sessions.json` / `reload/` | Session registry / snapshots, compacted context and resume plans |
+| Path                                            | Content                                                                |
+|-------------------------------------------------|------------------------------------------------------------------------|
+| `.root/`                                        | Task-root marker and the global index                                   |
+| `runtime/`                                      | Hot runtime state: `state.json` (target, guard, task tree progress, next action), `supervisor.json` (supervisor heartbeat and board address), `pause.json` and more |
+| `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | Dispatch queue / pending questions                                     |
+| `ledger/`                                       | Append-only ledger: `events.jsonl` (events), `tasks.jsonl` (task pool), `review.jsonl` (items awaiting review), `violations.jsonl` (redline hits), `justify.jsonl` (registered out-of-bound reasons), `sessions.json` (session registry) |
+| `workers/`                                      | Work process records and logs                                          |
+| `reload/`                                       | Snapshots, compacted context and resume plans                          |
 
 The directory is ignored by the repository `.gitignore`, so task data never enters version control.
 
 ### Common commands
 
-| Purpose | Command |
-|---|---|
-| Start and stop | `capitalist supervise "<target>" --policy minimal`, `capitalist supervise-stop` |
-| Pause and resume | `capitalist pause`, `capitalist resume` |
-| Wake old dispatches | `capitalist wake [<dispatch id\|shard>]` (add `--user` on a non-interactive terminal) |
-| Inspect state | `capitalist status`, `capitalist workers`, `capitalist board` |
-| Dispatch and adjudicate | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
-| Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>` |
-| Evidence and pre-checks | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'` |
-| Context reload | `capitalist reload` |
-| Install and remove | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts` |
-| Login state | `capitalist auth-check` (whether the host can call models) |
+| Purpose                   | Command                                                                                                            |
+|---------------------------|--------------------------------------------------------------------------------------------------------------------|
+| Create task root          | `capitalist start "<target>" --policy <guard>` (creates the root only, does not start the supervisor)               |
+| Start and stop            | `capitalist supervise "<target>" --policy minimal`, `capitalist supervise-stop`                                    |
+| Pause and resume          | `capitalist pause`, `capitalist resume`                                                                            |
+| Wake old dispatches       | `capitalist wake [<dispatch id\|shard>]` (add `--user` on a non-interactive terminal)                              |
+| Inspect state             | `capitalist status`, `capitalist workers`, `capitalist board`                                                      |
+| Dispatch and adjudicate   | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
+| Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>`                            |
+| Evidence and pre-checks   | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'`   |
+| Context reload            | `capitalist reload`                                                                                                |
+| Install and remove        | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts`                                    |
+| Login state               | `capitalist auth-check` (whether the host can call models)                                                         |
 
-All subcommands and flags are listed in `capitalist --help`; the split of duties between supervisor side and work-process side is in section 4 of `skill/SKILL.md`.
+All subcommands and flags are listed in `capitalist --help`; the split of duties between supervisor side and
+work-process side is in section 4 of `skill/SKILL.md`.
 
 ### Terms
 
-| Term | Meaning |
-|---|---|
-| Host / hook | The agent CLI providing model calls and login state; the hook is the judging entry point it calls at session lifecycle points |
-| Task root | A project directory containing `.capitalist/state.json`; commands search upward for the nearest one |
-| Guard | A plain JSON file: redlines, local boundaries and where criteria come from |
-| Task tree | A directed graph formed by each dispatch's `parent` / `after`; the supervisor issues a dispatch only after its prerequisites are delivered |
-| Dispatch / shard | A work unit written by the supervisor to `inbox/dispatch.jsonl`; dispatches of the same shard share one session and one context |
-| Redline / local boundary | Command-text regex rules and path scope in a guard; levels are `BLOCK` / `NEED_USER` / `WARN` |
-| Permission mode | `plan` / `default` / `accept_edits` / `bypass`, changing how strictly rules are judged |
-| Acceptance evidence | JSONL files under `.capitalist/` recording requirements, changes, conclusions and violations |
-| Board | A local HTTP visual page showing the task tree, dispatches, work processes and report history |
+| Term                     | Meaning                                                                                                                                    |
+|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| Host / hook              | The agent CLI providing model calls and login state; the hook is the judging entry point it calls at session lifecycle points              |
+| Task root                | A project directory containing the `.capitalist/.root` marker; commands search upward for the nearest one                  |
+| Guard                    | A plain JSON file: redlines, local boundaries and where criteria come from                                                                 |
+| Task tree                | A directed graph formed by each dispatch's `parent` / `after`; the supervisor issues a dispatch only after its prerequisites are delivered |
+| Dispatch / shard         | A work unit written by the supervisor to `inbox/dispatch.jsonl`; dispatches of the same shard share one session and one context            |
+| Redispatch               | A dispatch issued when the wrap-up check finds a gap. The board composer has a switch for automatic redispatch.                            |
+| Redline / local boundary | Command-text regex rules and path scope in a guard; levels are `BLOCK` / `NEED_USER` / `WARN`                                              |
+| Permission mode          | `plan` / `default` / `accept_edits` / `bypass`, changing how strictly rules are judged                                                     |
+| Acceptance evidence      | JSONL files under `.capitalist/` recording requirements, changes, conclusions and violations                                               |
+| Board                    | A local HTTP visual page showing the task tree, dispatches, work processes and report history                                              |
 
 ### Supported hosts
 
-| Host | Config location | Notes |
-|---|---|---|
-| Claude Code | `~/.claude/settings.json` | Effective immediately |
-| CodeBuddy | `~/.codebuddy/settings.json` | Unavailable in restricted environments when used as the work-process host |
-| WorkBuddy | `~/.workbuddy/settings.json` | Same `hooks` structure as Claude Code; commands run through a POSIX shell |
-| generic | — | Exit-code path when no host is detected |
+| Host        | Config location              | Notes                                                                     |
+|-------------|------------------------------|---------------------------------------------------------------------------|
+| Claude Code | `~/.claude/settings.json`    | Effective immediately                                                     |
+| CodeBuddy   | `~/.codebuddy/settings.json` | Unavailable in restricted environments when used as the work-process host |
+| WorkBuddy   | `~/.workbuddy/settings.json` | Same `hooks` structure as Claude Code; commands run through a POSIX shell |
+| generic     | —                            | Exit-code path when no host is detected                                   |
 
 ### Install troubleshooting
 
-| Symptom | Action |
-|---|---|
-| `npm i -g capitalist` reports `EEXIST .../bin/capitalist` | The path may hold a manual symlink or leftovers from an older version. Run `npm uninstall -g capitalist`; if it remains, move the file away and reinstall |
-| Reports `EISDIR` or `ENOTEMPTY .../lib/node_modules/capitalist` | The directory is an older install or a symlink to the source, which npm cannot overwrite. Move the directory (`$(npm prefix -g)/lib/node_modules/capitalist`) and reinstall; it holds no task data |
-| Reports `Your cache folder contains root-owned files` | The npm cache has a wrong owner. Run `sudo chown -R $(id -u):$(id -g) ~/.npm` and reinstall |
-| `capitalist` points to the source directory after install | An earlier `npm link` or manual symlink. Check with `readlink -f $(which capitalist)`, move the symlink away and reinstall |
-| The command disappears after install, or `command not found` | An older package with the same name exists globally (`package.json` has `name` set to `capitalist` as well) and npm removes the new link when it reshuffles `bin`. List `$(npm prefix -g)/lib/node_modules` and `$(npm prefix -g)/bin`, move the stale entry away and reinstall |
+| Symptom                                                         | Action                                                                                                                                                                                                                                                                          |
+|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `npm i -g capitalist` reports `EEXIST .../bin/capitalist`       | The path may hold a manual symlink or leftovers from an older version. Run `npm uninstall -g capitalist`; if it remains, move the file away and reinstall                                                                                                                       |
+| Reports `EISDIR` or `ENOTEMPTY .../lib/node_modules/capitalist` | The directory is an older install or a symlink to the source, which npm cannot overwrite. Move the directory (`$(npm prefix -g)/lib/node_modules/capitalist`) and reinstall; it holds no task data                                                                              |
+| Reports `Your cache folder contains root-owned files`           | The npm cache has a wrong owner. Run `sudo chown -R $(id -u):$(id -g) ~/.npm` and reinstall                                                                                                                                                                                     |
+| `capitalist` points to the source directory after install       | An earlier `npm link` or manual symlink. Check with `readlink -f $(which capitalist)`, move the symlink away and reinstall                                                                                                                                                      |
+| The command disappears after install, or `command not found`    | An older package with the same name exists globally (`package.json` has `name` set to `capitalist` as well) and npm removes the new link when it reshuffles `bin`. List `$(npm prefix -g)/lib/node_modules` and `$(npm prefix -g)/bin`, move the stale entry away and reinstall |
 
 ### Scope and limits
 
-Applicable: coding tasks spanning several sessions; tasks with explicit acceptance criteria and dependencies; tasks that must retain changes and conclusions; tasks that change different files in parallel shards; agent sessions that need uniform blocking of destructive commands.
+Applicable: coding tasks spanning several sessions; tasks with explicit acceptance criteria and dependencies; tasks that
+must retain changes and conclusions; tasks that change different files in parallel shards; agent sessions that need
+uniform blocking of destructive commands.
 
-Not applicable: single-turn Q&A and one-off scripts; actions run directly in a terminal; judging the quality of the work. The hook only covers agent sessions that have it installed, and redlines only judge command text.
+Not applicable: single-turn Q&A and one-off scripts; actions run directly in a terminal; judging the quality of the
+work. The hook only covers agent sessions that have it installed, and redlines only judge command text.
 
 ### Project layout
 
 ```
 packages/supervisor/    npm package: engine, host implementations, CLI, installer
-  src/core/             base layer everything depends on
+  src/kernel/           dependency-free helpers: text, time, base types
+  src/domain/           business concepts: one directory per concept; file position defines the role
+    dispatch/           title derivation for a dispatch
+    ask/                which session a question belongs to
+    worker/             process primitives and liveness probing
+    tree/               tree merging and group projection
+  src/model/            data and rules: records, dispatch, guard, messages, platform
     record/             on-disk protocol, task root state, ledger, paths, file locks
     dispatch/           dispatch queue, tree rebuild, inbox, preemption
     policy/             guard loading, redline checks, task root creation
     guard/              permissions, quotas, context window, local boundaries
     message/            messages, attachments, channel state
     platform/           HTTP, launcher channel, auto-adoption
-  src/agent/            interfaces + registry + dispatch; impl/<id>/ one directory per host
-  src/cli/              capitalist command line; cmd/ subcommand implementations
-  src/supervisor/       resident supervisor
-    board/              board: auth, routing, SSE, static assets
-    worker/             worker launch, logs, stuck detection, teardown
-    judge/              triage, lane assignment, model policy
+  src/adapter/          host differences: interface, registry, dispatch; install/ installer
+  src/api/              entry points: cli/ command line, board/ board routes and SSE
+  src/service/          orchestration
+    board/              board: thread / message / chat / command / view
+    loop/               supervisor scheduling: phases, actions, failure handling, worker launch
+    judge/              verdicts, lane assignment, model policy
     usage/              usage, cost, task numbering and titles
     context/            reload context, project memory, terms
     channel/            model calls, directive channel, subprocess tokens
-    view/               projections shared by board and CLI
+    worker/             worker logs, stuck detection, teardown
   policies/             built-in guards: minimal
 skill/                  agent manual (installed into each host's skills directory)
 ```
+
+New code goes under `src/domain/`. Inside a concept directory the file's position defines its role: `Types` holds
+entities and contracts; `Rules` makes decisions only and has no access to files, processes or runtime state;
+`Store` is the only place that reads and writes that concept's state; `Usecase` only orchestrates; `View` only
+projects. `src/model` and `src/service` are legacy areas: code may move out of them, not into them. Position
+boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; there is no
+exemption list.
 
 ### License
 
 Apache License 2.0. Copyright 2026 sl1126497036 (https://github.com/sl1126497036).
 
-See [LICENSE](LICENSE) for the full text, [NOTICE](NOTICE) for attribution, and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for third-party licenses.
+See [LICENSE](LICENSE) for the full text, [NOTICE](NOTICE) for attribution,
+and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for third-party licenses.

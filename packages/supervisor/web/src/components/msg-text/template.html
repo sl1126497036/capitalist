@@ -1,7 +1,7 @@
 <span class="mtx" :class="{ md }">
   <MdBlocks
     v-if="md"
-    :blocks="blocks"
+    :blocks="shownBlocks"
     :entry="entry"
     :active-ref="card ? card.raw : ''"
     :on-ref="openRef"
@@ -16,11 +16,12 @@
         :aria-expanded="card && card.raw === s.raw ? 'true' : 'false'"
         :aria-label="t('查看任务 #{no}', { no: bareNoLabel(s.raw) })"
         @click.stop="openRef($event, s.raw)"
-        >{{ refLabel(s.raw) }}</button
+      >{{ refLabel(s.raw) }}</button
       >
       <span v-else-if="s.type === 'skill'" class="mskill" :title="s.raw">{{ s.name || "skill" }}</span>
       <span v-else>{{ s.type === "ref" ? s.raw : s.text }}</span>
     </template>
+    <span v-if="tail" class="mtail">{{ tail }}</span>
   </template>
 </span>
 

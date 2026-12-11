@@ -1,52 +1,28 @@
 /**
- * 看板的中/英文案层。中文原文作键，EN 表只写译文，缺译时回流中文原文。
- * 语言判定优先级：显式选择（localStorage）-> navigator.languages 首选项（zh 前缀为中文，其余为英文）-> 中文。
+ * 看板的中/英文案层：中文原文作键，EN 表只写译文，缺译时回流中文原文。
+ * 本模块只做「给定语言取文案」，当前语言以 `lang` ref 承载；初始语言从哪来、选择存到哪、`<html lang>` 在 platform/lang.js。
  * 数据不翻译：派单标题与正文、监工复盘文字、模型与进程名；单位按界面语言替换，token 保留原词。
  */
 import {ref} from "vue";
 
-/** 手动切换的落盘键：只存用户显式选过的语言，没存过就按系统语言判定。 */
-const LANG_KEY = "cap.board.lang";
-
-/** 读用户显式选过的语言；没选过 / 存储不可用（隐私模式）返回空。 */
-function storedLang() {
-  try {
-    const v = String(localStorage.getItem(LANG_KEY) || "").trim().toLowerCase();
-    return v === "en" || v === "zh" ? v : "";
-  } catch {
-    return "";
-  }
+// 归一：`en` 为英文，其余为中文；空串表示「没有明确值」，由调用方决定回落。
+export function normalizeLang(v, fallback = "zh") {
+  const s = String(v ?? "").trim().toLowerCase();
+  if (s === "en") return "en";
+  if (s === "zh" || s.startsWith("zh-")) return "zh";
+  return fallback;
 }
 
-/**
- * 系统 / 浏览器语言取 navigator.languages 首选项：zh 前缀判为中文，其余为英文；
- * 读不到返回空，由调用方回落中文。不细分地区。
- */
-function systemLang() {
-  try {
-    const list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
-    const first = String(list[0] || "").trim().toLowerCase();
-    if (!first) return "";
-    return /^zh/.test(first) ? "zh" : "en";
-  } catch {
-    return "";
-  }
+// 判定当前语言：显式选择优先，其次系统语言，均为空时回落中文。
+export function pickLang(stored, system) {
+  return normalizeLang(stored, "") || normalizeLang(system, "") || "zh";
 }
 
-/** 初始语言：显式选择优先，否则按系统 / 浏览器语言判定，都读不到时回落中文。 */
-function readLang() {
-  return storedLang() || systemLang() || "zh";
-}
-
-/** 中文原文 -> 英文。缺的条目直接回流中文。 */
 const EN = {
-  /* ---- 顶栏 ---- */
-  "监工在线 {n} 个进程运行中": "Supervisor online {n} processes running",
+  // ---- 顶栏 ----
+  "监工在线，{n} 个进程运行中": "Supervisor online, {n} processes running",
   "{n} 个进程运行中": "{n} processes running",
   "监工不在线": "Supervisor offline",
-  /* 顶栏状态为机器上有无监工的总控口径，不指单个掉线。 */
-  "无监工在线": "No supervisor online",
-  /* 离线状态提示。 */
   "监工未启动": "Supervisor not started",
   "监工心跳失联": "Supervisor heartbeat lost",
   "上一轮已结束": "Previous run finished",
@@ -55,92 +31,83 @@ const EN = {
   "没有消息": "No messages",
   "暂停调度": "Pause",
   "恢复调度": "Resume",
-  /* 点击到请求返回之间的加载态文案。 */
+  // 点击到请求返回之间的加载态文案。
   "暂停中…": "Pausing…",
   "恢复中…": "Resuming…",
-  /* 暂停单的唤醒动作：两次点击确认，回执说明下一轮才参与调度。 */
+  // 暂停中派单的唤醒动作：两次点击确认，提示说明下一轮才参与调度。
   "唤醒": "Wake",
-  "确认唤醒": "Confirm wake",
-  "取消唤醒": "Cancel wake",
-  "只解除这一张，转为待调度": "Lifts this dispatch only; it becomes pending",
   "已唤醒": "Woken",
+  // 撤回：先说清动作，再给结果词；确认态文案要短，按钮里放得下。
+  "撤回这条消息": "Revoke this message",
+  "确认撤回": "Confirm",
+  "已派单，是否撤回": "Dispatched — revoke?",
+  "是否撤回这条消息": "Revoke this message?",
+  "已撤回": "Revoked",
+  "撤回失败": "Revoke failed",
   "唤醒失败": "Wake failed",
-  /* 模型切换为异步请求，期间显示加载态回执。 */
+  // 模型切换为异步请求，期间显示加载态提示。
   "切换中…": "Switching…",
   "已连接": "Connected",
   "在线": "Online",
   "已降级，轮询中": "Degraded, polling",
   "连接失败（第 {n} 次）": "Disconnected (attempt {n})",
   "连接中…": "Connecting…",
-  "已恢复调度": "Dispatch resumed",
-  "账号 {a}": "Account {a}",
-  "账号信息不可用": "Account info unavailable",
-  "有效期未知": "expiry unknown",
-  "无昵称": "no nickname",
-  "暂停后不再派新单，运行中的进程与派单会停止，恢复后继续": "Pausing stops new dispatches and halts running processes and dispatches; resuming continues them",
   "切换界面语言": "Switch UI language",
   "关于": "About",
-  "在 GitHub 上查看源码": "View source on GitHub",
   "任务树": "Task tree",
   "取消": "Cancel",
   "重启": "Restart",
   "监工对话模型": "Supervisor chat model",
-  "监工对话模型：{m}": "Supervisor chat model: {m}",
   "宿主默认": "Host default",
   "操作未生效：{m}": "Action did not take effect: {m}",
-  "宿主模型读取中…": "Loading host models…",
   "默认": "Default",
   "配色": "Theme",
-  "界面配色": "UI theme",
-  "当前": "current",
+  "当前": "Current",
   "界面语言": "UI language",
 
-  /* ---- 指标卡：任务 ---- */
-  "任务调度": "Task dispatch",
+  // ---- 指标卡：任务 ----
   "全部监工合计": "All supervisors",
-  "总调度": "Dispatched",
   "执行中": "Running",
   "异常": "Failed",
   "排队": "Queued",
   "排队中": "Queued",
+  "等待前置任务": "Waiting on prerequisites",
+  "受阻": "Blocked",
   "已验收": "Accepted",
   "并行": "Parallel",
-  "已派出、还未领取的派单数": "Dispatched but not yet claimed",
-  "未取得并行度": "Parallelism unavailable",
+  "已派出、尚未领取的派单数": "Dispatched but not yet claimed",
+  "并行度不可用": "Parallelism unavailable",
 
-  /* ---- 指标卡：资源 ---- */
+  // ---- 指标卡：资源 ----
   "资源占用": "Resources",
   "本机": "This host",
   "内存": "Memory",
   "积分消耗": "Credits used",
-  "剩余积分": "Credits left",
-  "未回收进程": "Unreaped",
   "待回收进程": "Unreclaimed",
-  /* 文件写锁：仅在文件被占用时出现。 */
+  // 文件写锁：仅在文件被占用时出现。
   "文件锁": "File locks",
-  "未接入采样源": "No sampler wired",
-  "未接入用量来源": "No usage source wired",
-  "已消耗积分": "Credits consumed",
   "实时": "Live",
-  "未连接": "No data",
-  "刷新于 {t}": "Refreshed {t}",
-  "刷新时间不可用": "Refresh time unavailable",
-  /* ---- 资源采样 ---- */
+  // ---- 资源采样 ----
   "采样不可用": "no sample",
   "读取不可用": "unavailable",
   "处理器采样不可用：{why}": "CPU sampling unavailable: {why}",
 
-  /* ---- 监工条 ---- */
+  // ---- 监工条 ----
   "监工实例": "Supervisor instances",
-  "没有监工实例": "No supervisor instances",
   "监工": "Supervisor",
+  "用户": "User",
+  "操作者：{who}": "Operator: {who}",
+  "，操作者：{who}": ", operator: {who}",
   "监工 {n}": "Supervisor {n}",
   "运行中": "Running",
   "已完成": "Done",
   "暂停中": "Paused",
+  // 会话区的动作按钮：暂停结束进程但保留并发名额，继续从原会话运行。
+  "暂停": "Pause",
+  "继续": "Resume",
   "重载中": "Reloading",
   "监工重载中": "Supervisor reloading",
-  /* 上下文压缩：气泡“压缩中”与消息卡标签“已压缩”共用这一组词。 */
+  // 上下文压缩：气泡“压缩中”与消息卡标签“已压缩”共用这一组词。
   "压缩中": "Compacting",
   "已压缩": "Compacted",
   "空闲": "Idle",
@@ -150,15 +117,21 @@ const EN = {
   "切换模型失败": "Switch model failed",
   "已设定派单模型": "Dispatch model set",
   "设定派单模型失败": "Set dispatch model failed",
-  "已派出、还未领取的派单数（与左栏“排队”同一份统计）":
+  "自动补派": "Auto redispatch",
+  "开启后，任务全部结束但未达要求时将自动补派一轮":
+    "When on, a shortfall at the end of a task triggers one more dispatch round",
+  "自动补派已开启": "Auto redispatch: on",
+  "自动补派已关闭": "Auto redispatch: off",
+  "设置自动补派失败": "Failed to set auto redispatch",
+  "已派出、尚未领取的派单数（统计口径同左栏“排队”）":
     "Dispatched but not yet claimed (same count as “Queued” in the left column)",
   "异常任务数":
     "Failed tasks",
   "验收通过的项数": "Items accepted",
   "上行": "Input",
-  "当前任务全部工作进程的累计输入用量": "Cumulative input usage of all work processes in this task",
+  "当前任务中所有工作进程的累计输入用量": "Cumulative input usage of all work processes in this task",
   "下行": "Output",
-  "当前任务全部工作进程的累计输出用量": "Cumulative output usage of all work processes in this task",
+  "当前任务中所有工作进程的累计输出用量": "Cumulative output usage of all work processes in this task",
   "整机处理器占用率": "Host CPU usage",
   "整机内存压力":
     "Host memory pressure",
@@ -168,12 +141,11 @@ const EN = {
   "没有文件被锁": "No file is locked",
   "写锁": "write lock",
   "读锁": "read lock",
-  "{n} 秒前有心跳": "heartbeat {n}s ago",
+  "心跳于 {n} 秒前更新": "heartbeat {n}s ago",
   "无心跳": "no heartbeat",
   "无响应": "Not responding",
   "卡点": "Blocked",
   "第 {n} 次指导": "guidance #{n}",
-  "已写入，等待工作进程领取": "Written to the delivery channel, waiting for the worker",
   "已送达": "Delivered",
   "送达失败": "Delivery failed",
   "人工介入": "Take over",
@@ -184,14 +156,14 @@ const EN = {
   "当前任务总数（全部监工合计，等于各状态之和）":
     "Total tasks (all supervisors combined; equals the sum of every state)",
   "运行": "Running",
-  "当前处于运行中的任务数（与左栏“运行”同一份统计）":
+  "当前运行中的任务数（统计口径同左栏“运行”）":
     "Tasks currently running (same count as “Running” in the left column)",
-  "当前排队中的任务数（与左栏“排队”同一份统计）":
+  "当前排队中的任务数（统计口径同左栏“排队”）":
     "Tasks currently queued (same count as “Queued” in the left column)",
-  "当前异常任务数（与左栏“异常”同一份统计）":
+  "当前异常任务数（统计口径同左栏“异常”）":
     "Tasks currently failed (same count as “Failed” in the left column)",
   "完成": "Done",
-  "当前已完成的任务数（与左栏“已完成”同一份统计）":
+  "当前已完成的任务数（统计口径同左栏“已完成”）":
     "Tasks finished (same count as “Done” in the left column)",
   "处理器": "CPU",
   "已用": "Used",
@@ -200,16 +172,20 @@ const EN = {
   "本轮消耗": "This run",
   "本轮全部工作进程的用量合计": "Total usage of all work processes in this round",
 
-  /* ---- 任务队列（左栏）---- */
+  // ---- 任务队列（左栏）----
   "{name}-监工": "{name} supervisor",
   "全部": "All",
-  "启动": "started",
+  "启动": "Started",
+  "启动：": "Started: ",
   "启动：未记录": "start time not recorded",
   "关闭": "Close",
+  "确认取消": "Confirm cancel",
+  "暂不取消": "Keep it",
+  "手动完成": "Mark done",
+  "取消失败": "Cancel failed",
+  "完成失败": "Could not mark done",
   "已取消": "Canceled",
-  "已作废": "Voided",
   "已让位": "Yielded",
-  "暂不重派": "No retry",
   "接管中": "Taken over",
   "待调度": "Pending",
   "心跳超时": "Heartbeat lost",
@@ -223,38 +199,57 @@ const EN = {
   "{n} 进行中": "{n} in progress",
   "未上报": "not reported",
   "模型": "Model",
+  "模型：": "Model: ",
+  // 会话面板头上的派单入口与该入口展开的记录：这一行派过几次、每次怎么结束。
+  "派单": "Dispatch",
+  "派单 {no}": "Dispatch {no}",
+  "{n} 段思考": "{n} reasoning",
+  "{n} 个工具": "{n} tool calls",
+  "{n} 秒": "{n}s",
+  "{n} 分": "{n}m",
+  "{m} 分 {s} 秒": "{m}m {s}s",
+  "{h} 小时": "{h}h",
+  "{h} 小时 {m} 分": "{h}h {m}m",
+  "查看结果": "Show result",
+  "收起结果": "Hide result",
+  "本段只有思考，未调用工具": "Reasoning only, no tool calls",
+  "结果过长，已截断": "Result truncated",
+  "派单记录": "Dispatches",
+  "该行尚无派单记录": "This row has no dispatch yet",
   "等待 #{no}": "Waiting on #{no}",
   "等待 #{no}（#{m} 未完成）": "Waiting on #{no} (#{m} unfinished)",
+  // 等“其余全部结束”的屏障类派单：没有具名卡点，只说还剩几个任务。
+  "等待其余 {n} 个任务": "Waiting for {n} other tasks",
+  "运行 {a} 个、排队 {b} 个": "{a} running, {b} queued",
+  "当前任务单排在 {n} 个任务之后，确认要立即执行？":
+    "This task is behind {n} tasks. Run it now anyway?",
   "默认模型 {m}": "Default model {m}",
-  "将清空 {n} 项：进程记录与派单移进归档目录，列表里不再出现。":
+  "将清空 {n} 项：进程记录与派单移入归档目录，列表中不再显示。":
     "About to clear {n} items: process records and dispatches move to the archive and disappear from this list.",
-  "运行中的进程不会结束，完成后会重新出现在列表。":
-    "Running processes are not terminated; they reappear in the list once finished.",
-  "这 {n} 个进程不会结束，记录移出列表，完成后会重新出现。":
+  "这 {n} 个进程不会被终止，记录移出列表，完成后重新出现。":
     "These {n} processes are not terminated; their records leave the list and reappear once finished.",
-  "这 {n} 张排队中的派单会从队列撤下，监工不再派发。":
+  "这 {n} 张排队中的派单将从队列撤下，监工不再派发。":
     "These {n} queued dispatches are withdrawn and will not be handed out again.",
   "这些进程的日志将移至归档目录。": "The logs of these processes will be moved to the archive.",
   "从队列撤下，监工不再派发": "Withdrawn from the queue; no longer dispatched",
-  "结束并停止重派，运行中进程先结束":
+  "结束并停止重派，运行中进程先终止":
     "Settled, no longer redispatched; a running process ends first",
   "：{why}": ": {why}",
-  "调度于 {t}": "Dispatched at {t}",
   "输入 {a} + 输出 {b}；缓存命中 {c} 单独列出，不计入总量":
     "Input {a} + output {b}; cache hits {c} listed separately and excluded from the total",
   "金额取自用量记录": "Amount taken from usage records",
-  /* fast-model 别名的旁注：它在两个 flash 模型间轮换，名字本身按原 id 展示。 */
-  "轮换": "rotation",
+  // fast-model 别名的旁注：该别名在两个 flash 模型间轮换，名字本身按原 id 展示。
+  "轮换": "rotating",
 
-  /* ---- 会话区 / 任务树 / 全局提示 ---- */
+  // ---- 会话区 / 任务树 / 全局提示 ----
   " {n} 条未读": " {n} unread",
   "{n} 个子单": "Sub-tasks: {n}",
   "组内完成": "Group progress:",
   "整组完成后放行下一单": "The next task runs after the whole group completes",
   "{n} 个已完成": "Done: {n}",
-  "{n} 个已结束": "Closed: {n}",
+  "{n} 个已取消": "Canceled: {n}",
   "{n} 个节点": "Nodes: {n}",
-  "{n} 个落在断链子树": "In blocked sub-trees: {n}",
+  "{n} 个位于断链子树": "In blocked sub-trees: {n}",
   "{n} 失败": "Failed: {n}",
   "{n} 待验收": "Awaiting review: {n}",
   "{n} 排队": "Queued: {n}",
@@ -272,54 +267,62 @@ const EN = {
   "从上方监工条选择一个任务根": "Pick a task root from the supervisor bar above",
   "从左侧选择一个进程": "Pick a process from the left column",
   "全部完成": "all done",
-  "卡在 #{id}": "Stuck on #{id}",
   "等待 {id}": "Waiting on {id}",
   "原消息不在当前窗口，可展开更早的消息查找": "Original message is outside this window; expand earlier messages to find it",
   "受 #{id} 断链影响": "Affected by the broken chain at #{id}",
-  "台账未记录": "not recorded in the ledger",
   "复制失败": "Copy failed",
   "失败": "Failed",
   "失败原因：{why}": "Failure reason: {why}",
   "结束原因：{why}": "Closure reason: {why}",
-  /* 重启蒙版副标题。 */
+  // 阻塞蒙版：重启用固定文案，卡片外动作（如新建会话）用通用加载文案。
+  "加载中…": "Loading…",
+  "正在新建会话，任务与产物不受影响。": "Starting a new session; tasks and artifacts are unaffected.",
   "重启中…": "Restarting…",
-  "重启期间界面暂停，完成后自动恢复调度。未恢复时，重新执行 capitalist supervise。":
+  "重启期间界面暂停，完成后自动恢复调度。如未恢复，请重新执行 capitalist supervise。":
     "The UI is paused while the supervisor restarts; scheduling resumes automatically when it finishes. If it does not resume, run capitalist supervise again.",
   "尚未选择任务根": "No task root selected",
-  /* ---- 离线面板 ---- */
-  /* 离线状态：未启动、心跳失联、看板连接失败。 */
+  // ---- 离线面板 ----
+  // 离线状态：未启动、心跳失联、看板连接失败。
   "派单与查看消息需先启动监工。": "Dispatching and reading messages require a running supervisor.",
   "心跳已 {n} 秒未更新，进程可能已退出。重新启动监工后可继续。":
     "No heartbeat for {n} seconds; the process may have exited. Restarting the supervisor resumes operation.",
-  "接口未响应，页面读数可能已过期。":
-    "The API is not responding; readings on screen may be out of date.",
+  "任务记录一并归档，进度从头开始；运行中的进程不会结束。":
+    "Task records are archived together and progress restarts; running processes are not stopped.",
+  "接口未响应，页面数据可能已过期。":
+    "The API is not responding; data on screen may be out of date.",
   "上一轮任务已结束。继续任务需重新启动监工。":
     "The previous run has finished. Continuing requires a supervisor restart.",
   "复制命令": "Copy command",
   "该命令需在任务目录执行；监工启动后页面自动连接。":
     "The command must run in the task directory; the page reconnects once the supervisor starts.",
-  /* ---- 动作状态词 ---- */
-  "执行回执": "Report receipt",
+  // ---- 动作状态词 ----
+  "汇报执行结果": "Summarizing the run",
   "运行测试": "Running tests",
   "构建": "Building",
   "执行命令": "Running command",
   "正在生成回复": "Generating reply",
   "等待外部结果": "Waiting for external result",
-  "回执中": "Acknowledging report",
+  // 监工动作词与工作进程动作词分开：监工按动作出词，工作进程按执行阶段出词。
+  "正在分析": "Analyzing",
+  "正在派单": "Dispatching",
+  "正在调度": "Scheduling",
+  "正在回复": "Replying",
+  "正在复核": "Reviewing",
+  "写总结": "Writing summary",
   "监管中": "Supervising",
   "工作进程": "Worker",
-  "已关": "Closed",
+  "工作进程：": "Worker:",
   "已复制": "Copied",
   "已执行": "Executed",
-  /* 执行回执整句带任务编号。 */
+  // 执行回执整句带任务编号。
   "已执行 #{no}": "Executed #{no}",
-  /* 监工介入状态气泡只报状态本身，按当前进展分三段推进。 */
+  // 监工介入状态气泡只报状态本身，按当前进展分三段推进。
   "介入中": "Involving",
   "已介入": "Involved",
-  /* habit 指用户习惯与运行环境等既有事实。 */
+  // habit 指用户习惯与运行环境等既有事实。
   "习惯 / 环境": "Habits / environment",
   "待验收": "Awaiting review",
-  /* 消息块头的小标签（msgTone.js 的 PENDING_NOTE）：结论未落定。 */
+  // 消息块头的小标签（msgTone.js 的 PENDING_NOTE）：结论未落定。
   "待确认": "Pending",
   "记待补项": "Outstanding",
   "未达标": "Not met",
@@ -328,15 +331,11 @@ const EN = {
   "给监工派单或发送消息": "Dispatch or message the supervisor",
   "给执行中的进程发消息，不打断当前执行":
     "Message the running process without interrupting it",
-  "描述要修改的内容": "Describe what to change",
-  "描述要修改的内容，消息会送达正在执行的进程":
-    "Describe what to change; the message reaches the running process",
   "断链": "Broken chain",
-  "断链：其下子树无法推进": "Broken chain: its sub-tree cannot proceed",
-  "无读数": "no reading",
+  "断链：下方子树无法推进": "Broken chain: its sub-tree cannot proceed",
   "实际调用 {m}": "actually calls {m}",
-  "日志没有上下文读数": "the log has no context reading",
-  "日志里没有原因": "no reason in the log",
+  "日志没有上下文数据": "the log has no context data",
+  "日志中未记录原因": "no reason in the log",
   "暂无监工记录，发送指令创建新的任务单":
     "No supervisor records yet. Send a command to create a new dispatch.",
   "未完成：{list}": "Unfinished: {list}",
@@ -344,135 +343,92 @@ const EN = {
   "未记录": "not recorded",
   "模型未记录": "model not recorded",
   "正文不能为空": "Content cannot be empty",
-  "没有上下文读数": "No context reading",
   "没有可发送的进程：先在左栏选择": "No process to send to. Pick one in the left column first",
-  "派单与日志都没有模型字段": "No model field in the dispatch or the log",
+  "派单与日志均没有模型字段": "No model field in the dispatch or the log",
   "派单模型": "Dispatch model",
   "消耗": "Cost",
   "消耗 {v}": "Cost {v}",
   "消耗：未上报": "cost not reported",
   "用户习惯": "User habits",
-  "看这几张图": "See these images",
+  "查看这些图片": "See these images",
   "等父节点": "Waiting on parent",
   "耗时": "Duration",
+  "，共耗时": ", took",
+  "任务结束，": "Task ended, ",
+  "。": ".",
+  "耗时：": "Duration: ",
   "被拒": "Rejected",
   "输入": "Input",
   "输出": "Output",
-  "这一单在排队，现在发送的内容会在启动时带入":
+  "该派单正在排队，此时发送的内容将在启动时带入":
     "This task is queued; content sent now is carried in at start",
-  "派单已结束，消息在原会话中回复":
-    "Dispatch finished; messages are answered in the original session",
+  "该派单已完成，消息将唤醒原派单继续执行":
+    "This task is done; a message wakes the original dispatch to continue",
+  "该派单已取消，消息将唤醒原派单继续执行":
+    "This task was canceled; a message wakes the original dispatch to continue",
+  "该派单异常结束，消息将重开原派单继续执行":
+    "This task failed; a message reopens the original dispatch to continue",
+  "该派单正在等待裁决，消息将并入原派单":
+    "This task awaits a verdict; your message joins the original dispatch",
+  "该派单等待重派，消息将随下一次执行带入":
+    "This task awaits redispatch; your message is carried into the next run",
+  "该派单已暂停，消息将随唤醒后的执行带入":
+    "This task is paused; your message is carried into the run after it resumes",
+  "消息将在原会话中回复":
+    "Messages are answered in the original session",
+  "原因：{v}": "Reason: {v}",
   "排队中的派单不计耗时": "Queued dispatches have no duration",
   "本轮进程已退出，待派单（{why}）":
     "This round's process exited; pending dispatch ({why})",
-  "这个进程尚无消息": "This process has no messages yet",
+  "该进程尚无消息": "This process has no messages yet",
   "进程异常": "Process failed",
   "进程异常 {why}": "Process failed {why}",
   "重派 {n} 次": "redispatched {n} times",
+  "重派自 {no}": "Redispatched from {no}",
   "附件": "attachment",
 
-  /* ---- 会话区控件与对话框 ---- */
+  // ---- 会话区控件与对话框 ----
   "Enter 发送": "Enter to send",
-  "Shift + Enter 换行": "Shift + Enter for a new line",
   "{n} 个断链": "Broken: {n}",
-  "{n} 张上传失败": "{n} uploads failed",
   "{n} 条": "{n} items",
-  "{n} 条新消息": "New messages: {n}",
-  "一条对当前任务有用的记忆：用户习惯、运行环境、项目约定、卡点等":
-    "A memory useful to the current task: user habits, runtime environment, project conventions, blockers",
-  "上一张": "Previous (←)",
   "上下文：未上报": "context not reported",
-  "上传中，完成后可发送": "Uploading; send once it finishes",
   "下一张": "Next (->)",
-  "个旧任务": "old tasks",
-  "个旧任务（结束超过 3 小时）": "old tasks (finished over 3 hours ago)",
   "中断": "Interrupt",
-  "中断后这一单会被重派，除非同时登记阻塞。":
-    "Interrupting redispatches this task unless a blocker is recorded at the same time.",
-  "中断这一单？": "Interrupt this task?",
   "交还监工": "Hand back to supervisor",
-  "任务列表已折叠": "Task list collapsed",
-  "任务引用详情": "Task reference",
   "任务队列": "Task queue",
   "任务队列宽度": "Task queue width",
   "保存": "Save",
-  "全局读数": "Global readings",
   "关": "Off",
   "关停": "Shut down",
-  "关闭任务树看板": "Close the task tree",
-  "关闭预览（Esc）": "Close preview (Esc)",
   "删除": "Delete",
   "刷新": "Refresh",
   "功能提示": "Feature tip",
-  "单号": "Dispatch",
-  "历史重派": "Redispatch history",
+  "单号": "No.",
   "发送": "Send",
-  "取消关闭": "Cancel closing",
-  "取消引用": "Remove quote",
-  "取消立即执行": "Cancel run-now",
   "没有派单记录": "No dispatch records",
-  "读取失败：{e}": "Failed to read: {e}",
-  "同时登记阻塞（不重派，等外部条件解决后手动解除）":
-    "Also record a blocker (no redispatch until it is cleared manually)",
   "图片/路径": "Image / path",
-  "图片上传中，完成后可发送": "Uploading the image; send once it finishes",
-  "图片加载失败": "Image failed to load",
-  "复制引擎调试全文": "Copy the full engine debug output",
-  "复制这一段": "Copy this passage",
-  "复制这条": "Copy this message",
-  "失败节点标“断链”，其下游任务变暗并标出受影响的单号":
-    "Failed nodes are marked \"broken chain\"; downstream tasks dim and show the affected task numbers",
   "对话层": "Chat layer",
   "对话模型": "Chat model",
   "展开": "Expand",
-  "展开历史重派": "Expand redispatch history",
   "展开更早的消息": "Load earlier messages",
-  "展开任务队列": "Expand the task queue",
-  "展开辅助面板": "Expand the auxiliary panel",
   "任务树看板": "Task tree",
   "工作进程面板": "Worker panel",
   "工具调用": "Tool calls",
-  "已发出；仍可继续发送": "Sent; further messages can still be sent",
-  "已回执": "Acknowledged",
-  "已复制到剪贴板": "Copied to clipboard",
   "已折叠 {n} 行日志": "{n} log lines collapsed",
   "已让位给立即执行单": "Yielded to a run-now task",
   "已隐藏 {n} 行引擎调试输出": "{n} engine debug lines hidden",
   "开": "On",
   "引擎调试": "Engine debug",
   "引用": "Quote",
-  "引用到输入框": "Quote into the input",
-  "待回执": "Awaiting acknowledgement",
-  "恢复初始大小": "Reset size",
-  "点击编号查看任务详情": "Click a number to see task details",
   "成环": "Cycle",
   "我：": "Me:",
-  "打开任务面板": "Open the task panel",
-  "拖动调整输入框高度": "Resize the input",
-  "按状态筛选": "Filter by state",
-  "搜索任务 / 编号 / PID / 批次": "Search task / no. / PID / batch",
-  "清除搜索": "Clear search",
+  "我": "Me",
   "收起": "Collapse",
-  "收起任务队列": "Collapse the task queue",
-  "收起历史重派": "Collapse earlier redispatches",
-  "收起日志": "Collapse log",
-  "收起辅助面板": "Collapse the auxiliary panel",
-  "收起这条状态": "Dismiss this status",
   "调度指令": "Dispatch",
   "放大": "Zoom in",
-  "无在途": "Nothing in flight",
   "显示": "Show",
-  "最近一次：{t}": "Latest: {t}",
   "查看任务": "View task",
   "查看任务 #{no}": "View task #{no}",
-  "模型：未记录": "model not recorded",
-  "正在读取派单记录…": "Reading dispatch records…",
-  "正在读宿主模型…": "Loading host models…",
-  "正在读记忆…": "Loading memory…",
-  "正在载入消息…": "Loading messages…",
-  "没有匹配的进程": "No matching processes",
-  "派单正文里没有编号条目，按报告要求逐条交付":
-    "The dispatch body has no numbered items; deliver one by one as the report requires",
   "消息流": "Messages",
   "新会话": "New session",
   "将新建监工会话，任务和产物不受影响，是否确认？":
@@ -481,81 +437,40 @@ const EN = {
   "新建失败": "Failed to start session",
   "清空": "Clear",
   "清空“{label}”": "Clear “{label}”",
-  "点标题切到监工会话": "Click the title to switch to the supervisor chat",
-  "点此展开": "click to expand",
   "状态": "Status",
-  "界面风格": "UI style",
-  "监工与任务列表分界": "Divider between the supervisor and the task list",
+  "状态：": "Status: ",
   "监工介入": "Supervisor involvement",
   "监工指标": "Supervisor metrics",
-  "监工派单后会出现在这里": "Dispatches appear here once the supervisor sends them",
-  "监工派单：": "Supervisor dispatch:",
   "监工消息流": "Supervisor messages",
-  "监工裁决：": "Supervisor verdict:",
   "监工：": "Supervisor:",
-  "目录为空": "Empty directory",
-  "相对路径或绝对路径，回车跳转": "Relative or absolute path; press Enter to go",
-  "看板操作": "Board actions",
   "确认": "Confirm",
-  "确认关闭": "Confirm close",
-  "确认删除": "Confirm delete",
-  "确认立即执行": "Confirm run-now",
-  "下发派单": "Dispatch task",
-  "确认下发": "Dispatch",
-  "移除这张附件": "Remove this attachment",
   "立即执行": "Run now",
-  "提到队首，必要时让运行中的单让位":
-    "Move to the front; a running task yields its slot if needed",
-  "查看派单节点关系": "Parent-child links and blockers between dispatches",
   "插队失败": "Jump-the-queue failed",
   "编辑": "Edit",
   "缩小": "Zoom out",
-  "数据异常：节点成环": "Bad data: nodes in a cycle",
   "记忆": "Memory",
-  "记忆类别": "Memory category",
-  "读取中…": "Loading…",
   "项目记忆": "Project memory",
   "账号": "Account",
   "宿主": "Host",
   "当前宿主": "Current host",
-  "输入框中的内容会先登记，重派时携带。":
-    "What is in the input is recorded first and carried into the redispatch.",
   "过程日志": "Process log",
-  "暂无记忆。清空任务不会删这里的条目。":
-    "No memory entries yet. Clearing tasks does not remove entries here.",
-  "这一单的消息": "Messages for this task",
-  "这一单的验收项": "Acceptance items for this task",
   "进程号": "PID",
   "选择文件": "Choose a file",
-  "选择监工对话层的模型": "Choose the model for the supervisor chat layer",
   "重复": "Duplicate",
   "重派": "Redispatch",
-  "重派记录": "Redispatch records",
   "重试": "Retry",
   "错误": "Error",
-  "附件可能已被清理，或暂时无法读取。":
-    "The attachment may have been cleaned up, or cannot be read right now.",
-  "附件预览": "Attachment preview",
   "项": "items",
-  "验收项": "Acceptance",
-  "＋ 新增一条": "+ Add an entry",
-  "{a}/{b} 字": "{a}/{b} chars",
-  "保留 {n} 天": "kept {n} days",
-  /* 单位：token 保留原词，不译为中文。 */
+  "验收判据": "Acceptance criteria",
   "token": "tokens",
   "积分": "credits",
   "按输入 {a}、输出 {b} token 计费":
     "Billed by input {a} and output {b} tokens",
-  "按积分计费，本线程无用量读数；输入 {a} + 输出 {b} token":
-    "Credit-based host; no usage reading for this thread; input {a} + output {b} tokens",
-  "积分读数来自账号用量，面板关闭期间的消耗可能未计入":
-    "Credits come from account usage; consumption while the board is closed may be excluded",
-  "这条线程没有用量读数": "this thread has no usage reading",
-  "这条读数有用量但没有明细": "This reading has usage but no details",
-  "展开列表": "Expand list",
-  "收起列表": "Collapse list",
-
-  /* ---- 监工事件 / 指令标签（服务端 terms.ts 的中文标签，界面按语言换掉）---- */
+  "按积分计费，本会话无用量数据；输入 {a} + 输出 {b} token":
+    "Credit-based host; no usage data for this session; input {a} + output {b} tokens",
+  "本会话无用量数据": "no usage data for this session",
+  "该用量有数值但无明细": "Usage recorded but no details",
+  // ---- 监工事件 / 指令标签（服务端 TermsService.ts 的中文标签，界面按语言换掉）----
   "派发任务": "Dispatched",
   "任务完成": "Task done",
   "任务失败": "Task failed",
@@ -563,8 +478,9 @@ const EN = {
   "消息唤醒": "Woken by message",
   "判定失败重派": "Dead, redispatched",
   "重派任务": "Redispatch",
+  "已重派": "Re-dispatched",
   "回收进程": "Process reaped",
-  "任务作废": "Task superseded",
+  "任务取消": "Task canceled",
   "超时结束": "Closed on timeout",
   "启动进程": "Process started",
   "中断进程": "Process interrupted",
@@ -580,12 +496,10 @@ const EN = {
   "看板启动": "Board started",
   "看板重启": "Board restarted",
   "重派达到上限": "Redispatch cap reached",
-  "在途超时而强制收尾": "Forced finish after an in-flight timeout",
   "状态检查": "State check",
   "状态检查间隔过长": "State check interval too long",
   "新建会话": "New session",
   "模型回退": "Model fallback",
-  "指令回执": "Command receipt",
   "回答": "Answer",
   "回答提问": "Answer question",
   "登记阻塞": "Record blocker",
@@ -595,7 +509,10 @@ const EN = {
   "用户指令": "User message",
   "监工回复": "Supervisor reply",
   "申报": "Report",
-  "申报回执": "Report receipt",
+  // 完成回报（mq_message 的 done）：工作进程发给监工的回报，不是监工的回执。
+  "回执": "Receipt",
+  "回报": "Completion report",
+  "答复并入裁决": "Reply folded into the verdict",
   "人工接管": "Manual takeover",
   "插话登记": "Interjection recorded",
   "钩子异常": "Hook error",
@@ -613,14 +530,12 @@ const EN = {
   "重载守卫": "Reload guard",
   "调整并行度": "Adjust concurrency",
   "并行度上限": "Concurrency limit",
-  "请填写并行度数字": "Enter a concurrency number",
-  "并行度需要正整数": "Concurrency must be a positive integer",
   "提交": "Submit",
   "提问": "Ask",
   "自然语言调度": "Natural-language dispatch",
   "留言": "Message",
   "插话": "Interject",
-  /* ---- 消息折叠块 ---- */
+  // ---- 消息折叠块 ----
   "已并入派单": "Merged into the dispatch",
   "已并入派单 #{no}": "Merged into dispatch #{no}",
   "已送达；执行中的进程已收到": "Delivered; the running process received it",
@@ -632,20 +547,15 @@ const EN = {
   "待送达": "Pending delivery",
   "未送达": "Not delivered",
   "未投递": "Not delivered",
-  "已落实": "done",
-  "判为不属本单": "judged not about this dispatch",
   "卡住": "blocked",
-  "待结论": "awaiting conclusion",
   "正在思考…": "thinking…",
   "（无正文）": "(no text)",
   "（无命令原文）": "(no command text)",
   "隐藏 {n} 行 ": "{n} lines hidden ",
   "{n} 行": "{n} lines",
-  /* ---- 输入区轮播提示 ---- */
-  "已结束的派单可在原会话中回复，也可由监工介入唤醒":
-    "A finished dispatch can be answered in its original session or woken by the supervisor",
-  "拖动输入框上沿可改变高度，双击恢复默认":
-    "Drag the top edge of the input box to change its height; double-click to reset",
+  // ---- 输入区轮播提示 ----
+  "已取消的派单可在原会话中回复，也可由监工介入唤醒":
+    "A canceled dispatch can be answered in its original session or woken by the supervisor",
   "通过“图片/路径”选择文件后，任务目录内的相对路径会插入输入框":
     "Picking a file under Image / path inserts its path relative to the task directory",
   "截图可直接粘贴或拖入输入框，上传完成后随消息一并发送":
@@ -654,19 +564,17 @@ const EN = {
     "With Supervisor involvement on in a worker session, the supervisor handles the message and the worker does not receive it",
   "“派单模型”选定后对之后的新单持续生效，更换或清除后失效":
     "Once chosen, Dispatch model applies to every later dispatch until changed or cleared",
-  "顶部的并行度与上下文读数可点击切换":
-    "Click the concurrency and context readings at the top to switch them",
+  "顶部的并行度与上下文数据可点击切换":
+    "Click the concurrency and context data at the top to switch them",
   "发消息可指定技能，作用于下一张派单，如“下一条派单加上 caveman 技能”":
     "A message can name a skill for the next dispatch, e.g. “add the caveman skill to the next dispatch”",
-  "消息卡片上的“#”可引用该条信息，引用随下一条消息一起发出":
-    "The “#” on a message card quotes it; the quote goes out with the next message",
-  "点击“中断”可结束当前进程并重派；“中断”时勾选“同时登记阻塞”则不再重派":
-    "Interrupt ends the current process and redispatches it; ticking “Also record a blocker” in that dialog skips the redispatch",
+  "“暂停”结束进程但保留并发名额，点“继续”从原会话继续；“中断”直接结束该派单，不重派":
+    "Pause ends the process but keeps its concurrency slot; Continue resumes the same session. Interrupt ends the task without redispatch",
   "连续失败达到上限会停止并等待用户裁决，不再自动重派":
     "Consecutive failures reaching the limit stop and wait for the user's decision, without automatic redispatch",
-  /* 繁忙提醒分三段渲染，各段分别取词条；“繁忙中”标提醒色。 */
+  // 繁忙提醒分三段渲染，各段分别取词条；“繁忙中”标提醒色。
 
-  /* ---- 全局提示与操作回执 ---- */
+  // ---- 全局提示与操作回执 ----
   "capitalist 监工看板": "capitalist Supervisor board",
   "正在调用 {tool}": "Running {tool}",
   "思考中": "Thinking",
@@ -686,100 +594,356 @@ const EN = {
   "登记阻塞失败": "Failed to record the blocker",
   "已中断": "Interrupted",
   "中断失败": "Interrupt failed",
-  "已交还监工，后续由监工接手": "Handed back to the supervisor",
+  "已暂停": "Paused",
+  "暂停失败": "Pause failed",
+  "中断后该派单直接结束，不会自动重派。": "Interrupt closes this dispatch; it is not redispatched automatically.",
+  "输入框中的内容会先登记到当前会话。": "What you typed is recorded on this session first.",
+  "已交还监工，由监工继续处理": "Handed back to the supervisor",
   "交还失败": "Handback failed",
-  "已结束": "Closed",
-  "监工不再为它重新派单": "the supervisor will not dispatch for it again",
+  "介入完成": "Intervention done",
+  "监工不再重新派单": "the supervisor will not dispatch for it again",
   "结束失败": "Close failed",
   "已清空": "Cleared",
   "已新建监工会话": "New supervisor session started",
   "清空失败": "Clear failed",
-  "清除任务卡": "Clear task card",
   "移出列表，记录保留": "Removed from the list; records are kept",
   "结束并停止重派，记录保留": "Settled, no longer redispatched; records are kept",
-  "清除中…": "Clearing…",
-  /* 整卡蒙版只有一行进行中文案，不带省略号。 */
-  "清除中": "Clearing",
   "停止中": "Stopping",
-  "确认清除": "Confirm clear",
-  "取消清除": "Cancel clear",
   "已清除该任务卡": "Task card cleared",
   "清除失败": "Clear failed",
 
-  /* ---- 验收清单与日志行 ---- */
-  "共 {n} 条，出自派单原文": "{n} item(s) from the dispatch",
-  "派单没有编号验收项": "The dispatch has no numbered acceptance items",
-  "验收清单还有未完成的检查项：": "The acceptance list still has open checks: ",
-  "；": "; ",
+  // ---- 日志行 ----
   "{n} 次": "{n}×",
 
-  /* ---- 会话区：用量行 / 上传提示 / 块标签 ---- */
+  // ---- 会话区：用量行 / 上传提示 / 块标签 ----
   "（进程 {w}）": " (process {w})",
-  "仅显示最近 {a} 条（共 {b} 条），更早记录见任务目录": "Showing the latest {a} of {b} messages; earlier records are in the task directory",
   "图片 {n}MB，超过 8MB 上限": "Image is {n}MB, over the 8MB limit",
   "上传超时（{n} 秒）：图片未上传，点击“重试”重新上传":
     "Upload timed out ({n}s): image not uploaded; click Retry to upload again",
   "上传失败": "Upload failed",
-  "（拖入的 {list} 没有本机路径，请用“图片/路径”选择）":
+  "（拖入的 {list} 无本机路径，请用“图片/路径”选择）":
     "(Local paths are unavailable for dropped files {list}; use Image / path instead)",
   "、": ", ",
   "思考过程": "Thinking",
   "工作进程输出": "Work process output",
   "启动中": "Starting",
   "已领取": "Claimed",
-  /* 同一次派单的归属标识与关联提示。 */
+  // 同一次派单的归属标识与关联提示。
   "同一派单": "Same dispatch",
-  /* 记忆条目的图标按钮。 */
-  "编辑这条记忆": "Edit this memory",
-  "删除这条记忆": "Delete this memory",
-  "再点一次确认删除": "Click again to confirm deletion",
-
-  /* ---- 操作确认与状态提示 ---- */
+  // ---- 操作确认与状态提示 ----
   "工作进程 {id}": "Work process {id}",
-  "正在续接这一单的会话": "Resuming this dispatch's session",
   "已置顶": "Pinned",
   "上下文窗口": "Context window",
-  "当前模型未知": "Current model unknown",
-  "仍然设置": "Apply anyway",
-  "正在设置…": "Applying…",
-  "任务树重建记录": "Task tree rebuild log",
   "调度暂停中": "Scheduling paused",
   "点击右上角“恢复调度”继续": "Click Resume scheduling in the top right to continue",
   "重启监工": "Restart supervisor",
-  "当前进程立即退出，正在执行的工作进程一并结束，随后自动重启；任务记录与看板地址不变": "The current process exits immediately and running work processes end with it; a new process restarts automatically. Task records and the board address are unchanged",
   "关停监工": "Stop supervisor",
   "进程立即退出，正在执行的工作进程一并结束。恢复需要重新执行 capitalist supervise。":
     "The process exits immediately and running work processes end with it. Recovery requires running capitalist supervise again.",
   "进程已退出": "Process exited",
   "待重派": "Pending redispatch",
-  "取消中": "Cancelling…",
-  "关闭中": "Closing…",
-  /* ---- 语言表补登（组件在用但此前漏登） ---- */
-  "裁决未生效": "Verdict not applied",
-  "已允许这一次": "Allowed this time",
+  // ---- 语言表补登（组件在用，之前漏登） ----
+  "本次已允许": "Allowed this time",
   "已拒绝": "Denied",
+  // ---- 授权确认框 ----
+  "授权确认": "Authorize action",
+  "第 {n} / {m} 项": "Item {n} of {m}",
+  "允许范围外": "Outside scope",
+  "申请编号": "Request ID",
+  "涉及对象": "Target",
+  "事由": "Reason",
+  "命令": "Command",
+  "拒绝": "Deny",
+  "允许这一次": "Allow this time",
+  "拒绝理由": "Reason for denial",
   "技能": "Skills",
-  "随消息下发的技能": "Skills delivered with messages",
-  "选择技能": "Select skills",
-  "搜索技能：名称或说明": "Search skills by name or description",
-  "正在加载技能…": "Loading skills…",
-  "没有匹配的技能": "No matching skills",
-  "没有可用的技能": "No skills available",
   "已停止": "Stopped",
   "待补项": "Open items",
   "读模型清单失败：{e}": "Failed to read the model list: {e}",
   " 等": " and more",
   "后台尚无采样数据": "No sampling data yet",
   "暂无数据": "No data yet",
+  // ---- 服务端标签（TermsService.ts 下发，缺键时英文界面会回落中文） ----
+  "历史折叠": "History folded",
+  "历史淘汰": "History evicted",
+  "折叠失败": "Fold failed",
+  "失败根因": "Root cause of failure",
+  "级联失败根因": "Root cause of cascaded failure",
+  "已失联": "Lost",
+  "已退出": "Exited",
+  "待执行": "Pending",
+  "未知状态": "Unknown status",
+  "终止信号": "Termination signal",
+  "缺失": "Missing",
+  "退出": "Exited",
+  "拉起": "Launched",
+  "进程": "Process",
+  "钩子": "Hook",
+  "补扫超限": "Rescan over limit",
+  "指令答复": "Command reply",
+  "申报答复": "Report reply",
+  "进行中超时而强制收尾": "Forced finish after a running timeout",
+  "需求被删除或降低标准": "Requirement removed or standard lowered",
+
+  "（{d}）": "({d})",
+  "无匹配结果，可更换关键词或清空检索。": "No matches. Try another keyword or clear the search.",
+  "当前进程立即退出，正在执行的工作进程一并结束，随后自动重启；任务记录、任务树与看板地址不变": "The supervisor exits immediately; running workers end with it, then it restarts automatically. Records, the task tree and the board URL stay unchanged.",
+  "将清空 {n} 个任务卡：派单与进程记录移进归档目录，列表不再显示。": "This clears {n} task cards: dispatch and worker records move to the archive and disappear from the list.",
+  "监工模型：{m}": "Supervisor model: {m}",
+  "监工模型：{m}（宿主默认）": "Supervisor model: {m} (host default)",
+  "读取失败": "Failed to load",
+  "已登记": "Logged",
+
+  // ---- 词条补登（2026-12 核查：组件在用而此前缺条目，英文界面回落中文原文） ----
+  // 顶栏与看板外壳
+  "界面风格": "Theme",
+  "看板操作": "Board actions",
+  "在 GitHub 上查看源码": "View source on GitHub",
+  "全局读数": "Overview",
+  "无监工实例": "No supervisor instances",
+  "会话历史": "Session history",
+  "列表 / 详情 / 检索": "List / detail / search",
+
+  // 任务队列
+  "搜索任务 / 编号 / PID / 批次": "Search task / no. / PID / batch",
+  "展开列表": "Expand",
+  "收起列表": "Collapse",
+  "清除搜索": "Clear search",
+  "按状态筛选": "Filter by status",
+  "监工与任务列表分界": "Divider between supervisors and tasks",
+  "查看派单节点关系": "View dispatch relationships",
+  "正在执行": "In progress",
+  "待用户确认": "Needs your decision",
+  "模型：未记录": "Model: not recorded",
+  "只解除该派单，转为待调度": "Releases this one only; it returns to pending",
+  "确认唤醒": "Confirm wake",
+  "取消唤醒": "Cancel wake",
+  "提到队首，必要时让运行中的单让位": "Move to the front, yielding a running task if needed",
+  "确认立即执行": "Confirm run now",
+  "取消立即执行": "Cancel run now",
+  "确认清除": "Confirm clear",
+  "清除任务卡": "Clear task card",
+  "取消清除": "Cancel clear",
+  "清除中…": "Clearing…",
+  "取消关闭": "Cancel close",
+  // 两段式按钮的合成词：中文连写，英文靠空格断开，故整句入表而不拼接。
+  "确认{word}": "Confirm {word}",
+  "清空{label}": "Clear {label}",
+  "已写入，等待工作进程领取": "Written; waiting for a worker to claim it",
+  "历史重派": "Redispatch history",
+  "展开历史重派": "Show redispatch history",
+  "收起历史重派": "Hide redispatch history",
+  "任务列表已折叠": "Task list collapsed",
+  "点此展开": "· click to expand",
+  "个旧任务": "old tasks",
+  "个旧任务（结束超过 3 小时）": "old tasks (finished over 3 hours ago)",
+  "无任务单数据": "No dispatch data",
+  "无匹配的进程": "No matching process",
+
+  // 会话区：派单头、记忆、验收判据
+  "展开任务队列": "Show task queue",
+  "收起任务队列": "Hide task queue",
+  "记忆类别": "Memory type",
+  "一条对当前任务有用的记忆：用户习惯、运行环境、项目约定、卡点等":
+    "Something useful for this task: user habits, runtime environment, project conventions, blockers",
+  "正在读取记忆…": "Loading memory…",
+  "暂无记忆。清空任务不会删除这里的条目。":
+    "No memory yet. Clearing tasks does not remove entries here.",
+  "编辑这条记忆": "Edit this entry",
+  "删除这条记忆": "Delete this entry",
+  "再点一次确认删除": "Click again to delete",
+  "确认删除": "Confirm delete",
+  "＋ 新增一条": "+ Add entry",
+  "{a}/{b} 字": "{a}/{b} chars",
+  "保留 {n} 天": "kept {n} days",
+  "收起辅助面板": "Hide side panel",
+  "展开辅助面板": "Show side panel",
+  "正在读取宿主模型…": "Loading host models…",
+  "正在读宿主模型…": "Loading host models…",
+  "当前模型未知": "Current model unknown",
+  "当前模型可能不支持所选窗口": "The current model may not support this window",
+  "仍然设置": "Set anyway",
+  "正在设置…": "Applying…",
+  "收起这条状态": "Dismiss this status",
+  "该派单的验收判据": "Acceptance criteria for this dispatch",
+  "出自派单原文": "From the dispatch text",
+  "未声明，按通用规则验收": "Not declared; the general rules apply",
+  "还有 {n} 条插话未给结论：": "{n} interjection(s) still without a conclusion: ",
+  "插话均已给出结论": "Every interjection has a conclusion",
+  "待用户确认：{q}": "Needs your decision: {q}",
+  "去处理": "Handle it",
+
+  // 输入区与附件
+  "Shift + Enter 换行": "Shift + Enter for a new line",
+  "取消引用": "Cancel quote",
+  "取消该技能": "Remove this skill",
+  "图片上传中，完成后可发送": "Image uploading; it can be sent once done",
+  "已发出；仍可继续发送": "Sent; you can keep sending",
+  "读取中…": "Loading…",
+  "目录为空": "Empty directory",
+  "相对路径或绝对路径，回车跳转": "Relative or absolute path; Enter to jump",
+  "返回上一级": "Up one level",
+  "拖动调整输入框高度": "Drag to resize the input",
+  "拖输入框上沿可改变高度，双击恢复默认":
+    "Drag the top edge of the input to resize; double-click to reset it",
+  "消息卡片上的“#”可引用该条信息，引用随下一条消息一起发送":
+    "The # on a message card quotes it; the quote goes out with your next message",
+  "上传中，完成后可发送": "Uploading; it can be sent once done",
+  "{n} 张上传失败": "{n} failed to upload",
+  "未返回附件路径": "no attachment path returned",
+  "图片加载失败": "Image failed to load",
+  "附件可能已被清理，或暂时无法读取。":
+    "The attachment may have been cleaned up or cannot be read right now.",
+  "上一张": "Previous",
+  "恢复初始大小": "Actual size",
+  "关闭预览（Esc）": "Close preview (Esc)",
+  "移除这张附件": "Remove this attachment",
+  "附件预览": "Attachment preview",
+  "正在加载技能…": "Loading skills…",
+  "无匹配的技能": "No matching skills",
+  "无可用的技能": "No skills available",
+  "搜索技能：名称或说明": "Search skills: name or description",
+  "选择技能": "Choose a skill",
+  "随消息下发的技能": "Skill sent with the message",
+
+  // 消息流
+  "该派单的消息": "Messages of this dispatch",
+  "正在载入消息…": "Loading messages…",
+  "任务树重建记录": "Task tree rebuild log",
+  "重派记录": "Redispatch record",
+  "最近一次：{t}": "Latest: {t}",
+  "失败：": "Failed: ",
+  "已回执": "Acknowledged",
+  "待回执": "Awaiting receipt",
+  "定位到监工回执": "Jump to the supervisor's receipt",
+  "监工：派单": "Supervisor: dispatch",
+  // 气泡抬头：谁说的在前，类型在后。申报由工作进程发出（W2S），答复另记 mq_triage。
+  "监工：答复申报": "Supervisor: report reply",
+  "监工：裁决": "Supervisor: verdict",
+  "工作进程：": "Worker:",
+  "工作进程：{k}": "Worker: {k}",
+  "工作进程：申报": "Worker: report",
+  "工作进程：进度通报": "Worker: progress",
+  // 申报类型标签：与 TermsService 的 MQ_KIND_ZH 一一对应。
+  "询问": "Question",
+  "报告申报": "Result report",
+  "受阻申报": "Blocked",
+  "风险申报": "Risk",
+  "质量申报": "Quality",
+  "授权申请": "Authorization request",
+  "进度通报": "Progress",
+  "撤回": "Revoke",
+  "复制这条": "Copy message",
+  "复制这一段": "Copy this part",
+  "复制引擎调试全文": "Copy the full debug output",
+  "已复制到剪贴板": "Copied to the clipboard",
+  "引用到输入框": "Quote in the input",
+  "切换到该派单的工作进程": "Switch to this dispatch's worker",
+  "收起日志": "Hide log",
+  "{n} 条新消息": "{n} new messages",
+  "打开任务面板": "Open task panel",
+  "点击编号查看任务详情": "Click the number to view task details",
+  "任务引用详情": "Task reference details",
+
+  // 任务树看板
+  "正在读取派单记录…": "Loading dispatch records…",
+  "失败节点标“断链”，其下游任务变暗并标出受影响的单号":
+    "Failed nodes are marked Broken chain; tasks downstream dim and list the affected dispatch numbers",
+  "数据异常：节点成环": "Data error: cycle in the tree",
+  "无在途": "Nothing in flight",
+  "取消原因：{why}": "Cancel reason: {why}",
+  "关闭任务树看板": "Close the task tree",
+
+  // 确认框：授权、提问与并行度
+  "待你确认": "Needs your decision",
+  "可选项": "Options",
+  "补充说明（可不填）": "Additional notes (optional)",
+  "答复": "Your answer",
+  "写给监工的答复": "Answer to the supervisor",
+  "选项之外还要说明的要求": "Requirements beyond the options",
+  "写明判断或要求，工作进程会据此继续":
+    "State your judgment or requirement; the worker continues from it",
+  "监工可能会视情况暂停现有任务，等回复后继续执行。":
+    "The supervisor may hold current tasks and resume after your reply.",
+  "答复会作为要求送回该派单；派单已取消时重新开派单继续执行。":
+    "Your answer goes back to the dispatch as a requirement; a canceled dispatch is reopened to continue.",
+  "稍后处理": "Later",
+  // 挂起：答复前输入区不可用，界面需显示挂起了哪些任务
+  "该派单正在等待答复：请在上方答复，答复后自动继续":
+    "This task is waiting for your answer: answer above first, and it resumes after that",
+  "答复后这些派单继续：{nos}": "These tasks resume once you answer: {nos}",
+  "挂起 {nos}": "Held: {nos}",
+  "提交中…": "Submitting…",
+  "提交失败": "Submit failed",
+  "派单 #{no}": "Dispatch #{no}",
+  "工作进程请求执行一次范围外的操作":
+    "The worker asks to run one operation outside its scope",
+  "未记录路径": "path not recorded",
+  "工作进程未补充理由": "the worker gave no reason",
+  "监工说明": "Supervisor note",
+  "批准只对这一次操作有效；拒绝需写明理由，裁决会写回该申请。":
+    "Approval covers this operation only; a denial needs a reason, and the verdict is written back to the request.",
+  "写明拒绝的理由，工作进程会据此调整做法":
+    "State why you deny it; the worker adjusts accordingly",
+  "确认拒绝": "Confirm deny",
+  "并行度需要正整数": "Concurrency must be a positive integer",
+  "请填写并行度数字": "Enter a number for concurrency",
+  "选择监工对话层的模型": "Choose the model for the supervisor chat",
+  "宿主模型读取中…": "Loading host models…",
+
+  // 操作回执与请求失败
+  "操作未生效": "Action did not take effect",
+  "切换模型失败：{why}": "Failed to switch the model: {why}",
+  "网络连接失败，请确认看板进程仍在运行":
+    "Connection failed. Check that the board process is still running.",
+  "对话中断": "Chat interrupted",
+  "已答复": "Answered",
+  "已答复，派单 {id} 恢复执行": "Answered; dispatch {id} resumed",
+
+  // 会话历史：面板入口暂时下线（web/src/lib/features.js），词条先补齐，恢复时英文界面不留中文
+  "lane": "lane",
+  "lane（可选）": "lane (optional)",
+  "代次": "Generation",
+  "首条": "First",
+  "条数": "Count",
+  "时间": "Time",
+  "原因": "Reason",
+  "含归档": "Include archived",
+  "已截断": "Truncated",
+  "已淘汰": "Evicted",
+  "检索": "Search",
+  "检索摘要正文，回车开始": "Search summary text; press Enter",
+  "正在读取…": "Loading…",
+  "读取失败：{e}": "Failed to load: {e}",
+  "原文：.capitalist/ledger/events.jsonl（{from} 至 {to}）":
+    "Source: .capitalist/ledger/events.jsonl ({from} to {to})",
+  "按 lane 列出最近一代；点击一行查看六段摘要":
+    "Recent generations by lane; click a row for its six-part summary",
+  "返回列表": "Back to the list",
+  "关闭会话历史": "Close session history",
+  // 六段摘要的分段名
+  "决策结论": "Decision",
+  "需求": "Requirements",
+  "产出物": "Artifacts",
+  "未完成": "Unfinished",
+  "无历史摘要。原文仍在 .capitalist/ledger/events.jsonl，可用 capitalist feed 或看板消息查看。":
+    "No history summaries. The original text is still in .capitalist/ledger/events.jsonl; read it with capitalist feed or the board messages.",
+
+  // 服务端术语表（src/service/context/TermsService.ts）中英文界面另有译法的条目
+  "取消任务": "Task canceled",
+  "暂不重派": "Redispatch held",
+  "需要你定": "Needs your decision",
+  "补救": "Recovery",
+
 };
 
 /**
- * 当前语言：zh / en。显式落盘值优先，否则按 navigator.languages 首选项判定（zh 前缀为中文，其余为英文），
- * 读不到存储或语言标签时回落中文。只在模块加载时判一次，组件不重复判定。
+ * 当前语言：zh / en。初值固定中文，启动时由 platform/lang.js 按「显式选择 -> 系统语言 -> 中文」写入，
+ * 组件只读该 ref，不各自判定。
  */
-export const lang = ref(readLang());
+export const lang = ref("zh");
 
-/** 取文案：t("暂停调度") / t("监工 {n}", { n: 2 })。 */
+// 取文案：t("暂停调度") / t("监工 {n}", { n: 2 })。
 export function t(zh, vars) {
   let s = lang.value === "en" ? EN[zh] ?? zh : zh;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
@@ -787,24 +951,5 @@ export function t(zh, vars) {
 }
 
 export function setLang(next) {
-  lang.value = next === "en" ? "en" : "zh";
-  /* 显式选择落盘：之后每次进来优先用它（系统语言变了也不覆盖用户习惯）。 */
-  try {
-    localStorage.setItem(LANG_KEY, lang.value);
-  } catch {
-    /* 存不进去（隐私模式等）仅影响下次进入的默认值，当前会话仍生效。 */
-  }
-  applyLang();
+  lang.value = normalizeLang(next);
 }
-
-/** 把当前语言写到 <html lang>，供读屏与拼写检查使用。 */
-export function applyLang() {
-  document.documentElement.lang = lang.value === "en" ? "en" : "zh-CN";
-}
-
-export function toggleLang() {
-  setLang(lang.value === "en" ? "zh" : "en");
-}
-
-/* 初次加载：把当前语言应用到 <html lang>（模板靠 t() 自己会重渲染）。 */
-if (typeof document !== "undefined") applyLang();

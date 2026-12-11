@@ -1,7 +1,7 @@
 /**
  * 主题令牌：本文件的 :root 为星云深空，仅作无 data-theme 时的备用配色；其余三套由 themes.css
  * 按 :root[data-theme] 覆盖。默认主题为薄雾灰，取值见 lib/theme.js。
- * 组件样式只引用变量，不写色值字面量；新增颜色令牌须同步覆盖全部主题。
+ * 组件样式只引用变量，不写入色值字面量；新增颜色令牌须同步覆盖全部主题。
  */
 :root {
   --bg-top: #172140;
@@ -12,7 +12,7 @@
   --surface-2: rgba(13, 18, 30, 0.6);
   --surface-3: rgba(13, 18, 31, 0.6);
   --surface-4: rgba(15, 23, 41, 0.9);
-  /* 浮层底色：选择面板、弹窗等盖在正文上的层，须不透明，避免透出背后文字。 */
+  /* 浮层底色：选择面板、弹窗等覆盖在正文上的层，须不透明，避免透出背后文字。 */
   --pop-bg: #0f1729;
   --raise: #101628;
   --env-bg: #0e2016;
@@ -48,7 +48,7 @@
 
   --accent: #6b9dff;
   --accent-2: #8ab4ff;
-  /* 主题预览色值由 lib/theme.js 内联，令牌只反映当前主题。 */
+  /* 主题预览色值由 lib/theme.js 内联，令牌仅反映当前主题。 */
   --on-accent: #08111f;
   --ok: #35c088;
   --bad: #f0503a;
@@ -83,7 +83,7 @@
   --human-bubble: #453625;
   --human-line: #614a1f;
 
-  /* 气泡与整宽块不得互相借色，否则无法区分消息发起人。 */
+  /* 气泡与整宽块不得互相借用颜色，否则无法区分消息发起人。 */
   --user-text: #eef3fd;
   --user-time: #c5d3fb;
   --human-text: #eed7b7;
@@ -99,7 +99,7 @@
   --dim: #5a6478;
 
   --chat-bg: rgba(9, 12, 20, 0.82);
-  /* 消息面板卡片底：须透出页面背景，卡片范围由 1px 边框表达；浮层仍用不透明的 --chat-bg。 */
+  /* 消息面板卡片底：须透出页面背景，卡片范围由 1px 边框表达；浮层仍使用不透明的 --chat-bg。 */
   --chat-sheet: rgba(9, 12, 20, 0.16);
   --blk-bg: #0d121e;
   --blk-line: #192030;
@@ -114,14 +114,14 @@
   --cmd-chip-bg: rgba(64, 44, 12, 0.85);
   --cmd-chip-line: #7d5a1c;
   --cmd-chip-text: #f0c168;
-  /* 状态条压在滚动内容上，须用不透明底，避免文字透叠。 */
+  /* 状态条覆盖在滚动内容上，须使用不透明底，避免文字透叠。 */
   --status-bar: #0b0f19;
 
   --bar-track: #172033;
   --bar-a: linear-gradient(90deg, #5285ff, #8c73ff);
   --bar-b: linear-gradient(90deg, #946bff, #d96be5);
 
-  /* 光晕以令牌定义，换主题时整组切换，app.css 不写死 radial-gradient。 */
+  /* 光晕以令牌定义，切换主题时整组切换，app.css 不硬编码 radial-gradient。 */
   --glow-1: radial-gradient(circle at center, rgba(66, 133, 255, 0.48) 0%, rgba(66, 133, 255, 0.16) 42%, rgba(66, 133, 255, 0) 100%);
   --glow-2: radial-gradient(circle at center, rgba(158, 87, 255, 0.42) 0%, rgba(158, 87, 255, 0.14) 42%, rgba(158, 87, 255, 0) 100%);
   --glow-3: radial-gradient(circle at center, rgba(107, 56, 217, 0.22) 0%, rgba(107, 56, 217, 0.06) 50%, rgba(107, 56, 217, 0) 100%);
@@ -138,6 +138,9 @@
   --f-micro: 9px;
   --f-body: 13px;
   --lh-body: 1.75;
+  /* 工作进程正文是长段报告，字号与行距各降一档：13px 在满宽行中字色偏灰。 */
+  --f-prose: 14px;
+  --lh-prose: 1.8;
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --num: Inter, -apple-system, "Segoe UI", sans-serif;
@@ -159,6 +162,7 @@
   --s12: 12px;
   --s14: 14px;
   --s16: 16px;
+  --s20: 20px;
 
   --h-header: 88px;
   --h-metrics: 140px;
@@ -168,6 +172,8 @@
   --w-bubble: 540px;
   --w-user: 420px;
   --w-human: 360px;
+  /* 工作进程正文的行宽上限：宽屏下单行过长容易串行；14px 字号下 700px 约合 50 个汉字。 */
+  --w-prose: 700px;
 }
 
 :root {
@@ -181,7 +187,6 @@
 
 :root {
   --chat-fold-h: 176px;
-  --chat-live-h: 132px;
 }
 
 /* 会话消息三档着色的判定见 lib/msgTone.js。 */

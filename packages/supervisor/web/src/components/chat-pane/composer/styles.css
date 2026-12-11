@@ -1,0 +1,561 @@
+/* 输入区：输入框、底栏、弹层、裁决条与确认框。 */
+
+.viabtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s5);
+  font-size: var(--f-tiny);
+  color: var(--t4);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  line-height: 16px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.viabtn:hover {
+  color: var(--t1);
+}
+
+.vtrack {
+  flex: 0 0 auto;
+  position: relative;
+  width: 26px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--fill-weak);
+  transition: background 0.15s ease;
+}
+
+.vknob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--t4);
+  transition: left 0.15s ease, background 0.15s ease;
+}
+
+.viabtn.on {
+  color: var(--t2);
+}
+
+.viabtn.on .vtrack {
+  background: var(--accent);
+}
+
+.viabtn.on .vknob {
+  left: 14px;
+  background: var(--on-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtrack,
+  .vknob {
+    transition: none;
+  }
+}
+
+.composer {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+  min-height: 96px;
+  padding-top: var(--s8);
+  border-top: 1px solid var(--line-3);
+}
+
+.dragline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* .chat 为 overflow:hidden，不能负 top；3px 线用 margin-top:-1px 贴住上边界。 */
+  top: 0;
+  height: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.dragline::before {
+  content: "";
+  margin-top: -1px;
+  width: 46px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+  transition: width 0.15s ease, background 0.15s ease;
+}
+
+.dragline:hover::before,
+.dragline.on::before {
+  width: 76px;
+  background: var(--select-line);
+}
+
+.qbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 var(--s8);
+  border-radius: var(--r-row);
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+  font-size: var(--f-meta);
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.qid {
+  flex: none;
+  font-family: var(--mono);
+  color: var(--t3);
+}
+
+.qtext {
+  color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 36ch;
+}
+
+.qbar .xclose {
+  flex: none;
+}
+
+.chint {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  font-size: var(--f-meta);
+  color: var(--t7);
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+  /* 提示文字按本行实际宽度决定是否显示，见下方 @container 规则。 */
+  container-type: inline-size;
+}
+
+.pickwrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+}
+
+.pickbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s5);
+  height: 20px;
+  padding: 0 var(--s7);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  font-family: var(--font);
+  font-size: var(--f-tiny);
+  line-height: 1;
+  color: var(--t5);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pickbtn:hover,
+.pickbtn[aria-expanded="true"] {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.pickbtn :deep(.anticon) {
+  font-size: var(--icon-size-sm);
+}
+
+.pickbtn.modbtn {
+  max-width: 150px;
+}
+
+.pickbtn.modbtn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 已选技能：贴在输入框上方。
+ *
+ * 选中状态要在输入区可见：只看底部按钮的数字，无法确认会带哪些技能。
+ * 发送后即清空，随消息携带的技能改由气泡上的标签展示。
+ */
+.skillchips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s5);
+  padding: 2px 0;
+}
+
+.skillchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 1px var(--s6);
+  border: 1px solid var(--select-line);
+  border-radius: var(--r-pill);
+  background: var(--select-bg);
+  font-size: var(--f-tiny);
+  line-height: 1.6;
+  color: var(--t2);
+}
+
+.skillchipic {
+  font-size: var(--f-tiny);
+  color: var(--t7);
+}
+
+.skillchipx {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--f-tiny);
+  line-height: 1;
+  color: var(--t7);
+  cursor: pointer;
+}
+
+.skillchipx:hover {
+  color: var(--t1);
+}
+
+.chint .kbd {
+  margin-left: auto;
+  color: var(--t9);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  white-space: nowrap;
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.chint .kbd .kico {
+  font-size: var(--f-body);
+  color: var(--t7);
+}
+
+.inputrow {
+  flex: 1 1 auto;
+  min-height: 44px;
+  display: flex;
+  align-items: stretch;
+}
+
+.inputbox {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+}
+
+.input {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 44px;
+
+  max-height: 320px;
+  overflow-y: auto;
+
+  resize: none;
+
+  padding: var(--s10) 48px var(--s10) var(--s11);
+  border-radius: var(--r-bubble);
+  background: var(--search);
+  border: 1px solid var(--line-2);
+  color: var(--t1);
+  font: var(--f-body) / var(--lh-body) var(--font);
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--select-line);
+}
+
+.input::placeholder {
+  color: var(--t8);
+}
+
+.input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sendb {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  line-height: 0;
+}
+
+.sendbtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sendbtn:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+
+.sendbtn:disabled {
+  background: var(--t8);
+  cursor: not-allowed;
+}
+
+.sendb :deep(.anticon) {
+  display: block;
+}
+
+.tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  flex-wrap: wrap;
+}
+
+.handback {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  height: 20px;
+  padding: 0 var(--s8);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  background: var(--raise-2);
+  color: var(--t4);
+  font-family: var(--mono);
+  font-size: var(--f-tiny);
+  cursor: pointer;
+}
+
+.handback :deep(.anticon) {
+  font-size: var(--icon-size-sm);
+}
+
+.handback:hover {
+  color: var(--ok);
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-deep) 62%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.modal {
+  width: 380px;
+  max-width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+  padding: var(--s16);
+  border-radius: var(--r-card);
+  background: var(--raise);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.modal h2 {
+  margin: 0;
+  font-size: var(--f-card);
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.modal .warn {
+  margin: 0;
+  font-size: var(--f-meta);
+  color: var(--warn);
+}
+
+.mdetail,
+.mnote {
+  margin: 0;
+  font-size: var(--f-meta);
+  color: var(--t5);
+  word-break: break-all;
+}
+
+.modal .macts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s8);
+  margin-top: var(--s6);
+}
+
+.mcancel,
+.mok {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  height: 28px;
+  padding: 0 var(--s14);
+  border-radius: var(--r-row);
+  border: 1px solid var(--line-2);
+  background: var(--raise-2);
+  color: var(--t3);
+  font-size: var(--f-meta);
+  cursor: pointer;
+}
+
+.mcancel :deep(.anticon),
+.mok :deep(.anticon) {
+  font-size: var(--icon-size);
+}
+
+.mok {
+  border-color: var(--bad-line);
+  background: var(--bad-bg-2);
+  color: var(--t-row-bad-time);
+}
+
+.mcancel:hover {
+  color: var(--t1);
+}
+
+/* 拖入高亮只用描边，不用背景色块，以免盖住引用条与附件缩略图。 */
+.composer.dragging {
+  border-top-color: var(--select-line);
+  box-shadow: inset 0 0 0 1px var(--select-line);
+  border-radius: var(--r-block);
+}
+
+.composer.dragging::after {
+  content: "松开后：图片存为附件，文本插入输入框";
+  position: absolute;
+  right: var(--s10);
+  top: calc(var(--s8) + 2px);
+  z-index: 8;
+  padding: 2px var(--s7);
+  border-radius: var(--r-pill);
+  background: var(--select-bg);
+  color: var(--t2);
+  font-size: var(--f-tiny);
+  pointer-events: none;
+}
+
+/* 两侧按钮组宽度不等，auto margin 会偏离输入框中线，改用 left:50% + translateX(-50%) 绝对居中；pointer-events:none 不拦截点击。 */
+.chint .fhint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(calc(100% - 2 * 236px), 50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--f-tiny);
+  color: var(--t8);
+  pointer-events: none;
+  user-select: none;
+}
+
+.chint .fhint.fhint-warn {
+  color: var(--warn-label);
+  background: var(--warn-block);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-pill);
+  padding: 1px var(--s7);
+}
+
+.chint .fhint.fhint-warn .fhint-busy {
+  color: inherit;
+}
+
+/*
+ * 宽度不够时不再显示提示。
+ *
+ * 提示绝对居中叠在按钮行上，只按百分比限制最大宽度；监工面板增加一个技能按钮后，
+ * 窄窗口下会遮住“派单模型”“技能”两个按钮，文字与控件重叠。
+ * 按本行实际宽度判定：放不下整行控件与提示时收起提示，按钮始终可点。
+ */
+@container (max-width: 1180px) {
+  .chint .fhint {
+    display: none;
+  }
+}
+
+.xclose {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t5);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xclose:hover {
+  color: var(--t1);
+  background: var(--fill-weak);
+}
+
+.hintswap-enter-active,
+.hintswap-leave-active {
+  transition: opacity 300ms ease;
+}
+
+.hintswap-enter-from,
+.hintswap-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hintswap-enter-active,
+  .hintswap-leave-active {
+    transition: none;
+  }
+}
+
+.ghead {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+}

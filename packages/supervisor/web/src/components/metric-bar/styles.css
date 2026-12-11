@@ -11,7 +11,7 @@
 /*
  * 中间信息整体收缩。
  *
- * 宽度不够时从右往左整格隐藏，不让每格各自压缩：逐格压缩会把每格截成
+ * 宽度不够时从右往左整格隐藏，不让每格各自压缩：逐格压缩会将每格截成
  * “排… C”，既读不出值，也看不出缺少哪一项。内部的格保持 `flex: 0 0 auto`，
  * 由这里的 `overflow: hidden` 负责裁掉右侧整格。
  */
@@ -95,7 +95,7 @@
 }
 
 @media (max-width: 1099px) {
-  /* 窄屏只保留前几格读数。 */
+  /* 窄屏只保留前几格数值。 */
   .mcell:nth-child(n + 4) {
     display: none;
   }
@@ -113,6 +113,7 @@
   border-left: 1px solid var(--line-soft);
 }
 
+/* 弹窗里的按钮（取消 / 新建）：胶囊描边，与确认框自身的层级一致。 */
 .mbtn {
   /* 按钮本身不压缩：文案已设为 nowrap，压缩后只会显示为不完整的“停止调”。 */
   flex: 0 0 auto;
@@ -127,21 +128,84 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
 .mbtn:hover {
   border-color: var(--select-line);
   color: var(--t1);
 }
+
 .mbtn:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.mbtn.warn {
-  border-color: var(--warn);
-  color: var(--warn);
-}
+
+/* 确认框里的危险动作（如关停确认）只在悬停时转红，静态不抢眼。 */
 .mbtn.danger:hover {
   border-color: var(--bad);
   color: var(--bad);
+}
+
+/*
+ * 头部操作按钮：照工作进程会话头那组按钮的形态——浅底填充、语义色描边与文字。
+ * 与 `.mbtn` 分开：那是弹窗里的按钮，两处尺寸与层级不同，共用一个类会连带修改弹窗。
+ */
+.mact {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  font-family: var(--font);
+  font-size: var(--f-tiny);
+  color: var(--t4);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease,
+  background 120ms ease,
+  color 120ms ease;
+}
+
+.mact:hover {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.mact:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/*
+ * 暂停调度：未暂停时淡黄边框 + 黄字，底色与同排按钮一致；
+ * 暂停中（按钮已变成“恢复调度”）才铺黄底。悬停只加深边框，
+ * 不动底色，否则“悬停”会被误读成“已暂停”。
+ */
+.mact.warn {
+  border-color: var(--warn-line);
+  color: var(--warn);
+}
+
+.mact.warn:hover {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.mact.warn.on {
+  border-color: var(--warn-line);
+  background: var(--warn-chip-bg);
+  color: var(--warn);
+}
+
+/* 关停：不可逆，用 bad 色系。 */
+.mact.bad {
+  border-color: var(--bad-line);
+  background: var(--bad-bg-2);
+  color: var(--bad);
+}
+
+.mact.bad:hover {
+  border-color: var(--bad);
 }
 
 .mnote {
@@ -153,6 +217,7 @@
   font-size: var(--f-tiny);
   color: var(--t7);
 }
+
 .mnote.bad {
   color: var(--bad);
 }
@@ -204,7 +269,7 @@
   overflow: hidden;
 }
 
-/* 切换在途时铺满面板：inset:0 不占布局，自身接指针避免重复提交；收到响应后随 modelBusy 撤除。 */
+/* 切换进行中时铺满面板：inset:0 不占布局，自身接指针避免重复提交；收到响应后随 modelBusy 撤除。 */
 .mpick-busy {
   position: absolute;
   inset: 0;
@@ -219,7 +284,6 @@
   font-family: var(--font);
   font-size: var(--f-tiny);
   letter-spacing: 0.4px;
-  cursor: progress;
 }
 
 .mpick-spin {
@@ -380,10 +444,12 @@
   line-height: 1;
   cursor: pointer;
 }
+
 .concstep:hover {
   border-color: var(--select-line);
   color: var(--t1);
 }
+
 .concstep:disabled {
   opacity: 0.5;
   cursor: default;
@@ -403,6 +469,7 @@
   text-align: center;
   outline: none;
 }
+
 .concinput:focus {
   border-color: var(--select-line);
 }

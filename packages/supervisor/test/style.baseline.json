@@ -1,0 +1,1294 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-04T10:55:18.979Z",
+  "rules": {
+    "S1": {
+      "cap": 63,
+      "entries": [
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::guardFileLock",
+          "lines": 95
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::dispatch",
+          "lines": 76
+        },
+        {
+          "key": "src/api/cli/cmd/AuthCheckCommand.ts::cmdAuthCheck",
+          "lines": 70
+        },
+        {
+          "key": "src/api/cli/cmd/AuthDiagCommand.ts::runAuthDiag",
+          "lines": 66
+        },
+        {
+          "key": "src/api/cli/cmd/DispatchRecordCommand.ts::cmdLedger",
+          "lines": 80
+        },
+        {
+          "key": "src/api/cli/cmd/DispatchRecordCommand.ts::cmdFire",
+          "lines": 87
+        },
+        {
+          "key": "src/api/cli/cmd/HistoryCommand.ts::cmdHistory",
+          "lines": 107
+        },
+        {
+          "key": "src/api/cli/cmd/LockCommand.ts::cmdLock",
+          "lines": 65
+        },
+        {
+          "key": "src/api/cli/cmd/TreeCommand.ts::cmdTree",
+          "lines": 64
+        },
+        {
+          "key": "src/api/cli/cmd/WorkCommand.ts::cmdTasks",
+          "lines": 71
+        },
+        {
+          "key": "src/model/dispatch/NewDispatchModel.ts::composeDispatch",
+          "lines": 89
+        },
+        {
+          "key": "src/model/record/FileLockModel.ts::acquire",
+          "lines": 77
+        },
+        {
+          "key": "src/model/record/FileLockModel.ts::(anonymous)",
+          "lines": 70
+        },
+        {
+          "key": "src/model/record/LanesModel.ts::pendingGens",
+          "lines": 65
+        },
+        {
+          "key": "src/model/rules/DispatchTreeRules.ts::dispatchForest",
+          "lines": 65
+        },
+        {
+          "key": "src/model/rules/LocalGuardRules.ts::localCheck",
+          "lines": 87
+        },
+        {
+          "key": "src/model/rules/TreeRestructureRules.ts::planMerge",
+          "lines": 84
+        },
+        {
+          "key": "src/service/GenGuardService.ts::generateGuard",
+          "lines": 85
+        },
+        {
+          "key": "src/service/board/chat/ChatPromptService.ts::supervisorChatPrompt",
+          "lines": 64
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::runActLoop",
+          "lines": 79
+        },
+        {
+          "key": "src/service/board/message/MessageLogsService.ts::readWorkerEvents",
+          "lines": 95
+        },
+        {
+          "key": "src/service/board/message/MessageSnapshotService.ts::describeEvent",
+          "lines": 161
+        },
+        {
+          "key": "src/service/board/thread/ThreadFlowService.ts::buildThreadDetail",
+          "lines": 75
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::buildAlerts",
+          "lines": 88
+        },
+        {
+          "key": "src/service/channel/DirectService.ts::parseSupervisorCommand",
+          "lines": 70
+        },
+        {
+          "key": "src/service/context/FoldBuilder.ts::foldInternal",
+          "lines": 108
+        },
+        {
+          "key": "src/service/context/ReloadCompareService.ts::classifyItem",
+          "lines": 90
+        },
+        {
+          "key": "src/service/context/ReloadCompareService.ts::buildReloadContext",
+          "lines": 85
+        },
+        {
+          "key": "src/service/context/ReloadCompareService.ts::applyResumePlan",
+          "lines": 85
+        },
+        {
+          "key": "src/service/guard/GuardJudgeService.ts::judgeOne",
+          "lines": 63
+        },
+        {
+          "key": "src/service/judge/TriageService.ts::triage",
+          "lines": 108
+        },
+        {
+          "key": "src/service/loop/AskIntakeService.ts::handleOne",
+          "lines": 61
+        },
+        {
+          "key": "src/service/loop/BootService.ts::run",
+          "lines": 64
+        },
+        {
+          "key": "src/service/loop/DirectivesService.ts::appendDirective",
+          "lines": 65
+        },
+        {
+          "key": "src/service/loop/DirectivesService.ts::claimDirectives",
+          "lines": 83
+        },
+        {
+          "key": "src/service/loop/DirectivesService.ts::markDirectiveOutcome",
+          "lines": 68
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::reassignParent",
+          "lines": 93
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::insertNode",
+          "lines": 96
+        },
+        {
+          "key": "src/service/loop/TreeRebuildService.ts::applyRebuild",
+          "lines": 70
+        },
+        {
+          "key": "src/service/loop/TreeRestructureService.ts::applyRestructure",
+          "lines": 84
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::cascadeFailure",
+          "lines": 66
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::enqueueRetryJudgement",
+          "lines": 92
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::(anonymous)",
+          "lines": 83
+        },
+        {
+          "key": "src/service/loop/phases/DirectivesPhase.ts::applySupervisorDirectives",
+          "lines": 92
+        },
+        {
+          "key": "src/service/loop/phases/PolicyPhase.ts::run",
+          "lines": 78
+        },
+        {
+          "key": "src/service/loop/phases/PostDispatchPhase.ts::run",
+          "lines": 65
+        },
+        {
+          "key": "src/service/loop/phases/RecoverPhase.ts::run",
+          "lines": 65
+        },
+        {
+          "key": "src/service/loop/phases/RecoverPhase.ts::handleModelFallback",
+          "lines": 62
+        },
+        {
+          "key": "src/service/loop/phases/WorkersPhase.ts::run",
+          "lines": 62
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/PreemptService.ts::preemptForImmediate",
+          "lines": 65
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/RetryService.ts::rescueOrphanDirectives",
+          "lines": 86
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/RetryService.ts::drainSettledDirectives",
+          "lines": 78
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/SchedulingStepService.ts::step",
+          "lines": 77
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::spawnWorker",
+          "lines": 61
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::launch",
+          "lines": 69
+        },
+        {
+          "key": "src/service/usage/CreditLedgerService.ts::noteCreditUsed",
+          "lines": 79
+        },
+        {
+          "key": "src/service/usage/ThreadNoService.ts::dispatchOfThreadNo",
+          "lines": 71
+        },
+        {
+          "key": "src/service/worker/WorkerGuardService.ts::runGuard",
+          "lines": 66
+        },
+        {
+          "key": "src/service/worker/WorkerHandle.ts::start",
+          "lines": 198
+        },
+        {
+          "key": "src/service/worker/WorkerHandle.ts::startVisible",
+          "lines": 127
+        },
+        {
+          "key": "src/service/worker/WorkerLogService.ts::parseWorkerLog",
+          "lines": 126
+        },
+        {
+          "key": "src/service/worker/prompts/FirstPromptService.ts::buildPrompt",
+          "lines": 67
+        },
+        {
+          "key": "src/service/worker/prompts/RepairPromptService.ts::buildRepairPrompt",
+          "lines": 62
+        }
+      ]
+    },
+    "S2": {
+      "cap": 27,
+      "entries": [
+        {
+          "key": "src/api/cli/cmd/HistoryCommand.ts::cmdHistory",
+          "vars": 20
+        },
+        {
+          "key": "src/api/cli/cmd/RecordsCommand.ts::cmdWorker",
+          "vars": 16
+        },
+        {
+          "key": "src/model/dispatch/NewDispatchModel.ts::composeDispatch",
+          "vars": 25
+        },
+        {
+          "key": "src/model/record/LanesModel.ts::pendingGens",
+          "vars": 18
+        },
+        {
+          "key": "src/model/rules/DispatchTreeRules.ts::dispatchForest",
+          "vars": 24
+        },
+        {
+          "key": "src/model/rules/GroupGraphRules.ts::groupItemsOf",
+          "vars": 19
+        },
+        {
+          "key": "src/model/rules/LocalGuardRules.ts::localCheck",
+          "vars": 17
+        },
+        {
+          "key": "src/model/rules/PrerequisitesRules.ts::pendingPrerequisites",
+          "vars": 18
+        },
+        {
+          "key": "src/service/board/command/CmdContextService.ts::workerRuntimeLines",
+          "vars": 20
+        },
+        {
+          "key": "src/service/board/message/MessageSnapshotService.ts::describeEvent",
+          "vars": 23
+        },
+        {
+          "key": "src/service/board/message/MessageStreamService.ts::buildContext",
+          "vars": 16
+        },
+        {
+          "key": "src/service/board/thread/ThreadFlowService.ts::buildThreadDetail",
+          "vars": 17
+        },
+        {
+          "key": "src/service/board/view/ForestBuilder.ts::mergeAttempts",
+          "vars": 18
+        },
+        {
+          "key": "src/service/board/view/SysmonService.ts::sampleLinux",
+          "vars": 16
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::buildAlerts",
+          "vars": 28
+        },
+        {
+          "key": "src/service/context/ArchiveService.ts::archiveFinished",
+          "vars": 16
+        },
+        {
+          "key": "src/service/context/FoldRetention.ts::enforceRetention",
+          "vars": 19
+        },
+        {
+          "key": "src/service/context/ReloadCompareService.ts::buildReloadContext",
+          "vars": 16
+        },
+        {
+          "key": "src/service/context/ReloadGuardService.ts::severeSupervisorEventLines",
+          "vars": 16
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::assignGroup",
+          "vars": 16
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::reassignParent",
+          "vars": 16
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::insertNode",
+          "vars": 27
+        },
+        {
+          "key": "src/service/loop/TreeRestructureService.ts::applyRestructure",
+          "vars": 17
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/RetryService.ts::rescueOrphanDirectives",
+          "vars": 21
+        },
+        {
+          "key": "src/service/usage/UsageService.ts::workerUsage",
+          "vars": 17
+        },
+        {
+          "key": "src/service/worker/WorkerHandle.ts::start",
+          "vars": 33
+        },
+        {
+          "key": "src/service/worker/WorkerLogService.ts::parseWorkerLog",
+          "vars": 23
+        }
+      ]
+    },
+    "S4": {
+      "cap": 19,
+      "entries": [
+        {
+          "key": "src/model/record/PathLayoutModel.ts::rootIndex",
+          "methods": 1
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::runtime",
+          "methods": 9
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::ledger",
+          "methods": 16
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::model",
+          "methods": 6
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::board",
+          "methods": 5
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::config",
+          "methods": 7
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::meta",
+          "methods": 5
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::workers",
+          "methods": 7
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::attachments",
+          "methods": 2
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::sessions",
+          "methods": 2
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::inbox",
+          "methods": 5
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::mq",
+          "methods": 3
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::guard",
+          "methods": 2
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::brain",
+          "methods": 2
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::reload",
+          "methods": 9
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::history",
+          "methods": 5
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::locks",
+          "methods": 5
+        },
+        {
+          "key": "src/model/record/PathLayoutModel.ts::archive",
+          "methods": 3
+        },
+        {
+          "key": "src/service/board/message/ZhService.ts::zh",
+          "methods": 3
+        }
+      ]
+    },
+    "S5": {
+      "cap": 0,
+      "entries": []
+    },
+    "S7": {
+      "cap": 0,
+      "entries": []
+    },
+    "A1": {
+      "cap": 0,
+      "entries": []
+    },
+    "A2": {
+      "cap": 55,
+      "entries": [
+        {
+          "key": "src/adapter/agent/ModelCatalogGateway.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/api/board/BoardAuth.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/kernel/util/FsCacheUtils.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/kernel/util/JsonFileUtils.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/dispatch/InboxModel.ts::ASK_KINDS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/dispatch/InboxModel.ts::TYPES",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/dispatch/InboxModel.ts::STATUSES",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/message/MsgIdModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/DispatchReadsModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/GroupsModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/IdLockModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/LedgerModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/PauseModel.ts::PAUSABLE_STATUS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/record/WorkersModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/rules/CmdParseRules.ts::CLI_ENTRY",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/rules/CmdParseRules.ts::RUNNER_ENTRY",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/rules/PermissionRules.ts::WORKER_SET",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/rules/TextTallyRules.ts::TALLY_SKIP_KEYS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/model/usage/LogScanModel.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/DisposeService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/AttachmentStoreService.ts::SKIP_DIRS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/LifecycleService.ts::WORKER_TERMINAL",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/chat/ChatPreemptService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::SKILL_ACTIONS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::SKILL_ACTIONS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/command/CmdQuoteService.ts::REDISPATCH_FROM",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/command/CommandExecService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/command/CommandRouterService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/command/CommandRouterService.ts::COMMAND_ACTIONS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/message/LogChunkService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/message/MessageLogsService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/message/MessageSnapshotService.ts::REFUNDABLE_EVENTS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/message/MessageSnapshotService.ts::FEED_EVENTS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/message/SourcesService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/thread/ThreadBucketService.ts::BUCKET_OF_STATUS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/thread/ThreadStateService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/thread/ThreadStateService.ts::ABNORMAL_THREAD_STATUS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/OverviewService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/SettingsService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/StatsService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/SysmonService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::KILLED_EVENTS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::REDISPATCH_EVENTS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/channel/ChatPlanService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/channel/OfficialTokenService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/AnswerService.ts::LIVE_STATUS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/ForestAnomaliesService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/InboxService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::IN_FLIGHT",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/MqService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/VerdictService.ts::LIVE_DISPATCH_STATUS",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/loop/actions/ActionTable.ts::ACTION_REGISTRY",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/usage/CreditLedgerService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/worker/ActivityService.ts::state",
+          "kind": "collection"
+        },
+        {
+          "key": "src/service/worker/WorkerLogService.ts::IDLE_CMD",
+          "kind": "collection"
+        }
+      ]
+    },
+    "A3": {
+      "cap": 0,
+      "entries": []
+    },
+    "A4": {
+      "cap": 0,
+      "entries": []
+    },
+    "A5": {
+      "cap": 0,
+      "entries": []
+    },
+    "A6": {
+      "cap": 0,
+      "entries": []
+    },
+    "A7": {
+      "cap": 77,
+      "entries": [
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::fileToolDecision",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::justifyDecision",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::boundaryDeny",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::redlineDeny",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::needUserDeny",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::shellDecision",
+          "params": 6
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::onAction",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::guardFileLock",
+          "params": 5
+        },
+        {
+          "key": "src/adapter/agent/HookDispatchGateway.ts::judgeLocal",
+          "params": 7
+        },
+        {
+          "key": "src/api/board/BoardServer.ts::bindBoardPort",
+          "params": 5
+        },
+        {
+          "key": "src/api/cli/cmd/ProcCommand.ts::submitReport",
+          "params": 5
+        },
+        {
+          "key": "src/model/dispatch/GroupOpsModel.ts::resolveParentNode",
+          "params": 5
+        },
+        {
+          "key": "src/model/guard/GuardLedgerModel.ts::appendDecision",
+          "params": 7
+        },
+        {
+          "key": "src/model/record/FileLockModel.ts::acquire",
+          "params": 5
+        },
+        {
+          "key": "src/model/record/FileLockModel.ts::acquireWithWait",
+          "params": 5
+        },
+        {
+          "key": "src/model/record/IdLockModel.ts::tryTakeoverAndCreate",
+          "params": 5
+        },
+        {
+          "key": "src/model/record/IdMapModel.ts::registerWorker",
+          "params": 5
+        },
+        {
+          "key": "src/model/record/MigrationModel.ts::renameJsonField",
+          "params": 5
+        },
+        {
+          "key": "src/model/record/PauseModel.ts::markPausedRow",
+          "params": 6
+        },
+        {
+          "key": "src/model/record/ViolationLedgerModel.ts::recentDuplicate",
+          "params": 5
+        },
+        {
+          "key": "src/model/rules/LocalGuardRules.ts::localCheck",
+          "params": 5
+        },
+        {
+          "key": "src/model/rules/TreeRestructureRules.ts::planMerge",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/AssetsService.ts::sendAsset",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::finishWorkerTurn",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::resumeWorkerConversation",
+          "params": 9
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::registerWorkerSay",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::runWorkerTurn",
+          "params": 5
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::finishSupervisorFailure",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::finishSupervisorTurn",
+          "params": 8
+        },
+        {
+          "key": "src/service/board/chat/ChatTurnService.ts::runSupervisorTurn",
+          "params": 5
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::dispatchSingleAct",
+          "params": 5
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::writeAmendTargets",
+          "params": 6
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::dispatchAmendBatch",
+          "params": 7
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::runActLoop",
+          "params": 7
+        },
+        {
+          "key": "src/service/board/chat/TurnDispatchService.ts::dispatchSupervisorReply",
+          "params": 7
+        },
+        {
+          "key": "src/service/board/message/ThreadMessageProjection.ts::pushStepTool",
+          "params": 5
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::timeoutStatusOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/board/view/ViewsService.ts::onlineStatusOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/channel/ChatAskService.ts::diagOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/channel/ChatAskService.ts::settleOnce",
+          "params": 5
+        },
+        {
+          "key": "src/service/channel/ChatAskService.ts::settleStream",
+          "params": 5
+        },
+        {
+          "key": "src/service/context/FoldBuilder.ts::countEvents",
+          "params": 5
+        },
+        {
+          "key": "src/service/context/ReloadCompareService.ts::snapshotMetricsOf",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/AskIntakeService.ts::escalate",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/BootService.ts::takeOverLease",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/BootService.ts::prepareWorkspace",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/BootService.ts::prepareRoot",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/ForestAnomaliesService.ts::reportMultiPrereqOrphans",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/LoopTreeService.ts::reassignPatches",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/MqService.ts::triageArgsOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/MqService.ts::scheduleTriage",
+          "params": 7
+        },
+        {
+          "key": "src/service/loop/TreeInsertService.ts::applyInsert",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/TreeInsertService.ts::applyInsertNow",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/TreeRestructureService.ts::verificationOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/TreeRestructureService.ts::applyFrozen",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/actions/AmendAction.ts::resolveAmendTarget",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/actions/AmendAction.ts::reopenForBatch",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/actions/AmendAction.ts::appendAmendDirective",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/actions/DispatchAction.ts::composeAdhoc",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/actions/DispatchAction.ts::buildAdhoc",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/actions/ReceiptsService.ts::(anonymous)",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::handleBrokenParent",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::resetSubtree",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::escalateCascade",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::enqueueRetryJudgement",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/failure/FailureCascadeService.ts::respawnDispatch",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/phases/RecoverPhase.ts::handleModelFallback",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/SlotPlanningService.ts::readyOpenOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::takeModelFor",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::refreshLedgerAction",
+          "params": 6
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::spawnWorker",
+          "params": 11
+        },
+        {
+          "key": "src/service/loop/phases/scheduling/WorkerLaunchService.ts::launch",
+          "params": 8
+        },
+        {
+          "key": "src/service/loop/worker/ReapService.ts::reapWorker",
+          "params": 5
+        },
+        {
+          "key": "src/service/loop/worker/ReapService.ts::orphanReasonOf",
+          "params": 5
+        },
+        {
+          "key": "src/service/usage/UsageService.ts::unreportedFigures",
+          "params": 5
+        },
+        {
+          "key": "src/service/worker/WorkerCommand.ts::buildArgs",
+          "params": 5
+        },
+        {
+          "key": "src/service/worker/WorkerStartProbe.ts::watchSilentStart",
+          "params": 5
+        }
+      ]
+    },
+    "A9": {
+      "cap": 0,
+      "entries": []
+    },
+    "A10": {
+      "cap": 0,
+      "entries": []
+    },
+    "A11": {
+      "cap": 0,
+      "entries": []
+    },
+    "A12": {
+      "cap": 0,
+      "entries": []
+    },
+    "A13": {
+      "cap": 0,
+      "entries": []
+    },
+    "S6": {
+      "cap": 568,
+      "byFile": {
+        "src/adapter/agent/ContractGateway.ts": 14,
+        "src/adapter/agent/GuardGateGateway.ts": 2,
+        "src/adapter/agent/HookDispatchGateway.ts": 6,
+        "src/adapter/agent/HostDetectGateway.ts": 2,
+        "src/adapter/agent/HostPaths.ts": 2,
+        "src/adapter/agent/MainGateway.ts": 5,
+        "src/adapter/agent/ModelCatalogGateway.ts": 1,
+        "src/adapter/agent/OrphanGuardGateway.ts": 3,
+        "src/adapter/agent/Ports.ts": 3,
+        "src/adapter/agent/impl/ManifestGateway.ts": 2,
+        "src/adapter/agent/impl/claude-code/ClaudeCodeHost.ts": 1,
+        "src/adapter/agent/impl/codebuddy/CodebuddyArgvRules.ts": 2,
+        "src/adapter/agent/impl/codebuddy/CodebuddyHost.ts": 1,
+        "src/adapter/agent/impl/generic/GenericHost.ts": 1,
+        "src/adapter/agent/impl/shared/ClaudeStyleHook.ts": 2,
+        "src/adapter/agent/impl/shared/DirTrustGateway.ts": 4,
+        "src/adapter/agent/impl/shared/HostHints.ts": 1,
+        "src/adapter/agent/impl/shared/SessionEnvGateway.ts": 1,
+        "src/adapter/agent/impl/shared/SettingsHookPlanGateway.ts": 2,
+        "src/adapter/agent/impl/shared/TencentModelPolicy.ts": 1,
+        "src/adapter/agent/impl/shared/WorkerCommonGateway.ts": 2,
+        "src/adapter/agent/impl/workbuddy/WorkbuddyHost.ts": 1,
+        "src/adapter/install/InstallRunner.ts": 11,
+        "src/adapter/install/PromptGateway.ts": 3,
+        "src/api/board/BoardAuth.ts": 4,
+        "src/api/board/BoardHttp.ts": 5,
+        "src/api/board/BoardServer.ts": 1,
+        "src/api/board/routes/GuardApi.ts": 1,
+        "src/api/cli/CliMain.ts": 1,
+        "src/api/cli/CommandArgs.ts": 2,
+        "src/api/cli/PostinstallCommand.ts": 1,
+        "src/api/cli/WorkspaceCheck.ts": 1,
+        "src/api/cli/cmd/AuthCheckCommand.ts": 2,
+        "src/api/cli/cmd/BoardCommand.ts": 1,
+        "src/api/cli/cmd/ChatCommand.ts": 2,
+        "src/api/cli/cmd/CommandContext.ts": 1,
+        "src/api/cli/cmd/DispatchRecordCommand.ts": 2,
+        "src/api/cli/cmd/PauseCommand.ts": 1,
+        "src/api/cli/cmd/PrecheckCommand.ts": 1,
+        "src/api/cli/cmd/ProcCommand.ts": 8,
+        "src/api/cli/cmd/RecordsCommand.ts": 3,
+        "src/api/cli/cmd/RootCommand.ts": 1,
+        "src/api/cli/cmd/StatusCommand.ts": 1,
+        "src/api/cli/cmd/SuperviseCommand.ts": 2,
+        "src/api/cli/cmd/TreeGroupCommand.ts": 1,
+        "src/api/cli/cmd/WorkCommand.ts": 1,
+        "src/kernel/Errors.ts": 1,
+        "src/kernel/Types.ts": 3,
+        "src/kernel/util/FsCacheUtils.ts": 2,
+        "src/kernel/util/HttpUtils.ts": 3,
+        "src/kernel/util/IdFormatUtils.ts": 4,
+        "src/kernel/util/JsonFileUtils.ts": 4,
+        "src/kernel/util/JwtUtils.ts": 1,
+        "src/kernel/util/TailUtils.ts": 2,
+        "src/kernel/util/TextUtils.ts": 4,
+        "src/model/dispatch/DirectivesModel.ts": 12,
+        "src/model/dispatch/DispatchPatchModel.ts": 2,
+        "src/model/dispatch/DispatchReviewModel.ts": 1,
+        "src/model/dispatch/DispatchWriteModel.ts": 4,
+        "src/model/dispatch/GroupOpsModel.ts": 5,
+        "src/model/dispatch/InboxModel.ts": 7,
+        "src/model/dispatch/MqModel.ts": 1,
+        "src/model/dispatch/NewDispatchModel.ts": 4,
+        "src/model/dispatch/PreemptModel.ts": 5,
+        "src/model/dispatch/TakeoverModel.ts": 1,
+        "src/model/dispatch/TreeOpsModel.ts": 1,
+        "src/model/guard/Limits.ts": 3,
+        "src/model/message/MessagesModel.ts": 2,
+        "src/model/message/MsgIdModel.ts": 7,
+        "src/model/message/MsgIdentityModel.ts": 2,
+        "src/model/platform/AutowatchModel.ts": 3,
+        "src/model/record/ArchiveModel.ts": 2,
+        "src/model/record/DispatchModel.ts": 1,
+        "src/model/record/DispatchReadsModel.ts": 11,
+        "src/model/record/DispatchStatusModel.ts": 4,
+        "src/model/record/FileLockModel.ts": 6,
+        "src/model/record/FreezeModel.ts": 1,
+        "src/model/record/GroupsModel.ts": 4,
+        "src/model/record/IdLockModel.ts": 3,
+        "src/model/record/IdMapModel.ts": 3,
+        "src/model/record/LanesModel.ts": 1,
+        "src/model/record/LedgerModel.ts": 2,
+        "src/model/record/MigrationModel.ts": 9,
+        "src/model/record/OutcomeModel.ts": 2,
+        "src/model/record/PathLayoutModel.ts": 4,
+        "src/model/record/PathsModel.ts": 3,
+        "src/model/record/PauseModel.ts": 6,
+        "src/model/record/ReviewLedgerModel.ts": 1,
+        "src/model/record/SessionLedgerModel.ts": 2,
+        "src/model/record/SupervisorRecordModel.ts": 8,
+        "src/model/record/TaskStateModel.ts": 1,
+        "src/model/record/TasksModel.ts": 8,
+        "src/model/record/ViolationLedgerModel.ts": 3,
+        "src/model/record/WorkerModelSwapModel.ts": 1,
+        "src/model/record/WorkersModel.ts": 11,
+        "src/model/rules/AmendTargetRules.ts": 1,
+        "src/model/rules/AttachmentsRules.ts": 2,
+        "src/model/rules/CmdParseRules.ts": 2,
+        "src/model/rules/CustomPolicyRules.ts": 1,
+        "src/model/rules/DependencyRules.ts": 2,
+        "src/model/rules/DirectiveRefRules.ts": 2,
+        "src/model/rules/GroupGraphRules.ts": 3,
+        "src/model/rules/LocalGuardRules.ts": 10,
+        "src/model/rules/NodeRefRules.ts": 3,
+        "src/model/rules/PermissionRules.ts": 3,
+        "src/model/rules/PrerequisitesRules.ts": 5,
+        "src/model/rules/RebuildTreeRules.ts": 2,
+        "src/model/rules/TaskMergeRules.ts": 1,
+        "src/model/rules/TreeRestructureRules.ts": 3,
+        "src/service/BoardModuleReloadService.ts": 2,
+        "src/service/DisposeService.ts": 1,
+        "src/service/GenGuardService.ts": 1,
+        "src/service/SkillsService.ts": 3,
+        "src/service/StatusLineService.ts": 1,
+        "src/service/UpdateCheckService.ts": 3,
+        "src/service/board/AssetsService.ts": 2,
+        "src/service/board/AttachmentStoreService.ts": 3,
+        "src/service/board/BoardTypes.ts": 2,
+        "src/service/board/CacheService.ts": 1,
+        "src/service/board/LifecycleService.ts": 2,
+        "src/service/board/chat/ChatDirectionService.ts": 1,
+        "src/service/board/chat/ChatOpsService.ts": 2,
+        "src/service/board/chat/ChatPreemptService.ts": 2,
+        "src/service/board/chat/ChatPromptService.ts": 1,
+        "src/service/board/chat/ChatTurnService.ts": 4,
+        "src/service/board/chat/MessageWriteService.ts": 1,
+        "src/service/board/chat/TurnDispatchService.ts": 6,
+        "src/service/board/command/CmdContextService.ts": 2,
+        "src/service/board/command/CommandActionsService.ts": 1,
+        "src/service/board/command/CommandExecService.ts": 1,
+        "src/service/board/command/CommandRouterService.ts": 3,
+        "src/service/board/message/DiagnosisService.ts": 1,
+        "src/service/board/message/IdentityService.ts": 2,
+        "src/service/board/message/MessageLogsService.ts": 3,
+        "src/service/board/message/MessageRenderService.ts": 5,
+        "src/service/board/message/MessageSnapshotService.ts": 4,
+        "src/service/board/message/MessageStreamService.ts": 1,
+        "src/service/board/message/ThreadMessageProjection.ts": 1,
+        "src/service/board/thread/ClearByBucketService.ts": 4,
+        "src/service/board/thread/RemoveScopeService.ts": 1,
+        "src/service/board/thread/ThreadBucketService.ts": 1,
+        "src/service/board/thread/ThreadFlowService.ts": 2,
+        "src/service/board/thread/ThreadPageService.ts": 1,
+        "src/service/board/thread/ThreadStateService.ts": 1,
+        "src/service/board/thread/ThreadsService.ts": 2,
+        "src/service/board/view/ForestBuilder.ts": 4,
+        "src/service/board/view/SettingsService.ts": 3,
+        "src/service/board/view/StatsService.ts": 3,
+        "src/service/board/view/SysmonService.ts": 3,
+        "src/service/board/view/ViewsService.ts": 2,
+        "src/service/bootstrap/MigrateService.ts": 1,
+        "src/service/bootstrap/RootService.ts": 1,
+        "src/service/channel/DirectService.ts": 5,
+        "src/service/channel/FaultService.ts": 4,
+        "src/service/channel/OfficialTokenService.ts": 4,
+        "src/service/channel/ParseReplyService.ts": 9,
+        "src/service/channel/TreeLinesService.ts": 4,
+        "src/service/context/ArchiveService.ts": 5,
+        "src/service/context/HistoryBriefService.ts": 1,
+        "src/service/context/HistoryQueryService.ts": 1,
+        "src/service/context/PolicyReloadService.ts": 1,
+        "src/service/context/ReloadCompareService.ts": 4,
+        "src/service/context/ReloadContractService.ts": 7,
+        "src/service/context/SupervisorContextService.ts": 5,
+        "src/service/guard/GuardDecisionService.ts": 1,
+        "src/service/guard/GuardJudgeService.ts": 2,
+        "src/service/judge/LaneStateService.ts": 2,
+        "src/service/judge/SessionLaneService.ts": 6,
+        "src/service/loop/BootService.ts": 1,
+        "src/service/loop/ChannelGateService.ts": 1,
+        "src/service/loop/DedupeService.ts": 1,
+        "src/service/loop/DirectivesService.ts": 4,
+        "src/service/loop/LoopQueriesService.ts": 3,
+        "src/service/loop/LoopTreeService.ts": 3,
+        "src/service/loop/RefsService.ts": 1,
+        "src/service/loop/ReviewService.ts": 2,
+        "src/service/loop/SeqRefService.ts": 1,
+        "src/service/loop/StallService.ts": 1,
+        "src/service/loop/SupersedeService.ts": 1,
+        "src/service/loop/TakeoverService.ts": 3,
+        "src/service/loop/TickService.ts": 1,
+        "src/service/loop/TreeInsertService.ts": 1,
+        "src/service/loop/TreeRestructureService.ts": 2,
+        "src/service/loop/Types.ts": 4,
+        "src/service/loop/actions/AmendAction.ts": 1,
+        "src/service/loop/actions/DispatchAction.ts": 1,
+        "src/service/loop/actions/Types.ts": 1,
+        "src/service/loop/actions/shared/DispatchMetaService.ts": 1,
+        "src/service/loop/actions/shared/LoopIdsService.ts": 1,
+        "src/service/loop/board/BoardStampService.ts": 1,
+        "src/service/loop/failure/FailureCascadeService.ts": 3,
+        "src/service/loop/phases/DirectivesPhase.ts": 1,
+        "src/service/loop/phases/RecoverPhase.ts": 1,
+        "src/service/loop/phases/scheduling/RetryService.ts": 3,
+        "src/service/loop/phases/scheduling/SlotPlanningService.ts": 1,
+        "src/service/loop/worker/LoopWorkerTerminateService.ts": 1,
+        "src/service/loop/worker/ReapService.ts": 1,
+        "src/service/usage/ThreadNoService.ts": 5,
+        "src/service/worker/ActivityService.ts": 1,
+        "src/service/worker/WorkerHandle.ts": 3,
+        "src/service/worker/WorkerLogService.ts": 2,
+        "src/service/worker/WorkerProcessService.ts": 4,
+        "src/service/worker/WorkerRegistryService.ts": 2,
+        "src/service/worker/prompts/AcceptPromptService.ts": 1,
+        "src/service/worker/prompts/BoundaryPromptService.ts": 1,
+        "src/service/worker/prompts/FirstPromptService.ts": 1,
+        "src/service/worker/prompts/HeadPromptService.ts": 1,
+        "src/service/worker/prompts/SkillsPromptService.ts": 1
+      }
+    },
+    "S8": {
+      "cap": 0,
+      "byFile": {}
+    },
+    "S3": {
+      "cap": 0,
+      "entries": []
+    },
+    "S9": {
+      "cap": 1,
+      "entries": [
+        {
+          "key": "Types.ts",
+          "files": [
+            "src/kernel/Types.ts",
+            "src/service/loop/Types.ts",
+            "src/service/loop/actions/Types.ts",
+            "src/service/loop/phases/Types.ts",
+            "src/service/worker/prompts/Types.ts"
+          ]
+        }
+      ]
+    },
+    "A8": {
+      "cap": 1,
+      "entries": [
+        {
+          "key": "of",
+          "files": [
+            "src/kernel/util/FsCacheUtils.ts::FsCacheUtils",
+            "src/kernel/util/IdFormatUtils.ts::IdFormatUtils",
+            "src/kernel/util/JsonFileUtils.ts::JsonFileUtils",
+            "src/kernel/util/JwtUtils.ts::JwtUtils",
+            "src/kernel/util/TailUtils.ts::TailUtils"
+          ]
+        }
+      ]
+    }
+  }
+}

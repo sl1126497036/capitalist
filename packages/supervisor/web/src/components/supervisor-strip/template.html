@@ -9,9 +9,9 @@
     :aria-selected="t.root === current ? 'true' : 'false'"
     @click="$emit('pick', t.root)"
   >
-    <i class="dot" :class="tone(t)" aria-hidden="true" />
+    <i class="dot" :class="tone(t)" aria-hidden="true"/>
     <span class="nm">{{ tabName(i) }}</span>
   </button>
 
-  <div v-if="!tasks.length" class="none">{{ t18("没有监工实例") }}</div>
+  <div v-if="!tasks.length" class="none">{{ t18("无监工实例") }}</div>
 </section>

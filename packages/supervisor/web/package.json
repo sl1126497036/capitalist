@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "module",
-  "description": "capitalist 看板前端（Vue 3 + Vite）。与监工后端通过 HTTP API 通信，构建产物落到 packages/supervisor/dist/board-web 由 capitalist board 托管。",
+  "description": "capitalist 看板前端（Vue 3 + Vite）。与监工后端通过 HTTP API 通信，构建产物输出到 packages/supervisor/dist/board-web，由 capitalist board 托管。",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

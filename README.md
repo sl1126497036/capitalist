@@ -3,26 +3,24 @@
 # Capitalist
 
 [![Node 18.17+](https://img.shields.io/badge/node-18.17%2B-blue.svg)](https://nodejs.org/)
+[![npm](https://img.shields.io/npm/v/capitalist.svg)](https://www.npmjs.com/package/capitalist)
 
 [English](README.en.md)
 </div>
 
-这是一个 AI 自动化任务调度插件：可进行长任务流自动化拆解，多任务调配，同类任务分片并发。任务下达后将自动生成任务树，每个任务上下文独立，由监工进程统一调度，调度时会单独维护一份上下文和记忆。设计与测试、复核由人工完成，编码由 Deepseek 实现。
-
-当前项目处于测试阶段，尚不稳定。
+这是一个 AI 自动化任务调度插件：可进行长任务流自动化拆解，多任务调配，同类任务分片并发。任务下达后将自动生成任务树，每个任务上下文独立，由监工进程统一调度，调度时会单独维护一份上下文和记忆。设计与测试、复核由人工完成，编码由
+DeepSeek 实现。
 
 ## 工作内容
 
 `capitalist` 是一个跨 Agent 的 AI 插件，用于自动化 AI 进程调度并帮助用户完成任务验收。
 
-
-| Agent 痛点 | 本插件方案 |
-|----|---|
-| 长任务中断 | “监工”扮演用户角色，对长任务实施拆解，自主决策，对任务进行放行、拦截、报告验收。 |
-| 长上下文污染 | 每个工作进程各自独立、会话与上下文，互不共享。 |
-| 并行冲突 | 对并行文件操作加锁；同一任务的分片各自对应一个工作进程，改动范围按分片隔离。 |
+| Agent 痛点   | 本插件方案                                                                                                     |
+|--------------|----------------------------------------------------------------------------------------------------------------|
+| 长任务中断   | “监工”扮演用户角色，对长任务实施拆解，自主决策，对任务进行放行、拦截、报告验收。                               |
+| 长上下文污染 | 每个工作进程各自独立、会话与上下文，互不共享。                                                                 |
+| 并行冲突     | 对并行文件操作加锁；同一任务的分片各自对应一个工作进程，改动范围按分片隔离。                                   |
 | 反复输入指令 | 宿主 hook 在提交输入时注入在途派单、未达项与下一步动作。“监工”根据工作内容自动生成并优化提示词，无需用户介入。 |
-
 
 ## 安装
 
@@ -39,13 +37,10 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 
 环境要求：Node.js ≥ 18.17；macOS / Windows；工作进程宿主需提供非交互入口（`claude -p`、`codebuddy -p`）。
 
-
-
 ### WorkBuddy 中的注意事项
 
 - WorkBuddy存在沙箱环境，只能手动从终端执行命令启动，否则会出现“对话通道不可用”问题。
 - 终端启动后仍可通过 WorkBuddy 向监工发送指令，监工也可从 WorkBuddy 识别可调用的模型和技能。
-
 
 ## 在宿主中快捷使用
 
@@ -56,17 +51,25 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 - 给监工加派一个登录页联调任务。
 - 给这个项目开一个监工，并按“xxx”skill 的流程创建任务树。
 
-宿主执行 `capitalist supervise`，在当前目录创建任务根并拉起常驻监工；“加派”类需求由 `capitalist say` 追加到派单，未开工的并入原派单，执行中的由 hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
+宿主执行 `capitalist supervise`，在当前目录创建任务根并拉起常驻监工；“加派”类需求由 `capitalist say` 追加到派单，未开工的并入原派单，执行中的由
+hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 description。
 
 在宿主中引用第三方skill时，监工可以按skill流程自动生成守卫与任务树。也可以按工作内容拆分skill要点，并附上完整skill技能地址供工作进程自取。
 
-推荐使用监工面板进行任务监管和调度。启动日志会输出看板地址，形如 `http://127.0.0.1:7788/`，也可以通过`capitalist status` 的 `board_url` 查看面板地址。面板可恢复派单、查看任务树，可与在途工作进程交互、写入新指令、裁决提问。访问 key 缺省时不做校验，但是可能存在内网安全问题；以 `--secure` 启动时将输出带 `?key=` 地址，key 每次启动变更。
+推荐使用监工面板进行任务监管和调度。启动日志会输出看板地址，形如 `http://127.0.0.1:7788/`，也可以通过`capitalist status` 的
+`board_url` 查看面板地址。面板可恢复派单、查看任务树，可与在途工作进程交互、写入新指令、裁决提问。访问 key
+缺省时不做校验，但是可能存在内网安全问题；以 `--secure` 启动时将输出带 `?key=` 地址，key 每次启动变更。
 
 ## 安全策略
+
 单独提供本地安全策略，便于在宿主沙箱外运行。
+
 ### 1. 看板安全
+
 监工看板提供了本地文件夹访问，局域网内可能造成文件泄露，可以通过--secure指定访问key。
+
 ### 2. 文件安全
+
 1、敏感路径，密钥凭证类访问默认拒绝；
 2、通配符、无参删除默认拒绝；
 3、工作空间内的操作或者白名单内的只读操作默认放行；
@@ -75,7 +78,9 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 ## 使用场景
 
 任务可在宿主中直接下发，也可通过监工面板下发。
+
 ### 1. 文学创作
+
 在文学创作中，将时代背景，故事大纲，人物关系，各章详细内容分别交由不同进程完成，由监工按要求验收和推进。
 
 ### 2. 编码任务：前后端并行
@@ -89,28 +94,29 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 网络安全任务中，可结合 skill 一次性下发多个网站的漏洞挖掘工作，由监工按 skill 要求执行红线监督与结果验收；也可按单个网站分工，在资产采集完成后按子域下发给多个进程。
 多站点可按站点并行，单站点可按子域拆成后续节点，也可一次性下发多个src挖掘指令。
 
-
-
-
 ## 详细介绍
 
 ### 进程模型
 
-| 角色 | 启动方式 | 职责 |
-|---|---|---|
-| 监工进程 | `capitalist supervise`，常驻 | 创建任务根、选定守卫、派单、验收、回收重派 |
-| 工作进程 | 独立宿主进程（`claude -p` / `codebuddy -p`） | 执行派单任务，各自持有 pid、会话与上下文，任务完成后将上报监工验收 |
-| 宿主 hook | 宿主在会话生命周期点调用 | 注入状态、按守卫红线与本机边界判定命令 |
+| 角色      | 启动方式                                     | 职责                                                               |
+|-----------|----------------------------------------------|--------------------------------------------------------------------|
+| 监工进程  | `capitalist supervise`，常驻                 | 创建任务根、选定守卫、派单、验收、回收重派                         |
+| 工作进程  | 独立宿主进程（`claude -p` / `codebuddy -p`） | 执行派单任务，各自持有 pid、会话与上下文，任务完成后将上报监工验收 |
+| 宿主 hook | 宿主在会话生命周期点调用                     | 注入状态、按守卫红线与本机边界判定命令                             |
 
-`capitalist` 提供三个可执行文件：主命令 `capitalist`、短名 `cap`、hook 入口 `capitalist-hook`。`capitalist board` 在 `127.0.0.1:7788` 提供本地看板（端口占用时顺延，仅本机可访问）。
+`capitalist` 提供三个可执行文件：主命令 `capitalist`、短名 `cap`、hook 入口 `capitalist-hook`。`capitalist board` 在
+`127.0.0.1:7788` 提供本地看板（端口占用时顺延，仅本机可访问）。
 
 ### 一次任务的流程
 
-1. 在项目目录执行 `capitalist supervise "<目标>" --policy minimal`。命令创建 `.capitalist/`，写入 `state.json` 与 `inbox/`，启动常驻监工与本地看板。
+1. 在项目目录执行 `capitalist supervise "<目标>" --policy minimal`。命令创建 `.capitalist/`，写入 `runtime/state.json`
+   与 `inbox/`，启动常驻监工与本地看板。
 2. 在看板点“恢复派单”或下发新任务。监工按任务树写入派单，每张派单拉起一个独立工作进程。
-3. 工作进程会话中，宿主在提交输入时调用 hook，注入在途派单、未达项与下一步动作；在工具调用前按守卫红线与本机边界判定命令，命中 `BLOCK` 时拒绝执行。
+3. 工作进程会话中，宿主在提交输入时调用 hook，注入在途派单、未达项与下一步动作；在工具调用前按守卫红线与本机边界判定命令，命中
+   `BLOCK` 时拒绝执行。
 4. 工作进程使用 `capitalist record` 写验收凭据、用 `capitalist report` 结单。监工按本单的验收判据验收；未达标时重派，达标则按任务树放行下一张单。
-5. 会话结束或进程退出后状态仍在磁盘。重新执行 `capitalist supervise` 续用同一任务根；`capitalist reload` 生成快照与恢复计划，下一派单补出复验单。
+5. 会话结束或进程退出后状态仍在磁盘。重新执行 `capitalist supervise` 续用同一任务根；`capitalist reload`
+   生成快照与恢复计划，下一派单补出复验单。
 
 ### 任务树
 
@@ -118,75 +124,77 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 任务树中无法成功的任务可以被移除或重派，防止堵塞，下图是一个简单的文案整理任务树：
 ![work-tree.png](work_tree.png)
 
-
 ### 任务根与数据
 
-`capitalist supervise` 在任务目录下创建 `.capitalist/`，主要文件：
+`capitalist supervise` 在任务目录下创建 `.capitalist/`，主要路径：
 
-| 文件 | 内容 |
-|---|---|
-| `state.json` | 目标、守卫、任务树进度、下一步动作 |
-| `inbox/dispatch.jsonl` / `inbox/qa.jsonl` | 派单队列 / 待裁决问题 |
-| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | 事件台账 / 任务池 / 待复核项 |
-| `violations.jsonl` / `justify.jsonl` | 红线命中 / 已登记的越界理由 |
-| `supervisor.json` / `workers/` | 监工心跳与看板地址 / 工作进程记录与日志 |
-| `sessions.json` / `reload/` | 会话登记 / 快照、压缩上下文与恢复计划 |
+| 路径                                            | 内容                                    |
+|-------------------------------------------------|-----------------------------------------|
+| `.root/`                                        | 任务根标记与全局索引                    |
+| `runtime/`                                      | 运行时热状态：`state.json`（目标、守卫、任务树进度、下一步动作）、`supervisor.json`（监工心跳与看板地址）、`pause.json` 等 |
+| `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | 派单队列 / 待裁决问题                   |
+| `ledger/`                                       | 追加式台账：`events.jsonl`（事件）、`tasks.jsonl`（任务池）、`review.jsonl`（待复核项）、`violations.jsonl`（红线命中）、`justify.jsonl`（越界理由）、`sessions.json`（会话登记） |
+| `workers/`                                      | 工作进程记录与日志                      |
+| `reload/`                                       | 快照、压缩上下文与恢复计划              |
 
 该目录由仓库 `.gitignore` 忽略，任务数据不进入版本库。
 
 ### 常用命令
 
-| 用途 | 命令 |
-|---|---|
-| 启动与停止 | `capitalist supervise "<目标>" --policy minimal`、`capitalist supervise-stop` |
-| 暂停与恢复 | `capitalist pause`、`capitalist resume` |
-| 唤醒旧派单 | `capitalist wake [<派单id\|分片>]`（非交互终端加 `--user`） |
-| 查看状态 | `capitalist status`、`capitalist workers`、`capitalist board` |
-| 派单与裁决 | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"` |
-| 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>` |
-| 证据与预检 | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
-| 上下文重载 | `capitalist reload` |
-| 安装与卸载 | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts` |
-| 登录态 | `capitalist auth-check`（宿主能否正常调用模型） |
+| 用途         | 命令                                                                                                        |
+|--------------|-------------------------------------------------------------------------------------------------------------|
+| 创建任务根   | `capitalist start "<目标>" --policy <守卫名>`（只建任务根，不启动监工）                                     |
+| 启动与停止   | `capitalist supervise "<目标>" --policy minimal`、`capitalist supervise-stop`                               |
+| 暂停与恢复   | `capitalist pause`、`capitalist resume`                                                                     |
+| 唤醒旧派单   | `capitalist wake [<派单id\|分片>]`（非交互终端加 `--user`）                                                 |
+| 查看状态     | `capitalist status`、`capitalist workers`、`capitalist board`                                               |
+| 派单与裁决   | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"`  |
+| 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>`                        |
+| 证据与预检   | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
+| 上下文重载   | `capitalist reload`                                                                                         |
+| 安装与卸载   | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts`                             |
+| 登录态       | `capitalist auth-check`（宿主能否正常调用模型）                                                             |
 
 全部子命令与参数见 `capitalist --help`；监工侧与工作进程侧的职责划分见 `skill/SKILL.md` 第 4 节。
 
 ### 术语
 
-| 术语 | 含义 |
-|---|---|
-| 宿主 / hook | 提供模型调用与登录态的 agent CLI；hook 是它在会话生命周期点调用的判定入口 |
-| 任务根 | 含 `.capitalist/state.json` 的项目目录；命令向上查找最近的一个 |
-| 守卫 | 纯 JSON 文件：红线、本机边界与判据来源 |
-| 任务树 | 由派单的 `parent` / `after` 连成的有向图；监工只派前置已交付的单 |
-| 派单 / 分片 | 监工写入 `inbox/dispatch.jsonl` 的工作单元；同分片共用一个会话与一份上下文 |
-| 红线 / 本机边界 | 守卫中的命令文本正则规则与路径范围；级别为 `BLOCK` / `NEED_USER` / `WARN` |
-| 权限档位 | `plan` / `default` / `accept_edits` / `bypass`，改变规则判定尺度 |
-| 验收凭据 | `.capitalist/` 下的 JSONL 文件，记录需求、改动、结论与违规 |
-| 看板 | 本地 HTTP可视化页面，展示任务树、派单、工作进程与回报流水 |
+| 术语            | 含义                                                                       |
+|-----------------|----------------------------------------------------------------------------|
+| 宿主 / hook     | 提供模型调用与登录态的 agent CLI；hook 是它在会话生命周期点调用的判定入口  |
+| 任务根          | 含 `.capitalist/.root` 标记的项目目录；命令向上查找最近的一个             |
+| 守卫            | 纯 JSON 文件：红线、本机边界与判据来源                                     |
+| 任务树          | 由派单的 `parent` / `after` 连成的有向图；监工只派前置已交付的单           |
+| 派单 / 分片     | 监工写入 `inbox/dispatch.jsonl` 的工作单元；同分片共用一个会话与一份上下文 |
+| 补派            | 收尾复核发现缺口时补派的一单。看板输入框底部有自动补派开关                 |
+| 红线 / 本机边界 | 守卫中的命令文本正则规则与路径范围；级别为 `BLOCK` / `NEED_USER` / `WARN`  |
+| 权限档位        | `plan` / `default` / `accept_edits` / `bypass`，改变规则判定尺度           |
+| 验收凭据        | `.capitalist/` 下的 JSONL 文件，记录需求、改动、结论与违规                 |
+| 看板            | 本地 HTTP可视化页面，展示任务树、派单、工作进程与回报流水                  |
 
 ### 宿主支持
 
-| 宿主 | 配置位置 | 说明 |
-|---|---|---|
-| Claude Code | `~/.claude/settings.json` | 写入即生效 |
-| CodeBuddy | `~/.codebuddy/settings.json` | 作为工作进程宿主时在受限环境不可用 |
-| WorkBuddy | `~/.workbuddy/settings.json` | 与 Claude Code 同一套 `hooks` 结构；命令经 POSIX shell 执行 |
-| generic | — | 探测不到宿主时的退出码通路 |
+| 宿主        | 配置位置                     | 说明                                                        |
+|-------------|------------------------------|-------------------------------------------------------------|
+| Claude Code | `~/.claude/settings.json`    | 写入即生效                                                  |
+| CodeBuddy   | `~/.codebuddy/settings.json` | 作为工作进程宿主时在受限环境不可用                          |
+| WorkBuddy   | `~/.workbuddy/settings.json` | 与 Claude Code 同一套 `hooks` 结构；命令经 POSIX shell 执行 |
+| generic     | —                            | 探测不到宿主时的退出码通路                                  |
 
 ### 安装故障
 
-| 现象 | 处理 |
-|---|---|
-| `npm i -g capitalist` 报 `EEXIST .../bin/capitalist` | 该路径可能存在手工软链或旧版残留。执行 `npm uninstall -g capitalist`，仍存在时移走该文件再安装 |
-| 报 `EISDIR` 或 `ENOTEMPTY .../lib/node_modules/capitalist` | 该目录为旧安装或指向源码的软链，npm 无法覆盖。移走该目录（`$(npm prefix -g)/lib/node_modules/capitalist`）后重装；该目录不承载任务数据 |
-| 报 `Your cache folder contains root-owned files` | npm 缓存目录属主异常。执行 `sudo chown -R $(id -u):$(id -g) ~/.npm` 后重装 |
-| 安装后 `capitalist` 指向源码目录 | 曾用 `npm link` 或手工软链。`readlink -f $(which capitalist)` 确认指向，移走该软链后重新安装 |
-| 安装后命令立即消失，或 `command not found` | 全局目录里存在同名旧包（`package.json` 的 `name` 同为 `capitalist`），npm 重排 `bin` 时删掉新链接。列出 `$(npm prefix -g)/lib/node_modules` 与 `$(npm prefix -g)/bin`，移走改名或指向源码的旧条目后重装 |
+| 现象                                                       | 处理                                                                                                                                                                                                    |
+|------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `npm i -g capitalist` 报 `EEXIST .../bin/capitalist`       | 该路径可能存在手工软链或旧版残留。执行 `npm uninstall -g capitalist`，仍存在时移走该文件再安装                                                                                                          |
+| 报 `EISDIR` 或 `ENOTEMPTY .../lib/node_modules/capitalist` | 该目录为旧安装或指向源码的软链，npm 无法覆盖。移走该目录（`$(npm prefix -g)/lib/node_modules/capitalist`）后重装；该目录不承载任务数据                                                                  |
+| 报 `Your cache folder contains root-owned files`           | npm 缓存目录属主异常。执行 `sudo chown -R $(id -u):$(id -g) ~/.npm` 后重装                                                                                                                              |
+| 安装后 `capitalist` 指向源码目录                           | 曾用 `npm link` 或手工软链。`readlink -f $(which capitalist)` 确认指向，移走该软链后重新安装                                                                                                            |
+| 安装后命令立即消失，或 `command not found`                 | 全局目录里存在同名旧包（`package.json` 的 `name` 同为 `capitalist`），npm 重排 `bin` 时删掉新链接。列出 `$(npm prefix -g)/lib/node_modules` 与 `$(npm prefix -g)/bin`，移走改名或指向源码的旧条目后重装 |
 
 ### 适用范围与限制
 
-适用：跨多个会话的编码任务；有明确验收判据与任务依赖的任务；需要留存改动与结论记录的任务；按分片并行改动不同文件的任务；需要对破坏性命令做统一拦截的 agent 会话。
+适用：跨多个会话的编码任务；有明确验收判据与任务依赖的任务；需要留存改动与结论记录的任务；按分片并行改动不同文件的任务；需要对破坏性命令做统一拦截的
+agent 会话。
 
 不适用：单轮问答与一次性脚本；终端里直接执行的动作；工作内容的质量判定。hook 只覆盖装有它的 agent 会话，红线只判定命令文本。
 
@@ -194,26 +202,34 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 
 ```
 packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
-  src/core/             被各层依赖的底座
+  src/kernel/           无依赖的小工具：文本、时间、基础类型
+  src/domain/           业务概念：一个概念一个目录，文件位置决定职责
+    dispatch/           派单标题的取值链
+    ask/                问题归属判定
+    worker/             进程原语与判活的取数
+    tree/               任务树的归并与组投影
+  src/model/            数据与规则：记录、派单、守卫、消息、平台接口
     record/             落盘协议、任务根状态、台账、路径、文件锁
     dispatch/           派单队列、树重建、收件箱、预占
     policy/             守卫加载、红线检查、任务根创建
     guard/              权限、配额、上下文窗口、本机边界
     message/            消息、附件、通道状态
     platform/           HTTP、启动器通道、自动纳管
-  src/agent/            接口 + 注册表 + 分派；impl/<id>/ 每个宿主一个目录
-  src/cli/              capitalist 命令行；cmd/ 各子命令实现
-  src/supervisor/       常驻监工进程
-    board/              看板：鉴权、路由、SSE、静态产物
-    worker/             工作进程拉起、日志、卡点、收尾
+  src/adapter/          宿主差异：接口、注册表与分派；install/ 安装器
+  src/api/              入口：cli/ 命令行，board/ 看板路由与 SSE
+  src/service/          业务编排
+    board/              看板：thread / message / chat / command / view 五个子域
+    loop/               监工调度：阶段、动作、失败处理、工作进程拉起
     judge/              申报裁决、车道分配、模型策略
     usage/              用量、成本、任务编号与标题
     context/            重载上下文、项目记忆、术语
     channel/            模型调用、指令通道、子进程令牌
-    view/               看板与 CLI 共用的投影
-  policies/            内置守卫：minimal
+    worker/             工作进程日志、卡点、收尾
+  policies/             内置守卫：minimal
 skill/                  agent 手册（安装到各宿主的 skills 目录）
 ```
+
+`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service` 属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js` 检查，不设豁免名单。
 
 ### 许可证
 

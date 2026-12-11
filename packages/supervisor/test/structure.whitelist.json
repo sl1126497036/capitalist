@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "layering": {
+    "cap": 0,
+    "entries": []
+  },
+  "response": {
+    "cap": 9,
+    "entries": [
+      {
+        "file": "src/api/board/routes/ViewsApi.ts",
+        "count": 4,
+        "batch": "P0",
+        "why": "体已序列化，待 sendRawJson 上线后改调"
+      },
+      {
+        "file": "src/api/board/routes/ChatApi.ts",
+        "count": 3,
+        "batch": "P1",
+        "why": "SSE 写头、逐事件下发与收尾；序列化在 board/http.ts 之外，待 openSse 上线"
+      },
+      {
+        "file": "src/api/board/routes/FilesApi.ts",
+        "count": 2,
+        "batch": "P0",
+        "why": "图片字节流带私有缓存头，待 sendBytes 上线"
+      }
+    ]
+  },
+  "errText": {
+    "routes": {
+      "cap": 0,
+      "entries": []
+    },
+    "src": {
+      "cap": 1,
+      "entries": [
+        {
+          "file": "src/kernel/util/TextUtils.ts",
+          "count": 1,
+          "batch": "永久",
+          "why": "errText 的实现自身，这一条永久保留不计入收紧"
+        }
+      ]
+    }
+  },
+  "copy": {
+    "cap": 2,
+    "entries": [
+      {
+        "text": "当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>",
+        "files": 3,
+        "batch": "P4",
+        "why": "三处 CLI 子命令的同一句提示，随 P4 收进 cli/cmd 共用函数"
+      },
+      {
+        "text": "取号锁被占用",
+        "files": 3,
+        "batch": "P2",
+        "why": "取号锁回执在 loop.ts 与 cascade.ts 各一份，随 P2 并入 receipts"
+      }
+    ]
+  },
+  "serviceFs": {
+    "cap": 35,
+    "entries": [
+      {
+        "file": "src/service/board/AssetsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/board/thread/ClearByBucketService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/board/message/ThreadMessageProjection.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/board/command/CommandActionsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/board/message/SupervisorLogService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/board/view/SysmonService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/channel/OfficialTokenService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/context/ReloadCompareService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/judge/BrainLaneService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/judge/SessionLaneService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/loop/phases/PreflightPhase.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/SkillsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/UpdateCheckService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/usage/CreditLedgerService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/usage/ThreadNoService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/judge/LaneStateService.ts",
+        "batch": "M0-2",
+        "why": "泳道目录探测：宿主的项目根与会话文件路径扫描，随 P2 收进 adapter"
+      },
+      {
+        "file": "src/service/loop/StallService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/loop/board/BoardRuntimeService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      },
+      {
+        "file": "src/service/loop/board/BoardStampService.ts",
+        "batch": "M0-2",
+        "why": "读构建戳文件判断产物版本，随 P2 收进 model"
+      },
+      {
+        "file": "src/service/loop/actions/shared/DispatchMetaService.ts",
+        "batch": "M0-2",
+        "why": "写派单元数据随附文件，随 M2 收进 record 语义函数"
+      },
+      {
+        "file": "src/service/board/message/LogChunkService.ts",
+        "batch": "M0-2",
+        "why": "日志分位读取：按字节区间读工作进程日志，随 M2 收进 model/record"
+      },
+      {
+        "file": "src/service/board/message/MessageLogsService.ts",
+        "batch": "M0-2",
+        "why": "日志分位读取：按字节区间读工作进程日志，随 M2 收进 model/record"
+      },
+      {
+        "file": "src/service/GenGuardService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/context/ReloadGuardService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/context/WorkspaceFactsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/guard/GuardJudgeService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/worker/ReapOrphansService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/worker/WorkerGuardService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/board/view/SettingsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/board/view/StatsService.ts",
+        "batch": "M0-2",
+        "why": "现状登记，读写随迁移收进 model"
+      },
+      {
+        "file": "src/service/board/thread/ThreadBucketService.ts",
+        "batch": "M0-2",
+        "why": "会话行组装要读进程日志与工作目录，随 M2 收进 model"
+      },
+      {
+        "file": "src/service/board/thread/ThreadPageService.ts",
+        "batch": "M0-2",
+        "why": "会话行组装要读进程日志与工作目录，随 M2 收进 model"
+      },
+      {
+        "file": "src/service/board/thread/ThreadsService.ts",
+        "batch": "M0-2",
+        "why": "会话行组装要读进程日志与工作目录，随 M2 收进 model"
+      },
+      {
+        "file": "src/service/context/ReloadContractService.ts",
+        "batch": "M0-2",
+        "why": "重载要读写快照/会话记录，随 M2 收进 model"
+      },
+      {
+        "file": "src/service/context/SupervisorContextService.ts",
+        "batch": "M0-2",
+        "why": "重载要读写快照/会话记录，随 M2 收进 model"
+      }
+    ]
+  },
+  "apiBoardAdapter": {
+    "cap": 1,
+    "entries": [
+      {
+        "file": "src/api/board/routes/ChatApi.ts",
+        "batch": "M0-2",
+        "why": "现状登记，按模块迁移后逐条删除"
+      }
+    ]
+  },
+  "modelHttp": {
+    "cap": 0,
+    "entries": []
+  },
+  "mutateRowsBoundary": {
+    "cap": 5,
+    "entries": [
+      {
+        "file": "src/model/dispatch/PreemptModel.ts",
+        "batch": "M1-4",
+        "why": "派单树抢占改写，待 M2 收口到 record 语义函数"
+      },
+      {
+        "file": "src/model/dispatch/TreeOpsModel.ts",
+        "batch": "M1-4",
+        "why": "派单树增删改，待 M2 收口到 record 语义函数"
+      },
+      {
+        "file": "src/model/dispatch/DispatchWriteModel.ts",
+        "batch": "M1-4",
+        "why": "派单状态流转：每条状态迁移一次整表写"
+      },
+      {
+        "file": "src/model/dispatch/DispatchPatchModel.ts",
+        "batch": "M1-4",
+        "why": "派单字段补丁与换模型：单行字段变更一次整表写"
+      },
+      {
+        "file": "src/model/dispatch/DispatchReviewModel.ts",
+        "batch": "M1-4",
+        "why": "评审标记与过期回收：批量改评审字段"
+      }
+    ]
+  }
+}

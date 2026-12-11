@@ -16,7 +16,7 @@
 
 /*
  * 引用标记的文字色与底色跟随所在气泡（currentColor 低透明度），
- * 使深色与浅色气泡下都保持对比度，无需为主题分别定义。
+ * 使深色与浅色气泡下均保持对比度，无需为主题分别定义。
  *
  * .mref / .mskill 与 .md-* 同放全局样式：Markdown 分支里的按钮由渲染函数生成，
  * 不带组件的 scopeId。
@@ -35,17 +35,20 @@
   color: var(--t3);
   font-size: var(--f-meta);
 }
+
 .mrc .hd {
   display: flex;
   align-items: baseline;
   gap: var(--s6);
   margin-bottom: var(--s8);
 }
+
 .mrc .hd b {
   color: var(--accent-2);
   font-family: var(--num);
   font-weight: 600;
 }
+
 .mrc .ttl {
   flex: 1;
   min-width: 0;
@@ -55,6 +58,7 @@
   color: var(--t1);
   font-size: var(--f-body);
 }
+
 .mrc .x {
   flex: 0 0 auto;
   width: var(--icon-box-sm);
@@ -67,33 +71,40 @@
   line-height: 1;
   cursor: pointer;
 }
+
 .mrc .x:hover {
   color: var(--icon-color-strong);
   background: var(--icon-hover-bg);
 }
+
 .mrc .rows {
   display: grid;
   gap: var(--s4);
 }
+
 .mrc .rows > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s8);
 }
+
 .mrc .rows span {
   color: var(--t7);
 }
+
 .mrc .rows em {
   font-style: normal;
   color: var(--t4);
   text-align: right;
   overflow-wrap: anywhere;
 }
+
 .mrc .rows .mono {
   font-family: var(--num);
   color: var(--t5);
 }
+
 .mrc .ft {
   display: flex;
   align-items: center;
@@ -102,6 +113,7 @@
   padding-top: var(--s8);
   border-top: 1px solid var(--line);
 }
+
 .mrc .go {
   padding: var(--s4) var(--s8);
   border: 1px solid var(--line-soft);
@@ -111,10 +123,12 @@
   font-size: var(--f-meta);
   cursor: pointer;
 }
+
 .mrc .go:hover {
   border-color: var(--accent);
   color: var(--accent-2);
 }
+
 .mrc .hint {
   color: var(--t9);
   font-size: var(--f-tiny);

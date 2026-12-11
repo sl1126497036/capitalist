@@ -26,9 +26,8 @@
   color: var(--t6);
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    color 120ms ease,
-    border-color 120ms ease;
+  transition: color 120ms ease,
+  border-color 120ms ease;
 }
 
 .tab:hover {
@@ -52,18 +51,23 @@
   flex: 0 0 auto;
   background: var(--t8);
 }
+
 .dot.run {
   background: var(--accent-2);
 }
+
 .dot.wait {
   background: var(--warn);
 }
+
 .dot.bad {
   background: var(--bad);
 }
+
 .dot.done {
   background: var(--idle);
 }
+
 .dot.idle {
   background: var(--idle);
 }

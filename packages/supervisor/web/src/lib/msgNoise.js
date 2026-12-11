@@ -1,8 +1,8 @@
 /**
- * 监工流分层：服务端按事件类型写入 `tier`（main / log），前端按该字段折叠过程日志，不重复判定。
+ * 监工流分层：服务端按事件类型写入 `tier`（main / log），前端按 `tier` 字段折叠过程日志，不重复判定。
  */
 
-import { evtTag, evtText, msgRef } from "./fmt.js";
+import {evtTag, evtText, msgRef} from "./fmt.js";
 
 export function isLog(m) {
   return String(m?.tier || "") === "log";
@@ -38,4 +38,15 @@ export function logSummaryOf(rows, max = 4) {
   const list = [...by.entries()].sort((a, b) => b[1] - a[1]);
   const head = list.slice(0, max).map(([k, v]) => `${k} ${v}`);
   return list.length > max ? `${head.join(" ")} 等` : head.join(" ");
+}
+
+/*
+ * 工具结果里的注入提示块是宿主写给模型的运行说明，不是调用产出；
+ * 展开步骤时整块去掉，避免把内部机制混进正文。
+ */
+export function stripInjected(text) {
+  return String(text ?? "")
+    .replace(/<system-reminder\b[\s\S]*?<\/system-reminder>/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

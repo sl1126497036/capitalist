@@ -1,0 +1,535 @@
+<section class="msgs" :class="{ squeezed }" data-block="messages">
+  <div class="streamhd">
+    <i class="hdot" :class="isSupervisor ? 'capitalist' : 'worker'"/>
+    <span class="hname">{{ isSupervisor ? t("监工消息流") : t("该派单的消息") }}</span>
+    <button
+      v-if="isSupervisor && logRows.length"
+      class="logbar"
+      type="button"
+      :aria-expanded="logOpen ? 'true' : 'false'"
+      @click="logOpen = !logOpen"
+    >
+      <svg class="chev" :class="{ on: logOpen }" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="lgname">{{ t("任务树重建记录") }}</span>
+      <b class="lgcount">{{ logRows.length }}</b>
+    </button>
+    <span v-if="isSupervisor && reload?.active" class="hbadge">{{ t("监工重载中") }}</span>
+    <span class="hmeta">{{ headMeta }}</span>
+  </div>
+
+  <div v-if="isSupervisor && logOpen && logRows.length" class="logpane" role="list" :aria-label="t('过程日志')">
+    <div v-for="r in logRows" :key="r.ref" class="logrow" role="listitem">
+      <span class="lgtime">
+        {{ r.count > 1 ? `${hhmm(r.first_at)}–${hhmm(r.last_at)}` : hhmm(r.at) }}
+      </span>
+      <span class="lgtag">{{ r.label }}</span>
+      <span class="lgtimes">{{ r.count > 1 ? t("{n} 次", {n: r.count}) : "" }}</span>
+      <span class="lgtxt">{{ r.text }}</span>
+    </div>
+  </div>
+
+  <div class="streamwrap">
+    <div ref="streamEl" class="stream" :class="{ 'has-state': Boolean(stateRow) }" role="log" :aria-label="t('消息流')" @scroll.passive="onScroll">
+      <button v-if="canLoadOlder" type="button" class="olderbtn" @click="emit('loadOlder')">
+        {{ t("展开更早的消息") }}
+      </button>
+
+      <template v-for="v in rows" :key="v.key">
+        <div v-if="v.seam" class="seam" role="separator" :aria-label="v.seam">
+          <span>{{ v.seam }}</span>
+        </div>
+
+        <div
+          v-if="v.c === 'engine'"
+          class="msg blk dbg"
+          :class="v.first ? 'first' : ''"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <div class="bhead">
+            <i class="bdot"/>
+            <span class="btag">{{ t("引擎调试") }}</span>
+            <span class="bacts">
+            <button
+              class="mact"
+              type="button"
+              :class="{ done: copied[v.ref] }"
+              :aria-label="copied[v.ref] ? t('已复制到剪贴板') : t('复制引擎调试全文')"
+              @click.stop="copy(v.m.text, v.ref)"
+            >
+              <CheckOutlined v-if="copied[v.ref]" aria-hidden="true"/>
+              <CopyOutlined v-else aria-hidden="true"/>
+              <span v-if="copied[v.ref]">{{ t("已复制") }}</span>
+            </button>
+          </span>
+            <span class="btime">{{ stamp(v.m.at) }}</span>
+          </div>
+          <button
+            class="dbgtog"
+            type="button"
+            :aria-expanded="dbgOpen[v.ref] ? 'true' : 'false'"
+            @click.stop="toggleDbg(v.ref)"
+          >
+            <span class="dbgsum">{{ t("已隐藏 {n} 行引擎调试输出", {n: v.m.lines || lineCount(v.m)}) }}</span>
+            <span class="dbgact">
+            {{ dbgOpen[v.ref] ? t("收起") : t("展开") }}
+            <svg class="chev" :class="{ on: dbgOpen[v.ref] }" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                    stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          </button>
+          <div class="dbgwrap" :class="{ open: dbgOpen[v.ref] }">
+            <div class="dbgclip">
+              <div class="dbgtext">{{ v.m.text }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-else-if="v.c === 'redispatch'"
+          class="msg blk rdup"
+          :class="v.first ? 'first' : ''"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <div class="bhead">
+            <i class="bdot"/>
+            <span class="btag">{{ t("重派记录") }}</span>
+            <span class="rdupc">{{ t("{n} 条", {n: v.items.length}) }}</span>
+            <span class="btime">{{ stamp(v.m.at) }}</span>
+          </div>
+          <button
+            class="logtog"
+            type="button"
+            :aria-expanded="rdupOpen[v.ref] ? 'true' : 'false'"
+            @click.stop="toggleRedispatch(v.ref)"
+          >
+            <span class="logsum rdupsum">{{ t("最近一次：{t}", {t: v.m.text}) }}</span>
+            <span class="logact">
+              {{ rdupOpen[v.ref] ? t("收起") : t("展开") }}
+              <svg class="chev" :class="{ on: rdupOpen[v.ref] }" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+          </button>
+          <div v-if="rdupOpen[v.ref]" class="rdupwrap">
+            <div v-for="it in v.items" :key="it.ref" class="rduprow">
+              <span class="rdtime">{{ stamp(it.at) }}</span>
+              <div class="rdtext">
+                <MsgText :text="it.text" :refs="refIndex" md @pick="emit('pick', $event)"/>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-else-if="v.c === 'trace'"
+          class="msg trace"
+          :class="[v.first ? 'first' : '', { shut: !isTraceOpen(v) }]"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <button
+            class="thd"
+            type="button"
+            :aria-expanded="isTraceOpen(v) ? 'true' : 'false'"
+            @click.stop="toggleTrace(v)"
+          >
+            <span class="tsum">{{ traceSum(v) }}</span>
+            <svg class="chev" :class="{ on: isTraceOpen(v) }" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                    stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div
+            v-if="isTraceOpen(v)"
+            class="tview"
+            :class="{'fade-u': tEdge[v.key]?.up, 'fade-d': tEdge[v.key]?.down}"
+            :ref="(el) => bindTview(v.key, el)"
+            @scroll.passive="onTviewScroll(v.key, $event)"
+          >
+            <p v-if="!traceSections(v).length" class="tsec-empty">{{ t("本段只有思考，未调用工具") }}</p>
+            <section
+              v-for="sec in traceSections(v)"
+              :key="sec.ref"
+              class="tsec"
+              :class="{open: isSecOpen(sec)}"
+            >
+              <button
+                class="tsec-h"
+                type="button"
+                :aria-expanded="isSecOpen(sec) ? 'true' : 'false'"
+                @click.stop="toggleSec(v, sec)"
+              >
+                <svg class="tarr" :class="{on: isSecOpen(sec)}" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                        stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="tsec-t">{{ sec.title }}</span>
+                <span v-if="sec.bad" class="tbad">{{ t("失败") }}</span>
+              </button>
+              <div
+                v-if="isSecOpen(sec) && sec.body"
+                class="tsec-b"
+                :class="{typing: secTyping(sec)}"
+              >
+                <MsgText :text="secBody(sec)" :refs="refIndex" @pick="emit('pick', $event)"/>
+                <span v-if="sec.cut" class="tcut">{{ t("结果过长，已截断") }}</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div
+          v-else-if="v.c === 'tool'"
+          class="msg trow"
+          :class="[v.first ? 'first' : '', v.m.status || '']"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <i class="tdot" aria-hidden="true"/>
+          <span class="tname" :title="v.m.cmd || v.m.tool">{{ v.text }}</span>
+          <span v-if="v.m.status === 'bad'" class="tstate bad">{{ t("失败") }}</span>
+          <span class="ttime">{{ stamp(v.m.at) }}</span>
+          <button
+            v-if="v.m.result"
+            class="tmore"
+            type="button"
+            :aria-expanded="toolOpen[v.ref] ? 'true' : 'false'"
+            @click.stop="toggleTool(v.ref)"
+          >{{ toolOpen[v.ref] ? t("收起结果") : t("查看结果") }}</button>
+          <div v-if="toolOpen[v.ref] && v.m.result" class="tresult">
+            <MsgText :text="v.m.result" :refs="refIndex" @pick="emit('pick', $event)"/>
+            <span v-if="v.m.result_truncated" class="tcut">{{ t("结果过长，已截断") }}</span>
+          </div>
+        </div>
+
+        <div
+          v-else-if="isBlock(v)"
+          class="msg blk"
+          :class="[v.c, v.tone, v.first ? 'first' : '', { shut: foldedOf(v) }]"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <div class="bhead">
+            <i class="bdot"/>
+            <span class="btag">{{ blockTag(v) }}</span>
+            <span v-if="v.tone === 'bad'" class="bmark">{{ t("错误") }}</span>
+            <span v-if="v.note" class="tnote">{{ t(v.note) }}</span>
+            <span v-if="v.m.event === 'supervisor_cmd' && v.m.action"
+                  class="cmdchip">{{ cmdLabel(v.m.action, v.m.urgent) }}</span>
+            <span class="btime">{{ stamp(v.m.at) }}</span>
+            <button v-if="v.m.event === 'supervisor_cmd' && v.m.no" class="bst jump" :class="v.m.ok ? 'ok' : 'bad'"
+                    type="button" @click.stop="jumpThread(v.m)">
+              {{ evtReceipt(v.m) }}
+            </button>
+            <span v-else-if="v.m.event === 'supervisor_cmd'" class="bst" :class="v.m.ok ? 'ok' : 'bad'">
+            {{ evtReceipt(v.m) }}
+          </span>
+            <span class="bacts">
+            <button
+              v-if="v.m.jump"
+              class="bact jump"
+              type="button"
+              @click.stop="emit('pick', v.m.jump.id)"
+            >
+              {{ t("查看任务") }}
+            </button>
+            <button
+              v-if="v.quotable"
+              class="mact"
+              type="button"
+              :aria-label="t('引用到输入框')"
+              @click.stop="quoteOf(v)"
+            >
+              <NumberOutlined aria-hidden="true"/>
+            </button>
+            <button
+              v-if="v.copyable"
+              class="mact"
+              type="button"
+              :class="{ done: copied[v.ref] }"
+              :aria-label="copied[v.ref] ? t('已复制到剪贴板') : t('复制这一段')"
+              @click.stop="copy(v.m.text, v.ref)"
+            >
+              <CheckOutlined v-if="copied[v.ref]" aria-hidden="true"/>
+              <CopyOutlined v-else aria-hidden="true"/>
+              <span v-if="copied[v.ref]">{{ t("已复制") }}</span>
+            </button>
+          </span>
+          </div>
+          <template v-if="v.c === 'think'">
+            <!-- 展开态限高并在块内滚动，标题行 sticky 吸顶以便随时收起。 -->
+            <div class="thinkwrap" :class="{ open: thinkOpen[v.ref] }">
+              <button
+                class="logtog thinktog"
+                type="button"
+                :aria-expanded="thinkOpen[v.ref] ? 'true' : 'false'"
+                @click.stop="toggleThink(v.ref)"
+              >
+                <span class="logsum thinksum">{{ blockParts(v.m).sum }}</span>
+                <span class="logact">
+                {{ thinkOpen[v.ref] ? t("收起") : t("展开") }}
+                <svg class="chev" :class="{ on: thinkOpen[v.ref] }" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                        stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              </button>
+              <div v-if="thinkOpen[v.ref]" class="btxt thinkbody">
+                <MsgText :text="blockText(v)" :refs="refIndex" md @pick="emit('pick', $event)"/>
+              </div>
+            </div>
+          </template>
+          <button
+            v-else-if="v.huge && !hugeOpen[v.ref]"
+            class="logtog"
+            type="button"
+            aria-expanded="false"
+            @click.stop="toggleHuge(v.ref)"
+          >
+            <span class="logsum">{{ t("已折叠 {n} 行日志", {n: lineCount(v.m)}) }} {{ blockParts(v.m).sum }}</span>
+            <span class="logact">{{ t("展开") }}
+              <svg class="chev" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 4.8 L6 7.8 L9 4.8" fill="none" stroke="currentColor" stroke-width="1.4"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+          </button>
+          <template v-else>
+            <div v-if="foldedOf(v)" class="bpeek">{{ blockParts(v.m).sum }}</div>
+            <div v-else class="btxt" :class="{ clamp: v.fold && !v.full }">
+              <MsgText :text="typedOf(v) ?? blockText(v)" :refs="refIndex"
+                       :md="mdOf(v) && !typingOf(v)" @pick="emit('pick', $event)"/>
+            </div>
+            <div v-if="v.fold && !foldedOf(v)" class="bfoot">
+              <span>{{ blockParts(v.m).meta }}</span>
+              <button
+                v-if="v.huge"
+                class="bact"
+                type="button"
+                aria-expanded="true"
+                @click.stop="toggleHuge(v.ref)"
+              >
+                {{ t("收起日志") }}
+              </button>
+            </div>
+          </template>
+        </div>
+
+        <div
+          v-else
+          class="msg bub"
+          :class="[`k-${v.c}`, v.first ? 'first' : '', v.grp ? 'grp' : '', { fresh: v.fresh, dcard: v.card, tail: v.tail, rbub: v.c === 'worker' && !v.proc }]"
+          :data-id="v.ref"
+          :data-mref="v.ref"
+        >
+          <Bubble :placement="placementOf(v)" :content="v.text">
+            <template #message="{ content }">
+              <div v-if="v.c === 'user' || v.c === 'human'" class="usig">{{ t("我：") }}</div>
+              <div v-if="v.c === 'supervisorsay' || v.c === 'supervisorcmd' || v.c === 'mqin'" class="rhdr">
+                <span class="rtitle">{{
+                    v.m.kind === "say"
+                      ? t("监工：")
+                      : v.m.kind === "dispatch"
+                        ? t("监工：派单")
+                        : v.m.event === "mq_message"
+                          ? mqTitle(v.m)
+                          : v.m.event === "mq_triage"
+                            ? t("监工：答复申报")
+                            : t("监工：裁决")
+                  }}</span>
+                <span v-if="v.m.kind === 'say' && v.c === 'supervisorsay'" class="rsig">{{ t("对话层") }}</span>
+                <button
+                  v-if="v.assoc && v.m.no"
+                  class="assocchip jump"
+                  type="button"
+                  :aria-label="t('切换到该派单的工作进程')"
+                  @click.stop="jumpThread(v.m)"
+                >{{ t("同一派单") }} {{ v.assoc }}
+                </button>
+                <span
+                  v-else-if="v.assoc"
+                  class="assocchip"
+                >{{ t("同一派单") }} {{ v.assoc }}</span>
+              </div>
+              <div v-if="v.atts.length" class="bthumbs">
+                <button
+                  v-for="(a, ai) in v.atts"
+                  :key="a.path"
+                  class="bthumb"
+                  type="button"
+                  @click="openZoom(v.atts, ai)"
+                >
+                  <img
+                    v-if="a.url && !badThumbs.has(a.path)"
+                    :src="a.url"
+                    :alt="a.name"
+                    @error="markBadThumb(a.path)"
+                  />
+                  <span v-else class="bfile">
+                  <FileImageOutlined aria-hidden="true"/>{{ a.name }}
+                </span>
+                  <span v-if="a.tag || a.thread" class="btag">
+                  <b v-if="a.tag">{{ a.tag }}</b><i v-if="a.thread">{{ a.thread }}</i>
+                </span>
+                </button>
+              </div>
+              <!-- 随附的技能：发送后输入区已清空，所带技能仅在此显示。 -->
+              <div v-if="v.skills.length" class="bskills">
+                <span v-for="s in v.skills" :key="s" class="bskill">
+                  <ToolOutlined aria-hidden="true"/>{{ s }}
+                </span>
+              </div>
+              <div v-if="v.c === 'worker' && !v.proc" class="rhdr">
+                <span class="rtitle">{{ t("工作进程：") }}</span>
+              </div>
+              <!-- 进度通报按过程信息排：只留一行性质标签，时间接在末行，不进尾标。 -->
+              <div v-else-if="v.c === 'worker' && v.m.event === 'mq_message'" class="rhdr">
+                <span class="rtitle">{{ t("工作进程：进度通报") }}</span>
+              </div>
+              <div v-if="content" class="ctxt">
+                <MsgText :text="typedOf(v) ?? content" :refs="refIndex" :md="mdOf(v) && !typingOf(v)"
+                         :tail="endTail(v)" @pick="emit('pick', $event)"/>
+              </div>
+              <!-- 指令被拒的原因放正文：尾标一行放不下，长原因会被省略号截断。 -->
+              <div v-if="failText(v)" class="bfail"><b>{{ t("失败：") }}</b>{{ failText(v) }}</div>
+              <div class="bmeta">
+                <!-- 申报的回执状态：有回执即可点击，跳到监工那条答复，右侧再看回执全文。 -->
+                <button
+                  v-if="v.m.event === 'mq_message' && stat(v) && v.m.receipt"
+                  class="sayst jump"
+                  :class="statTone(v)"
+                  type="button"
+                  :aria-label="t('定位到监工回执')"
+                  data-tip=""
+                  @click.stop="jumpTo(v.m.receipt)"
+                >{{ stat(v) }}
+                </button>
+                <button
+                  v-else-if="stat(v) && v.jump"
+                  class="sayst jump"
+                  :class="statTone(v)"
+                  type="button"
+                  data-tip=""
+                  @click.stop="jumpThread(v.m)"
+                  @mouseenter="saystTipOn($event, v)"
+                >{{ stat(v) }}
+                </button>
+                <span
+                  v-else-if="stat(v)"
+                  class="sayst"
+                  :class="statTone(v)"
+                  data-tip=""
+                  @mouseenter="saystTipOn($event, v)"
+                >{{ stat(v) }}</span>
+                <span class="bacts">
+                <button
+                  v-if="v.quoteLabel"
+                  class="qref"
+                  type="button"
+                  @click="jumpTo(v.m.quote)"
+                >
+                  <LinkOutlined aria-hidden="true"/>
+                  <span>{{ v.quoteLabel }}</span>
+                </button>
+                <button
+                  v-if="v.quotable"
+                  class="mact"
+                  type="button"
+                  :aria-label="t('引用到输入框')"
+                  @click="quoteOf(v)"
+                >
+                  <NumberOutlined aria-hidden="true"/>
+                </button>
+                <button
+                  v-if="v.copyable"
+                  class="mact"
+                  type="button"
+                  :class="{ done: copied[v.ref] }"
+                  :aria-label="copied[v.ref] ? t('已复制到剪贴板') : t('复制这条')"
+                  @click="copyMsg(v, v.ref)"
+                >
+                  <CheckOutlined v-if="copied[v.ref]" aria-hidden="true"/>
+                  <CopyOutlined v-else aria-hidden="true"/>
+                  <span v-if="copied[v.ref]">{{ t("已复制") }}</span>
+                </button>
+                <span v-if="canRevoke(v)" class="rwrap">
+                  <button
+                    class="mact"
+                    type="button"
+                    :aria-label="t('撤回这条消息')"
+                    aria-haspopup="dialog"
+                    :aria-expanded="revokeOpen[v.ref] ? 'true' : 'false'"
+                    @click.stop="revokeTap(v)"
+                  >
+                    <UndoOutlined aria-hidden="true"/>
+                  </button>
+                  <!-- 小浮层仅放一句提示与两个按钮：撤回不可逆，须先确认再撤回，独立于尾标展示。 -->
+                  <span v-if="revokeOpen[v.ref]" class="rpop" role="dialog" @click.stop>
+                    <em>{{ revokeAsk(v) }}</em>
+                    <span class="rpop-btns">
+                      <button class="rno" type="button" @click.stop="revokeNo(v)">{{ t("取消") }}</button>
+                      <button class="ryes" type="button" @click.stop="revokeYes(v)">{{ t("撤回") }}</button>
+                    </span>
+                  </span>
+                </span>
+              </span>
+                <!-- 逐段输出的时间接在末行末尾；整段回复与其余气泡一样，时间落在尾标。 -->
+                <span v-if="v.c !== 'worker' || !v.proc" class="mtime">{{ stamp(v.m.at) }}</span>
+              </div>
+            </template>
+          </Bubble>
+        </div>
+
+        <!--
+          收尾行标记整条任务结束，不挂在左侧正文下面。
+          正文有自己的行宽与左内缩，收尾行随其居中，看起来像被正文挤到一侧；
+          置于消息流中单独成行后，居中参照的是整个消息流。
+        -->
+        <div v-if="v.c === 'worker' && v.tail && runLine" class="runfoot">
+          <span class="runline">
+            <span class="rtail">{{ t("任务结束，") }}</span>
+            <span class="rspan">{{ runLine.span }}</span>
+            <template v-if="runLine.dur">
+              <span class="rlbl">{{ t("，共耗时") }}</span>
+              <b class="rdur">{{ runLine.dur }}</b>
+            </template>
+            <span class="rend">{{ t("。") }}</span>
+          </span>
+        </div>
+      </template>
+
+      <!-- 实时正文已经作为末尾一行参与渲染，不再另画一条气泡。 -->
+
+      <div v-if="(loading || msgPending) && !rows.length" class="chatload" role="status" aria-live="polite">
+        <span class="ldots" aria-hidden="true"><i/><i/><i/></span>
+        <span class="cltxt">{{ t("正在载入消息…") }}</span>
+      </div>
+      <EmptyState v-else-if="!rows.length && !msgPending && !liveRow && !thinkLine"
+                  :title="emptyState.h" :desc="emptyState.d"/>
+    </div>
+
+    <button v-if="pending > 0" class="newfloat" type="button" @click="toBottom">
+      <ArrowDownOutlined aria-hidden="true"/>
+      <span>{{ t("{n} 条新消息", {n: pending}) }}</span>
+    </button>
+
+    <div
+      v-if="stateRow"
+      class="liverow"
+      :class="{ bad: stateRow.bad, warn: stateRow.warn, run: stateRow.run }"
+      role="status"
+      aria-live="polite"
+    >
+      <span v-if="stateRow.tag" class="ltag">{{ stateRow.tag }}</span>
+      <span v-if="stateRow.text" class="ltxt" :class="{ noell: stateRow.dots }">{{ stateRow.text }}</span>
+      <span v-if="stateRow.dots" class="ldots" aria-hidden="true"><i/><i/><i/></span>
+    </div>
+  </div>
+</section>

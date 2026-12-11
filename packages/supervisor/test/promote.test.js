@@ -1,23 +1,26 @@
+/** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 const test = require("node:test");
+const {CommandRouterService} = require("../dist/service/board/command/CommandRouterService.js");
 const assert = require("node:assert");
-const { mkdtempSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const {mkdtempSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
 
-const capitalist = require("../dist/core/record/supervisor");
-const { createTaskRoot } = require("../dist/core/policy/init");
-const { promoteTask } = require("../dist/core/dispatch/commands");
-const { runCommand } = require("../dist/supervisor/board");
+const {DispatchTreeRules} = require("../dist/model/rules/DispatchTreeRules.js");
+const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
+const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+const {TakeoverService} = require("../dist/service/loop/TakeoverService.js");
 
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-promote-"));
-  createTaskRoot({ target: "插队测试", policySpec: "minimal", root: base });
+  RootInitModel.of().createTaskRoot({target: "插队测试", policySpec: "minimal", root: base});
   return base;
 }
 
 function put(root, id, extra = {}) {
-  capitalist.appendDispatch(root, {
+  DispatchWriteModel.of().appendDispatch(root, {
     id,
     at: new Date().toISOString(),
     stage: "S0",
@@ -28,7 +31,7 @@ function put(root, id, extra = {}) {
   });
 }
 
-test("队列顺序：手动置顶 > 插队单 > 台账顺序，后置顶的先上", () => {
+test("队列顺序：手动置顶 > 插队派单 > 记录顺序，后置顶的先入列", () => {
   const base = {
     id: "x",
     at: "",
@@ -36,29 +39,29 @@ test("队列顺序：手动置顶 > 插队单 > 台账顺序，后置顶的先�
     action: "",
     status: "open",
   };
-  const plain = { ...base, id: "a" };
-  const urgent = { ...base, id: "b", urgent: true };
-  const p1 = { ...base, id: "c", urgent: true, promoted_at: "2026-11-01T10:00:00.000Z" };
-  const p2 = { ...base, id: "d", promoted_at: "2026-11-01T11:00:00.000Z" };
+  const plain = {...base, id: "a"};
+  const urgent = {...base, id: "b", urgent: true};
+  const p1 = {...base, id: "c", urgent: true, promoted_at: "2026-11-01T10:00:00.000Z"};
+  const p2 = {...base, id: "d", promoted_at: "2026-11-01T11:00:00.000Z"};
 
   const order = [plain, urgent, p1, p2]
-    .map((d, i) => ({ d, i }))
-    .sort((x, y) => capitalist.compareQueueOrder(x.d, y.d, x.i, y.i))
+    .map((d, i) => ({d, i}))
+    .sort((x, y) => DispatchTreeRules.of().compareQueueOrder(x.d, y.d, x.i, y.i))
     .map((x) => x.d.id);
 
   assert.deepStrictEqual(order, ["d", "c", "b", "a"], `实际顺序 ${order.join(",")}`);
 });
 
-test("置顶只写 promoted_at：status 仍是 open，台账顺序不变", () => {
+test("置顶只写 promoted_at：status 仍是 open，记录顺序不变", () => {
   const root = sandbox();
   put(root, "D-a");
   put(root, "D-b");
-  const r = promoteTask(root, "D-b");
+  const r = TakeoverService.of().promoteTask(root, "D-b");
   assert.strictEqual(r.ok, true);
-  assert.strictEqual(r.ahead, 1, "D-a 原本排在它前面，置顶要越过 1 张");
+  assert.strictEqual(r.ahead, 1, "D-a 原本排在目标派单前面，置顶要越过 1 张派单");
 
-  const rows = capitalist.readDispatches(root);
-  assert.deepStrictEqual(rows.map((d) => d.id), ["D-a", "D-b"], "台账顺序不能被搬动");
+  const rows = DispatchReadsModel.of().readDispatches(root);
+  assert.deepStrictEqual(rows.map((d) => d.id), ["D-a", "D-b"], "记录顺序不能被改动");
   const b = rows.find((d) => d.id === "D-b");
   assert.strictEqual(b.status, "open");
   assert.strictEqual(b.urgent, true);
@@ -68,130 +71,129 @@ test("置顶只写 promoted_at：status 仍是 open，台账顺序不变", () =>
 
 test("重复置顶：刷新时间而不是报错", () => {
   const root = sandbox();
-  put(root, "D-a", { urgent: true, promoted_at: "2026-11-01T09:00:00.000Z" });
+  put(root, "D-a", {urgent: true, promoted_at: "2026-11-01T09:00:00.000Z"});
   put(root, "D-b");
-  const r = promoteTask(root, "D-a");
+  const r = TakeoverService.of().promoteTask(root, "D-a");
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.already, true);
-  assert.ok(capitalist.readDispatches(root).find((d) => d.id === "D-a").promoted_at > "2026-11-01T09:00:00.000Z");
+  assert.ok(DispatchReadsModel.of().readDispatches(root).find((d) => d.id === "D-a").promoted_at > "2026-11-01T09:00:00.000Z");
 });
 
-test("运行中的单不接受插队：给出原因，不改台账", () => {
+test("运行中的派单不接受插队：给出原因，不改记录", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-1" });
-  const r = promoteTask(root, "D-run");
+  put(root, "D-run", {status: "claimed", worker: "W-1"});
+  const r = TakeoverService.of().promoteTask(root, "D-run");
   assert.strictEqual(r.ok, false);
   assert.match(r.reason, /已在执行|已经运行中/);
-  assert.strictEqual(capitalist.readDispatches(root).find((d) => d.id === "D-run").urgent, undefined);
+  assert.strictEqual(DispatchReadsModel.of().readDispatches(root).find((d) => d.id === "D-run").urgent, undefined);
 });
 
-test("终态的单不接受插队：那是唤醒，不是置顶", () => {
+test("终态的派单不接受插队：属于唤醒，不是置顶", () => {
   const root = sandbox();
-  put(root, "D-done", { status: "done" });
-  const r = promoteTask(root, "D-done");
+  put(root, "D-done", {status: "done"});
+  const r = TakeoverService.of().promoteTask(root, "D-done");
   assert.strictEqual(r.ok, false);
   assert.match(r.reason, /终态|唤醒/);
 });
 
-test("看板接口：promote 走同一套原语，回执说清越过了几张", () => {
+test("看板接口：promote 使用同一套原语，答复说明越过了几张派单", () => {
   const root = sandbox();
   put(root, "D-a");
   put(root, "D-b");
   put(root, "D-c");
-  const res = runCommand(root, { action: "promote", id: "D-c" });
-  assert.strictEqual(res.status, 200, JSON.stringify(res.body));
-  assert.strictEqual(res.body.ok, true);
-  assert.strictEqual(res.body.ahead, 2);
+  const res = CommandRouterService.of().runCommand(root, {action: "promote", id: "D-c"});
+  assert.strictEqual(res.ok, true, JSON.stringify(res));
+  assert.strictEqual(res.ahead, 2);
 
-  const running = runCommand(root, { action: "promote", id: "nope" });
-  assert.strictEqual(running.status, 404, "不存在的单不能当成成功");
+  assert.throws(
+    () => CommandRouterService.of().runCommand(root, {action: "promote", id: "nope"}),
+    (e) => e.code === "target_missing",
+    "不存在的派单不能当作成功",
+  );
 });
 
-
-
-const preempt = require("../dist/core/dispatch/preempt");
-
-test("立即执行回执：无其他立即执行任务时说明将腾出槽位，有则说明排在其后", () => {
+const {PreemptModel} = require("../dist/model/dispatch/PreemptModel.js");
+test("立即执行答复：无其他立即执行任务时说明将腾出槽位，有则说明排在既有任务之后", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   put(root, "D-now");
   put(root, "D-next");
 
-  const first = promoteTask(root, "D-now");
+  const first = TakeoverService.of().promoteTask(root, "D-now");
   assert.strictEqual(first.ok, true);
-  assert.strictEqual(first.preempt, true, "空槽 / 可腾槽时要说真插队");
-  assert.strictEqual(first.behind, "", "没人挡在前面");
+  assert.strictEqual(first.preempt, true, "空槽 / 可腾槽时应说明为真正插队");
+  assert.strictEqual(first.behind, "", "前方没有阻挡的派单");
 
-  /* 模拟监工已经为 D-now 腾过槽并把它拉起来了：单是 claimed，租约在盘上。 */
-  capitalist.claimDispatch(root, "D-now", "W-now");
-  preempt.savePreemptLease(root, { dispatch: "D-now", worker: "W-now", at: new Date().toISOString(), yielded: [] });
-  const second = promoteTask(root, "D-next");
+  /* 模拟监工已经为 D-now 腾出过槽位并将其拉起：派单为 claimed，租约在盘上。 */
+  DispatchWriteModel.of().claimDispatch(root, "D-now", "W-now");
+  PreemptModel.of().savePreemptLease(root, {dispatch: "D-now", worker: "W-now", at: new Date().toISOString(), yielded: []});
+  const second = TakeoverService.of().promoteTask(root, "D-next");
   assert.strictEqual(second.ok, true);
   assert.strictEqual(second.preempt, false, "同一时刻只允许一个立即执行");
   assert.strictEqual(second.behind, "D-now");
 
-  /* 立即执行单结束（退回排队）后租约失效，下一张又能真插队。 */
-  capitalist.finishDispatch(root, "D-now", "done", "做完了");
-  const third = promoteTask(root, "D-next");
+  /* 立即执行单结束（退回排队）后租约失效，下一张才能再次真正插队。 */
+  DispatchWriteModel.of().settle(root, "D-now", "done", "做完了");
+  const third = TakeoverService.of().promoteTask(root, "D-next");
   assert.strictEqual(third.ok, true);
-  assert.strictEqual(third.preempt, true, "上一张结束后，租约不再挡路");
+  assert.strictEqual(third.preempt, true, "上一个立即执行结束后，租约不再阻挡");
 });
 
-test("让位：运行中的单退回排队，排队单按原顺序编号，且都不是失败", () => {
+test("让位：运行中的派单退回排队，排队派单按原顺序编号，且都不是失败", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   put(root, "D-2");
   put(root, "D-3");
   put(root, "D-imm");
 
-  const rows = capitalist.readDispatches(root);
-  const order = preempt.yieldOrder(rows, "D-imm").map((d) => d.id);
-  assert.deepStrictEqual(order, ["D-run", "D-2", "D-3"], "让位顺序就是让位前的队列顺序");
+  const rows = DispatchReadsModel.of().readDispatches(root);
+  const order = PreemptModel.of().yieldOrder(rows, "D-imm").map((d) => d.id);
+  assert.deepStrictEqual(order, ["D-run", "D-2", "D-3"], "让位顺序即让位前的队列顺序");
 
-  const changed = preempt.markYielded(root, order, "D-imm");
+  const changed = PreemptModel.of().markYielded(root, order, "D-imm");
   assert.deepStrictEqual(changed, ["D-run", "D-2", "D-3"]);
 
-  const after = capitalist.readDispatches(root);
+  const after = DispatchReadsModel.of().readDispatches(root);
   for (const d of after) {
     if (d.id === "D-imm") continue;
     assert.strictEqual(d.status, "open", `${d.id} 退回排队，不是失败`);
-    assert.ok(d.yielded_at, `${d.id} 要有让位时刻，否则界面看不出它为什么不动`);
+    assert.ok(d.yielded_at, `${d.id} 应有让位时刻，否则界面看不出未推进的原因`);
     assert.strictEqual(d.yielded_by, "D-imm");
   }
   const ranks = Object.fromEntries(after.filter((d) => d.id !== "D-imm").map((d) => [d.id, d.yield_rank]));
-  assert.deepStrictEqual(ranks, { "D-run": 0, "D-2": 1, "D-3": 2 }, "恢复顺序写在台账上");
+  assert.deepStrictEqual(ranks, {"D-run": 0, "D-2": 1, "D-3": 2}, "恢复顺序写在记录上");
 
-  /* 台账行序不动：让位不搬行，历史时间线不能被一次插队抹掉。 */
+  /* 台账行序不动：让位不移动行，历史时间线不能被一次插队抹掉。 */
   assert.deepStrictEqual(after.map((d) => d.id), ["D-run", "D-2", "D-3", "D-imm"]);
 });
 
-test("恢复：标记清掉、顺序还原；被领走时让位痕迹一起清（不重复计数）", () => {
+test("恢复：清除标记、还原顺序；被领取时一并清除让位痕迹（不重复计数）", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   put(root, "D-2");
   put(root, "D-3");
   put(root, "D-imm");
 
-  preempt.markYielded(root, ["D-run", "D-2", "D-3"], "D-imm");
-  /* 让位期间新来一张普通单：它不在让位名单里，恢复后应排在恢复组之后。 */
+  PreemptModel.of().markYielded(root, ["D-run", "D-2", "D-3"], "D-imm");
+  /* 让位期间新来一张普通派单：该派单不在让位名单中，恢复后应排在恢复组之后。 */
   put(root, "D-new");
 
-  capitalist.finishDispatch(root, "D-imm", "done", "立即执行的那一单做完了");
-  const restored = preempt.releaseYielded(root, "D-imm");
-  assert.deepStrictEqual(restored.map((d) => d.id), ["D-run", "D-2", "D-3"], "恢复的是让位过的这几张");
+  DispatchWriteModel.of().settle(root, "D-imm", "done", "立即执行的那一单做完了");
+  const restored = PreemptModel.of().releaseYielded(root, "D-imm");
+  assert.deepStrictEqual(restored.map((d) => d.id), ["D-run", "D-2", "D-3"], "恢复的是让位过的派单");
   assert.deepStrictEqual(
-    capitalist.openQueue(root).map((d) => d.id),
+    DispatchTreeRules.of().openQueue(root).map((d) => d.id),
     ["D-run", "D-2", "D-3", "D-new"],
     "按原顺序恢复，让位期间新来的排在后面",
   );
-  for (const d of capitalist.readDispatches(root)) {
-    assert.strictEqual(d.yielded_at, undefined, `${d.id} 恢复后不该还挂着让位标记`);
+  for (const d of DispatchReadsModel.of().readDispatches(root)) {
+    assert.strictEqual(d.yielded_at, undefined, `${d.id} 恢复后不应保留让位标记`);
     assert.strictEqual(d.yielded_by, undefined);
   }
 
-  /* 被领走 = 已经回到执行，让位痕迹没有继续存在的理由。 */
-  capitalist.claimDispatch(root, "D-run", "W-2");
-  const run = capitalist.readDispatches(root).find((d) => d.id === "D-run");
+  /* 被领取即已回到执行，让位痕迹无须继续存在。 */
+  DispatchWriteModel.of().claimDispatch(root, "D-run", "W-2");
+  const run = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === "D-run");
   assert.strictEqual(run.status, "claimed");
-  assert.strictEqual(run.yield_rank, undefined, "领走后不再参与排队排序");
+  assert.strictEqual(run.yield_rank, undefined, "领取后不再参与排队排序");
 });

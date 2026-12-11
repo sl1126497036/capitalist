@@ -9,6 +9,6 @@ indent_size = 2
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-# Markdown 行尾双空格表示换行，裁掉会改变渲染结果。
+# Markdown 行尾双空格表示换行，删除会改变渲染结果。
 [*.md]
 trim_trailing_whitespace = false

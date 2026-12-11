@@ -1,0 +1,107 @@
+{
+  "once-ok": {
+    "ok": true,
+    "text": "替身回复"
+  },
+  "onceArgv": [
+    "-p",
+    "照做",
+    "--output-format",
+    "text",
+    "--permission-mode",
+    "bypassPermissions",
+    "--port",
+    "<port>",
+    "--model",
+    "deepseek-v4.1-flash"
+  ],
+  "once-silent": {
+    "ok": false,
+    "text": "模型没有返回内容：请重试；若持续失败，请检查登录状态或通道连接"
+  },
+  "once-diag": {
+    "ok": false,
+    "text": "模型已退出，没有返回内容：请重试或查看诊断信息；诊断信息见 <diag>"
+  },
+  "once-quota": {
+    "ok": false,
+    "text": "额度已耗尽"
+  },
+  "stream-ok": {
+    "ok": true,
+    "text": "好的，我来处理",
+    "context_used": 42000,
+    "context_window": 200000,
+    "context_model": "glm-5.3-flash",
+    "deltas": [
+      {
+        "kind": "tool",
+        "name": "Bash"
+      },
+      {
+        "kind": "thinking",
+        "text": "先看一眼"
+      },
+      {
+        "kind": "text",
+        "text": "好的，"
+      },
+      {
+        "kind": "text",
+        "text": "我来处理"
+      }
+    ]
+  },
+  "stream-fault": {
+    "ok": false,
+    "text": "通道繁忙，稍后会自动重试",
+    "context_used": 1200,
+    "context_model": "deepseek-v4.1-flash",
+    "deltas": [
+      {
+        "kind": "text",
+        "text": "好的，"
+      }
+    ]
+  },
+  "stream-quota": {
+    "ok": false,
+    "text": "额度已耗尽",
+    "context_used": 1200,
+    "context_model": "deepseek-v4.1-flash",
+    "deltas": [
+      {
+        "kind": "text",
+        "text": "好的，"
+      }
+    ]
+  },
+  "stream-empty": {
+    "ok": false,
+    "text": "模型没有返回内容：请重试；若持续失败，请检查登录状态或通道连接",
+    "deltas": []
+  },
+  "stream-split": {
+    "ok": true,
+    "text": "好的，我来处理",
+    "context_used": 42000,
+    "context_window": 200000,
+    "context_model": "glm-5.3-flash",
+    "deltas": [
+      {
+        "kind": "text",
+        "text": "好的，"
+      },
+      {
+        "kind": "text",
+        "text": "我来处理"
+      }
+    ]
+  },
+  "preAborted": {
+    "ok": false,
+    "text": "",
+    "aborted": true,
+    "deltas": []
+  }
+}

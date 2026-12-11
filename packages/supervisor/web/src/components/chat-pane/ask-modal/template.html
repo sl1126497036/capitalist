@@ -1,0 +1,49 @@
+<!-- 覆盖在消息面板内，由输入区的提示条唤起；提交成功或选择稍后处理后自行退场。 -->
+<div v-if="ask" class="gveil">
+  <section class="gmodal" role="dialog" aria-modal="true" aria-labelledby="askModalTitle">
+    <header class="ghead">
+      <h2 id="askModalTitle">{{ t("待用户确认") }}</h2>
+      <span class="gstep">{{ source }}</span>
+    </header>
+
+    <p class="atext">{{ ask.text }}</p>
+    <pre v-if="ask.context" class="actx">{{ ask.context }}</pre>
+
+    <!-- 挂起范围：答复提交后这些派单才会继续，需说明解除挂起的范围。 -->
+    <p v-if="heldLine" class="aheld">{{ heldLine }}</p>
+
+    <div v-if="options.length" class="aopts" role="radiogroup" :aria-label="t('可选项')">
+      <label v-for="o in options" :key="o" class="aopt" :class="{on: choice === o}">
+        <input v-model="choice" type="radio" :value="o" :disabled="busy"/>
+        <span>{{ o }}</span>
+      </label>
+    </div>
+
+    <label v-if="allowNote" class="glabel" for="askNote">
+      {{ options.length ? t("补充说明（可不填）") : t("答复") }}
+    </label>
+    <textarea
+      v-if="allowNote"
+      id="askNote"
+      v-model="note"
+      class="gtextarea"
+      rows="3"
+      maxlength="400"
+      :placeholder="bySupervisor ? t('写给监工的答复') : options.length ? t('选项之外还要说明的要求') : t('写明判断或要求，工作进程会据此继续')"
+      :disabled="busy"
+    ></textarea>
+
+    <p class="gtip">
+      {{ bySupervisor ? t("监工可能会视情况暂停现有任务，等回复后继续执行。") : t("答复会作为要求送回该派单；派单已取消时重新开派单继续执行。") }}
+    </p>
+
+    <div class="gacts">
+      <button class="gbtn" type="button" :disabled="busy" @click="emit('close')">{{ t("稍后处理") }}</button>
+      <button class="gbtn ok" type="button" :disabled="!canSubmit" @click="submit">
+        {{ busy ? t("提交中…") : t("提交") }}
+      </button>
+    </div>
+
+    <p v-if="error" class="gerr" role="alert">{{ error }}</p>
+  </section>
+</div>

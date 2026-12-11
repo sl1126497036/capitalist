@@ -1,13 +1,13 @@
 <div class="hd-wrap">
   <header class="hd">
-    <BrandLogo class="brand" />
+    <BrandLogo class="brand"/>
 
-    <OverviewStrip class="hd-ov" :overview="overview" />
+    <OverviewStrip class="hd-ov" :overview="overview"/>
 
-    <div class="spacer" />
+    <div class="spacer"/>
 
     <span v-if="connAbnormal" class="achip" :class="{ bad: abnormalBad }">
-      <i class="dot" :class="abnormalBad ? 'bad' : 'warn'" />
+      <i class="dot" :class="abnormalBad ? 'bad' : 'warn'"/>
       <span>{{ abnormalText }}</span>
     </span>
 
@@ -26,11 +26,11 @@
         :aria-expanded="acctOpen ? 'true' : 'false'"
         @click.stop="acctOpen = !acctOpen"
       >
-        <i v-if="paused" class="pdot" aria-hidden="true" />
+        <i v-if="paused" class="pdot" aria-hidden="true"/>
         <svg class="aico" viewBox="0 0 16 16" aria-hidden="true">
-          <circle class="head" cx="8" cy="5.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3" />
+          <circle class="head" cx="8" cy="5.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/>
           <path d="M3.4 13.6c0-2.5 2-4.3 4.6-4.3s4.6 1.8 4.6 4.3" fill="none" stroke="currentColor"
-                stroke-width="1.3" stroke-linecap="round" />
+                stroke-width="1.3" stroke-linecap="round"/>
         </svg>
       </button>
 
@@ -49,7 +49,7 @@
           >
             <!-- 小样取主题自带的 s.sw，不取当前主题令牌，否则四行颜色相同。 -->
             <span class="sw" aria-hidden="true">
-              <i v-for="(c, i) in s.sw" :key="i" :style="{ background: c }" />
+              <i v-for="(c, i) in s.sw" :key="i" :style="{ background: c }"/>
             </span>
             <span class="snm">{{ lang === "en" ? s.en : s.label }}</span>
             <span v-if="s.id === themeId" class="snote">{{ t("当前") }}</span>
@@ -59,6 +59,18 @@
         <button type="button" class="mopt" role="menuitem" @click.stop="toggleLang">
           <span>{{ t("界面语言") }}</span>
           <span class="mnote">{{ lang === "en" ? "English" : "中文" }}</span>
+        </button>
+
+        <!-- 会话历史尚未完成，入口由 lib/features.js 的 HISTORY_PANE 关闭。 -->
+        <button
+          v-if="HISTORY_PANE"
+          type="button"
+          class="mopt"
+          role="menuitem"
+          @click.stop="emit('history'); acctOpen = false"
+        >
+          <span>{{ t("会话历史") }}</span>
+          <span class="mnote">{{ t("列表 / 详情 / 检索") }}</span>
         </button>
 
         <div class="msep" aria-hidden="true"></div>

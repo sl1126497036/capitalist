@@ -2,11 +2,10 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { resolve } = require("node:path");
+const {resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const { isRestartSupervisorDispatch } = require(resolve(PKG, "dist/core/record/restartIntent.js"));
-
+const {RestartIntentRules} = require("../dist/model/rules/RestartIntentRules.js");
 const RESTART = [
   "重启监工，让新构建生效",
   "请重启监工并确认新 pid 与启动时间",
@@ -25,7 +24,7 @@ const NOT_RESTART = [
   // 定语式：讲的是按钮/文案/遮罩
   "重启监工的按钮文案改成中文",
   "重启监工蒙版文案与光标样式",
-  // 功能描述：自动重启是能力，不是这一单的动作
+  // 功能描述：自动重启是能力，不是该派单的动作
   "监工上下文超限自动重启与顺序恢复",
   // 时间状语：讲的是重启之后的行为
   "确保这些场景下重启后的派单顺序与启动前完全一致",
@@ -37,10 +36,10 @@ const NOT_RESTART = [
   "",
 ];
 
-test("真正的重启指令仍然认", () => {
-  for (const s of RESTART) assert.equal(isRestartSupervisorDispatch(s), true, s);
+test("真正的重启指令仍能识别", () => {
+  for (const s of RESTART) assert.equal(RestartIntentRules.of().isRestartSupervisorDispatch(s), true, s);
 });
 
-test("顺带提及、定语、否定不算重启单", () => {
-  for (const s of NOT_RESTART) assert.equal(isRestartSupervisorDispatch(s), false, s);
+test("顺带提及、定语、否定不判定为重启派单", () => {
+  for (const s of NOT_RESTART) assert.equal(RestartIntentRules.of().isRestartSupervisorDispatch(s), false, s);
 });

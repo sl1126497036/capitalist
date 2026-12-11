@@ -1,25 +1,26 @@
+/** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
+
 /** impl 面的行为快照：安装计划、worker 参数、工作区准备、凭证接口。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { spawnSync } = require("node:child_process");
-const { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const {spawnSync} = require("node:child_process");
+const {existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const registry = require("../dist/agent/registry");
-const { deriveCapabilities } = require("../dist/agent/contract");
-
+const {AgentRegistry} = require("../dist/adapter/agent/AgentRegistry.js");
+const {ContractGateway} = require("../dist/adapter/agent/ContractGateway.js");
 const CTX = {
-  entry: "/pkg/dist/agent/main.js",
+  entry: "/pkg/dist/adapter/agent/HookEntry.js",
   node: "/usr/bin/node",
   marker: "capitalist-supervisor",
   platform: "linux",
 };
 
 test("安装计划：每个可安装 impl 都挂四个生命周期点，且命令带自有标记", () => {
-  for (const impl of registry.all()) {
+  for (const impl of AgentRegistry.of().all()) {
     if (!impl.install) continue;
     const plan = impl.install.plan(CTX);
     assert.deepEqual(
@@ -31,7 +32,7 @@ test("安装计划：每个可安装 impl 都挂四个生命周期点，且命�
       assert.equal(entries.length, 1, `${impl.id}/${event}: 每个事件一条`);
       const entry = entries[0];
       const cmd = entry.hooks[0].command;
-      assert.match(cmd, /--agent (?:[a-z-]+)/, `${impl.id}/${event}: 命令必须写死宿主 id`);
+      assert.match(cmd, /--agent (?:[a-z-]+)/, `${impl.id}/${event}: 命令中必须写入宿主 id`);
       assert.ok(cmd.includes(impl.id), `${impl.id}/${event}: --agent 必须是本 impl 的 id`);
       assert.ok(cmd.includes("--from capitalist-supervisor"), `${impl.id}/${event}: 缺自有标记，卸载会认不出`);
       assert.ok(!cmd.includes("\\"), `${impl.id}/${event}: 命令串必须是 POSIX 写法（Windows 由 impl 声明差异）`);
@@ -42,9 +43,9 @@ test("安装计划：每个可安装 impl 都挂四个生命周期点，且命�
 });
 
 test("安装后置条件：需要用户再动一步的 impl 必须给出 notice 或 preconditions", () => {
-  for (const impl of registry.all()) {
+  for (const impl of AgentRegistry.of().all()) {
     if (!impl.install) continue;
-    const caps = deriveCapabilities(impl, CTX);
+    const caps = ContractGateway.of().deriveCapabilities(impl, CTX);
     const notice = impl.install.notice?.() ?? null;
     const pre = impl.install.preconditions?.(CTX) ?? [];
     if (caps.installNeedsConfirm) {
@@ -56,12 +57,12 @@ test("安装后置条件：需要用户再动一步的 impl 必须给出 notice 
 
 test("worker 参数快照：argv 与 stdin 两种路径都在 impl 里定死", () => {
   const seen = {};
-  for (const impl of registry.workerHosts()) {
+  for (const impl of AgentRegistry.of().workerHosts()) {
     const w = impl.worker;
     if (!w) continue;
     seen[w.key] = {
-      argv: w.argv({ prompt: "DO", model: "m" }),
-      stdin: w.argvStdin ? w.argvStdin({ model: "m" }) : null,
+      argv: w.argv({prompt: "DO", model: "m"}),
+      stdin: w.argvStdin ? w.argvStdin({model: "m"}) : null,
       autoDetect: w.detectPriority !== undefined,
       authEnvVar: w.authEnvVar ?? null,
     };
@@ -85,7 +86,7 @@ test("worker 参数快照：argv 与 stdin 两种路径都在 impl 里定死", (
 });
 
 test("探测顺序：自动探测仍是 codebuddy -> claude（外部行为，保持不变）", () => {
-  const auto = registry
+  const auto = AgentRegistry.of()
     .workerHosts()
     .filter((impl) => impl.worker.detectPriority !== undefined)
     .map((impl) => impl.worker.key);
@@ -93,7 +94,7 @@ test("探测顺序：自动探测仍是 codebuddy -> claude（外部行为，保
 });
 
 test("探测优先级：workerHosts 降序且不含未声明优先级的宿主在前", () => {
-  const hosts = registry.workerHosts();
+  const hosts = AgentRegistry.of().workerHosts();
   const scores = hosts.map((impl) => impl.worker.detectPriority ?? -1);
   const sorted = [...scores].sort((a, b) => b - a);
   assert.deepEqual(scores, sorted, "workerHosts 必须按探测优先级降序");
@@ -101,11 +102,11 @@ test("探测优先级：workerHosts 降序且不含未声明优先级的宿主�
 
 test("workspace：没有 facet 的 impl 一个项目配置都不写", () => {
   const root = mkdtempSync(join(tmpdir(), "capitalist-ws-"));
-  const silent = registry.all().filter((impl) => !impl.workspace);
-  assert.ok(silent.length > 0, "至少应有一个宿主不需要准备目录，否则这条断言没意义");
+  const silent = AgentRegistry.of().all().filter((impl) => !impl.workspace);
+  assert.ok(silent.length > 0, "至少应有一个宿主不需要准备目录，否则断言无意义");
 
   // 模拟监工的开机准备：只有 facet 存在时才调用。没有 facet 的宿主不该留下任何痕迹。
-  for (const impl of registry.all()) {
+  for (const impl of AgentRegistry.of().all()) {
     if (impl.workspace) continue;
     const dir = join(root, impl.configDir);
     assert.equal(existsSync(dir), false, `${impl.id}: 没有 workspace facet 却写了 ${dir}`);
@@ -113,24 +114,24 @@ test("workspace：没有 facet 的 impl 一个项目配置都不写", () => {
   assert.deepEqual(
     require("node:fs").readdirSync(root),
     [],
-    "没有 workspace 的宿主不该在任务根留下任何文件",
+    "没有 workspace 的宿主不应在任务根留下任何文件",
   );
 });
 
 test("workspace：有 facet 的 impl 幂等追加，且不改用户已有值", () => {
   const root = mkdtempSync(join(tmpdir(), "capitalist-ws2-"));
   // 用 impl/shared 的工厂自建一份（家目录指向临时目录），避免测试写真实宿主配置。
-  const { createWorkspaceFacet } = require("../dist/agent/impl/shared/dirTrust");
-  const facet = createWorkspaceFacet({
+  const {DirTrustGateway} = require("../dist/adapter/agent/impl/shared/DirTrustGateway.js");
+  const facet = DirTrustGateway.of().createWorkspaceFacet({
     configDir: ".hostx",
     label: "HostX",
     defaultMode: "acceptEdits",
     allow: ["Read", "Write"],
     home: () => root,
   });
-  mkdirSync(join(root, ".hostx"), { recursive: true });
-  writeFileSync(join(root, ".hostx", "settings.json"), JSON.stringify({ trustedDirectories: [] }), "utf8");
-  const impl = { configDir: ".hostx", workspace: facet };
+  mkdirSync(join(root, ".hostx"), {recursive: true});
+  writeFileSync(join(root, ".hostx", "settings.json"), JSON.stringify({trustedDirectories: []}), "utf8");
+  const impl = {configDir: ".hostx", workspace: facet};
 
   const first = impl.workspace.prepare(root);
   assert.equal(first.ok, true, first.message);
@@ -150,28 +151,39 @@ test("workspace：有 facet 的 impl 幂等追加，且不改用户已有值", (
 });
 
 test("Windows hook 依赖：缺 Git Bash 时判定不可用，非 Windows 不检查", () => {
-  const { gitBashAvailable } = require("../dist/agent/impl/shared/workerCommon");
+  const {WorkerCommonGateway} = require("../dist/adapter/agent/impl/shared/WorkerCommonGateway.js");
   const never = () => false;
-  assert.equal(gitBashAvailable("darwin", {}, never), true, "非 Windows 恒为可用");
-  assert.equal(gitBashAvailable("linux", { PATH: "" }, never), true);
-  assert.equal(gitBashAvailable("win32", { PATH: "", ProgramFiles: "", ProgramW6432: "", LOCALAPPDATA: "" }, never), false);
+  assert.equal(WorkerCommonGateway.of().gitBashAvailable("darwin", {}, never), true, "非 Windows 恒为可用");
+  assert.equal(WorkerCommonGateway.of().gitBashAvailable("linux", {PATH: ""}, never), true);
+  assert.equal(WorkerCommonGateway.of().gitBashAvailable("win32", {
+    PATH: "",
+    ProgramFiles: "",
+    ProgramW6432: "",
+    LOCALAPPDATA: ""
+  }, never), false);
   assert.equal(
-    gitBashAvailable("win32", { ProgramFiles: "C:\\Program Files", PATH: "" }, (p) => p.includes("Git") && p.endsWith("bash.exe")),
+    WorkerCommonGateway.of().gitBashAvailable("win32", {
+      ProgramFiles: "C:\\Program Files",
+      PATH: ""
+    }, (p) => p.includes("Git") && p.endsWith("bash.exe")),
     true,
     "Git for Windows 默认位置应被识别",
   );
   assert.equal(
-    gitBashAvailable("win32", { ProgramFiles: "", PATH: "C:\\Portable\\Git\\bin;C:\\Windows" }, (p) => p === join("C:\\Portable\\Git\\bin", "bash.exe")),
+    WorkerCommonGateway.of().gitBashAvailable("win32", {
+      ProgramFiles: "",
+      PATH: "C:\\Portable\\Git\\bin;C:\\Windows"
+    }, (p) => p === join("C:\\Portable\\Git\\bin", "bash.exe")),
     true,
     "便携版装在 PATH 里也要认",
   );
 });
 
-test("capitalist hosts 的输出与注册表一致（自检出口与注册表同一口径）", () => {
-  /* 测试进程本身可能跑在 worker 环境里；`capitalist hosts` 是监工命令，先把 worker 标记摘掉。 */
-  const env = { ...process.env };
+test("capitalist hosts 的输出与注册表一致（自检出口与注册表同一规则）", () => {
+  /* 测试进程本身可能跑在 worker 环境里；`capitalist hosts` 是监工命令，先移除 worker 标记。 */
+  const env = {...process.env};
   delete env.CAPITALIST_WORKER_ID;
-  const r = spawnSync(process.execPath, [join(PKG, "dist", "cli", "main.js"), "hosts", "--json"], {
+  const r = spawnSync(process.execPath, [join(PKG, "dist", "api", "cli", "CliEntry.js"), "hosts", "--json"], {
     encoding: "utf8",
     env,
   });
@@ -179,18 +191,18 @@ test("capitalist hosts 的输出与注册表一致（自检出口与注册表同
   const rows = JSON.parse(r.stdout);
   assert.deepEqual(
     rows.map((row) => row.id),
-    registry.all().map((impl) => impl.id),
+    AgentRegistry.of().all().map((impl) => impl.id),
     "capitalist hosts 的 id 集合与顺序必须等于注册表",
   );
   for (const row of rows) {
-    const impl = registry.byId(row.id);
+    const impl = AgentRegistry.of().byId(row.id);
     assert.deepEqual(row.aliases, [...impl.aliases]);
     assert.equal(row.worker, impl.worker?.key ?? null);
   }
 });
 
 test("hook 入口：未知宿主不阻断，也不伪装运行的是其他 impl", () => {
-  const r = spawnSync(process.execPath, [join(PKG, "dist", "agent", "main.js"), "PreToolUse", "--agent", "nope"], {
+  const r = spawnSync(process.execPath, [join(PKG, "dist", "adapter", "agent", "HookEntry.js"), "PreToolUse", "--agent", "nope"], {
     encoding: "utf8",
     input: "{}",
   });
@@ -199,7 +211,7 @@ test("hook 入口：未知宿主不阻断，也不伪装运行的是其他 impl"
 });
 
 test("hook 入口：--selftest 打印配置位置与映射，不处理事件", () => {
-  const r = spawnSync(process.execPath, [join(PKG, "dist", "agent", "main.js"), "--selftest"], {
+  const r = spawnSync(process.execPath, [join(PKG, "dist", "adapter", "agent", "HookEntry.js"), "--selftest"], {
     encoding: "utf8",
     input: "{}",
   });
@@ -210,7 +222,7 @@ test("hook 入口：--selftest 打印配置位置与映射，不处理事件", (
 });
 
 test("模型清单从宿主 CLI 帮助的 --model 行解析全量 ID，解析失败才回退已知清单", () => {
-  const { parseModelIdsFromHelp } = require("../dist/supervisor/board");
+  const {ModelCatalogGateway} = require("../dist/adapter/agent/ModelCatalogGateway.js");
   const help = [
     "Options:",
     "  --model <id>   Model to use. Currently supported:",
@@ -221,21 +233,21 @@ test("模型清单从宿主 CLI 帮助的 --model 行解析全量 ID，解析失
     "                  mimo-v2.6-pro, custom-local:deepseek-flash)",
     "  --effort <level>  Reasoning effort",
   ].join("\n");
-  const ids = parseModelIdsFromHelp(help);
+  const ids = ModelCatalogGateway.of().parseModelIdsFromHelp(help);
   assert.ok(ids.length >= 20, `应解析出全部模型，实际 ${ids.length}：${ids.join(",")}`);
   assert.ok(ids.includes("custom-local:deepseek-flash"), "带冒号的本地模型 ID 不能被截断");
   assert.ok(ids.includes("glm-5.3-flashx"));
-  assert.deepEqual(parseModelIdsFromHelp("no model list here"), [], "解析不出时返回空数组，由调用方回退");
+  assert.deepEqual(ModelCatalogGateway.of().parseModelIdsFromHelp("no model list here"), [], "解析不出时返回空数组，由调用方回退");
 
   /* 回退清单挂在 impl 能力上，不在 board 里按宿主 id 维护第二份。 */
-  const cb = registry.byId("codebuddy");
+  const cb = AgentRegistry.of().byId("codebuddy");
   assert.ok(cb && Array.isArray(cb.knownModels) && cb.knownModels.length > 0, "宿主应声明可用的回退模型清单");
 });
 
 const WIN_HELP = "Usage: cli --model Model to use. Currently supported: (fast-model, balanced-model, deep-model, hy4-preview)";
 
-test("win32：findHostCli 优先同名 .cmd 可执行体，不落在无扩展名包装脚本上", { skip: process.platform !== "win32" }, () => {
-  const board = require("../dist/supervisor/board");
+test("win32：findHostCli 优先同名 .cmd 可执行体，不使用无扩展名的包装脚本", {skip: process.platform !== "win32"}, () => {
+  const board = require("../dist/api/board");
   const dir = mkdtempSync(join(tmpdir(), "capitalist-cli-"));
   writeFileSync(join(dir, "codebuddy"), "#!/bin/sh\nexit 1\n", "utf8");
   writeFileSync(join(dir, "codebuddy.cmd"), "@echo off\r\n", "utf8");
@@ -248,8 +260,7 @@ test("win32：findHostCli 优先同名 .cmd 可执行体，不落在无扩展名
   }
 });
 
-test("win32：无扩展名宿主脚本也能解析出全量清单；路径含空格不破引用", { skip: process.platform !== "win32" }, () => {
-  const board = require("../dist/supervisor/board");
+test("win32：无扩展名宿主脚本也能解析出全量清单；路径含空格不破引用", {skip: process.platform !== "win32"}, () => {
   /* 目录名故意带空格：shell:true 时 node 不代加引号，路径含空格必须由实现自理。 */
   const dir = mkdtempSync(join(tmpdir(), "capitalist cli 空格-"));
   writeFileSync(
@@ -271,8 +282,7 @@ test("win32：无扩展名宿主脚本也能解析出全量清单；路径含空
   }
 });
 
-test("解析失败不缓存：只命中无扩展名文件时返回空清单，不把失败钉死在缓存里", { skip: process.platform !== "win32" }, () => {
-  const board = require("../dist/supervisor/board");
+test("解析失败不缓存：只命中无扩展名文件时返回空清单，失败结果不写入缓存", {skip: process.platform !== "win32"}, () => {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-cli-"));
   /* 只有 sh 风格无扩展名文件：win32 cmd 起不动它，解析必然为空。 */
   writeFileSync(join(dir, "codebuddy"), "#!/bin/sh\nexit 1\n", "utf8");

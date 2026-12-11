@@ -1,0 +1,223 @@
+/**
+ * 调度决策入口：代码提供事实与可选动作，模型选择动作。
+ * 数值仅作为事实，不作为放弃或重试的判据。
+ */
+
+import {ChatAskService} from "../channel/ChatAskService";
+import {HistoryBriefService} from "../context/HistoryBriefService";
+import {BrainLaneService} from "./BrainLaneService";
+import {SupervisorModelService} from "./SupervisorModelService";
+
+
+// 可执行动作；name 必须由调用方在 actions 中声明。
+export interface BrainAction {
+  name: string;
+  // 动作参数：派单内容、分片名或派单 id。
+  arg: string;
+  /**
+   * 派单标题：写在动作下行的 `TITLE` 行，仅作用于紧邻的动作。
+   *
+   * 仅派单类动作需要；其余动作为空。标题不参与判定，未提供时由调用方回退。
+   */
+  title?: string;
+  // 模型给出的理由，用于记录事件。
+  why: string;
+}
+
+
+export interface BrainResult {
+  actions: BrainAction[];
+  // 模型原始输出，用于排查。
+  raw: string;
+  // 通道不可用或解析失败时为 true；调用方不得执行动作。
+  fallback: boolean;
+  // fallback 原因，由调用方写入事件。
+  error?: string;
+}
+
+
+export interface DecideOptions {
+  root: string;
+  // 待判定事项，使用单句描述。
+  question: string;
+  // 由代码采集的事实，不包含结论。
+  facts: string[];
+  // 可选动作；模型只能选择其中声明的动作。
+  actions: { name: string; desc: string }[];
+  // 同类判断复用的会话 id。
+  session: string;
+  timeoutMs?: number;
+  // 推理强度，默认 high；较低推理强度可能退化为关键词匹配。
+  effort?: string;
+}
+
+export class BrainService {
+  private static instance: BrainService | null = null;
+
+  static of(): BrainService {
+    return (BrainService.instance ??= new BrainService());
+  }
+
+  /**
+   * 首轮发送完整规范，后续轮次仅发送事实；会话换代时重发规范。
+   * 每轮事实自包含，不依赖会话前文。
+   */
+  private buildPrompt(opts: DecideOptions, first: boolean, carry: string[]): string {
+    return [
+      "你是 capitalist 的判定层。根据事实，从可用动作中选择下一步。",
+      "",
+      "【待判定事项】",
+      opts.question,
+      "",
+      "【事实】",
+      ...opts.facts.map((f) => `- ${f}`),
+      ...(carry.length
+        ? [
+          "",
+          "【上一代结论摘要】",
+          "仅供参考；必须依据本轮事实重新判定。",
+          ...carry,
+        ]
+        : []),
+      "",
+      "【可用动作】",
+      ...opts.actions.map((a) => `  ${a.name} — ${a.desc}`),
+      ...(first
+        ? [
+          "",
+          "【判定要求】",
+          "1. 以完整事实为依据，不根据日志末行单独下结论。",
+          "2. 区分暂时未成功与客观不可行：前者可调整条件重试，后者重试无效。",
+          "3. 已送达的用户要求优先于规则和统计，不得以数据推翻明确要求。",
+          "4. 证据不足或无法确定时不执行操作：若可用动作中包含 wait，则选择 wait；否则不输出 DO 动作。",
+          "5. 派单类动作的参数将直接作为工作进程的任务说明，须符合以下规范：",
+          "   - 先阅读用户提供的材料（skill、任务描述及相关上下文）；无法理解时选择澄清类动作，不得转发未理解的原文。",
+          "   - 参数必须自包含：明确任务对象、现状、目标、修改边界及验收标准。工作进程无法访问对话上下文，禁止使用“如上所述”“继续上一派单”等跨上下文指代。",
+          "   - 参数仅描述本派单任务，明确任务内容、作用对象和完成判据；先后顺序及依赖关系由调度层处理，不写入任务正文。",
+          "   - 并列事项逐条换行并编号（1. 2. 3. 或 ① ② ③）；条目内不拆行，JSON、路径和命令不得跨行，段落之间空一行。",
+          "   - 参数从 DO 行开始续写，到 TITLE 行为止，中间各行均属于参数；清单、完成判据与修改边界均写在本段内，不得留到 TITLE 之后。",
+          "   - 按用户当前使用的语言撰写任务说明，并在末尾注明：思考、回复及产出文案均使用该语言，代码和既有标识符除外。",
+          "   - 派单标题写在参数下一行的 TITLE 行：写明内容与作用对象，不超过 30 字；不以“任务”“任务对象”开头，不复述路径。",
+          "6. 按任务相关性复用工作进程会话，避免无差别新建或全部合并：",
+          "   - 与运行中任务属于同一对象或作用面，且会话上下文未接近上限时，复用会话，以利用已读取的相关材料。",
+          "   - 任务无关或原会话上下文接近上限时，新建会话；不得将所有任务合并到同一工作进程。",
+        ]
+        : ["", "判定要求及派单参数规范沿用本会话首轮内容。"]),
+      "",
+      "【输出格式：每个动作以 DO 行开头，参数可续写多行，最后一行给出理由】",
+      "  DO <动作名> <参数首行>",
+      "  <参数续行（清单、判据、边界），可多行>",
+      "  TITLE <标题>",
+      "  WHY <一句话>",
+      "无须执行动作时，仅输出：",
+      "  DO wait",
+      "  WHY <一句话>",
+    ].join("\n");
+  }
+
+  /**
+   * 解析模型输出，仅接受已声明的动作名。
+   *
+   * 一个动作的参数从 `DO` 行开始，可续写多行，直到 `TITLE`、`WHY` 或下一个 `DO` 行为止；
+   * `TITLE` 与 `WHY` 之后的行不再属于本动作。派单说明通常含编号清单、完成判据与修改边界，
+   * 仅取 `DO` 行会把整段正文截成一句导语（“把下列 N 处…只改这些文字”）。
+   */
+  parseActions(
+    raw: string,
+    allowed: readonly string[],
+  ): { actions: BrainAction[]; why: string } | null {
+    const text = String(raw ?? "");
+    const drafts: { name: string; lines: string[]; title?: string }[] = [];
+    let why = "";
+    // 当前动作的参数区；`TITLE` / `WHY` 或下一个 `DO` 行后置空，其后的行不再并入参数。
+    // 动作名未声明时同样置空，其续行一并丢弃。
+    let current: { name: string; lines: string[]; title?: string } | null = null;
+    for (const line of text.split(/\r?\n/)) {
+      const dm = /^\s*DO\s+([a-z_]+)\s*(.*)$/i.exec(line);
+      if (dm) {
+        const name = String(dm[1]).toLowerCase();
+        current = allowed.includes(name) ? {name, lines: [String(dm[2] ?? "")]} : null;
+        if (current) drafts.push(current);
+        continue;
+      }
+      // 标题仅给予紧邻的上一条动作，并结束本动作的参数；
+      const tm = /^\s*TITLE[:：]?\s*(.+)$/i.exec(line);
+      if (tm) {
+        const title = String(tm[1]).trim().slice(0, 80);
+        if (current && title && !current.title) current.title = title;
+        current = null;
+        continue;
+      }
+      // 理由作用于所有动作，同样结束当前动作的参数；
+      const wm = /^\s*WHY[:：]?\s*(.+)$/i.exec(line);
+      if (wm) {
+        why = String(wm[1]).trim().slice(0, 240);
+        current = null;
+        continue;
+      }
+      if (!current) continue;
+      current.lines.push(line);
+    }
+    if (drafts.length === 0) return null;
+    // 将理由写入每个动作，供事件记录直接使用。
+    const actions: BrainAction[] = drafts.map((d) => ({
+      name: d.name,
+      arg: d.lines.join("\n").trim(),
+      ...(d.title ? {title: d.title} : {}),
+      why,
+    }));
+    return {actions, why};
+  }
+
+  /**
+   * 判定脑首轮的继承段：折叠摘要优先，剩余预算分配给最近判定结论。
+   *
+   * 合计不超过 `budget`（默认 800 字），仅读本 lane 与事件尾部。
+   */
+  carryLines(root: string, session: string, budget = 800): string[] {
+    const cap = Math.max(0, Math.floor(Number(budget) || 0));
+    const hist = HistoryBriefService.of().brainHistoryCarry(root, session, cap);
+    const out = [...hist];
+    let used = hist.reduce((n, line) => n + line.length + 1, 0);
+    for (const v of BrainLaneService.of().recentVerdicts(root, 6)) {
+      if (used + v.length + 1 > cap) break;
+      out.push(v);
+      used += v.length + 1;
+    }
+    return out;
+  }
+
+  // 调用方负责采集事实；本函数仅调用模型并解析输出。
+  async decide(opts: DecideOptions): Promise<BrainResult> {
+    const allowed = opts.actions.map((a) => a.name);
+    // 会话 id 可带代数；达到阈值后换代并记录事件，详见 brainLane.ts。
+    const lane = BrainLaneService.of().brainSessionOf(opts.root, opts.session);
+    // 新一代首轮附带上一代结论摘要；其他轮次不携带。历史段优先，剩余预算分配给最近判定。
+    const carry = lane.fresh && lane.gen > 0 ? BrainService.of().carryLines(opts.root, opts.session) : [];
+    const r = await ChatAskService.of().askModel({
+      prompt: BrainService.of().buildPrompt(opts, lane.fresh, carry),
+      sessionId: lane.id,
+      cwd: opts.root,
+      // timeoutMs 是无输出超时；总时长上限由 llm 层控制，详见 AskModelOptions。
+      timeoutMs: opts.timeoutMs ?? 120_000,
+      effort: opts.effort ?? "high",
+      // 使用监工配置的模型（--capitalist-model），保持判定规则一致。
+      model: SupervisorModelService.of().supervisorModelOf(opts.root),
+    });
+    if (!r.ok) {
+      // 调用失败时，r.text 保存失败原因。
+      return {actions: [], raw: r.text ?? "", fallback: true, error: r.text || "模型调用失败，未给出原因"};
+    }
+    const parsed = BrainService.of().parseActions(r.text, allowed);
+    if (!parsed) {
+      // 输出不符合 DO <动作> 格式时，保留原文供排查。
+      return {
+        actions: [],
+        raw: r.text,
+        fallback: true,
+        error: `模型未给出可执行的动作。`,
+      };
+    }
+    return {actions: parsed.actions, raw: r.text, fallback: false};
+  }
+}

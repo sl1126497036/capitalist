@@ -7,8 +7,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { readdirSync, readFileSync, statSync } = require("node:fs");
-const { join, relative, resolve, sep } = require("node:path");
+const {readdirSync, readFileSync, statSync} = require("node:fs");
+const {join, relative, resolve, sep} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const WEB_SRC = join(PKG, "web/src");
@@ -57,7 +57,7 @@ test("滚动条宽度只在全局样式里定义，且为 6px", () => {
     offenders,
     [],
     `滚动条宽度出现多处定义：\n${offenders.join("\n")}\n` +
-      `改 ${GLOBAL_CSS} 里的全局值，组件内不要另写宽度。`,
+    `改 ${GLOBAL_CSS} 里的全局值，组件内不要另写宽度。`,
   );
 });
 

@@ -1,32 +1,38 @@
-
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const {mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const { serveBoard } = require(join(PKG, "dist/supervisor/board"));
-const { recordEvent } = require(join(PKG, "dist/core/record/ledger.js"));
-
+const {BoardServer} = require("../dist/api/board/BoardServer.js");
+const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
 const AMEND_TEXT = "顶栏要用中文";
 const THREAD = "u6/s1";
 
 function scratch() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-amenddedup-"));
-  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), { recursive: true });
-  mkdirSync(join(root, ".capitalist", "workers"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", "runtime"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", "ledger"), { recursive: true });
-  mkdirSync(join(root, ".capitalist", ".root"), { recursive: true });
+  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
+  mkdirSync(join(root, ".capitalist", "workers"), {recursive: true});
+  mkdirSync(join(root, ".capitalist", "runtime"), {recursive: true});
+  mkdirSync(join(root, ".capitalist", "ledger"), {recursive: true});
+  mkdirSync(join(root, ".capitalist", ".root"), {recursive: true});
   return root;
 }
 
-function seed(root, { reply }) {
+function seed(root, {reply}) {
   const at = new Date().toISOString();
   writeFileSync(
     join(root, ".capitalist", "inbox", "dispatch.jsonl"),
-    JSON.stringify({ id: "D-test1", at, stage: "u6", shard: "s1", action: "改一版界面", status: "claimed", worker: "W-test1" }) + "\n",
+    JSON.stringify({
+      id: "D-test1",
+      at,
+      stage: "u6",
+      shard: "s1",
+      action: "改一版界面",
+      status: "claimed",
+      worker: "W-test1"
+    }) + "\n",
   );
   writeFileSync(
     join(root, ".capitalist", "ledger", "supervisor-direct.jsonl"),
@@ -40,10 +46,10 @@ function seed(root, { reply }) {
       via: "capitalist",
       target: "D-test1",
       consumed: true,
-      result: { ok: true, reason: "", detail: "已追加到在途派单 D-test1" },
+      result: {ok: true, reason: "", detail: "已追加到在途派单 D-test1"},
     }) + "\n",
   );
-  recordEvent(root, "supervisor_reply", {
+  LedgerModel.of().recordEvent(root, "supervisor_reply", {
     ask: "顶栏要用中文",
     reply,
     want: "",
@@ -54,7 +60,7 @@ function seed(root, { reply }) {
     from: "supervisor",
   });
   /* 结构记录：对话层 amend 落成后 loop 执行时记的事件，投影成“派单 X 追加内容：…”。 */
-  recordEvent(root, "directive_amended", {
+  LedgerModel.of().recordEvent(root, "directive_amended", {
     dispatch: "D-test1",
     stage: "u6",
     shard: "s1",
@@ -67,7 +73,7 @@ async function supervisorSays(served, root) {
   const key = readFileSync(join(root, ".capitalist", "board", "key"), "utf8").trim();
   const base = new URL(served.url);
   const res = await fetch(`${base.origin}/api/thread?id=${encodeURIComponent(THREAD)}&limit=300`, {
-    headers: { cookie: `supervisor_board_key=${key}`, "x-capitalist-client": "board", origin: base.origin },
+    headers: {cookie: `supervisor_board_key=${key}`, "x-capitalist-client": "board", origin: base.origin},
   });
   assert.strictEqual(res.status, 200, `/api/thread 应 200：${res.status}`);
   const d = await res.json();
@@ -78,7 +84,10 @@ async function supervisorSays(served, root) {
 }
 
 async function withBoard(root, fn) {
-  const served = await serveBoard({ root, port: 7919, maxPortTries: 20, out: () => {} });
+  const served = await BoardServer.of().serveBoard({
+    root, port: 7919, maxPortTries: 20, out: () => {
+    }
+  });
   try {
     return await fn(served, root);
   } finally {
@@ -86,28 +95,28 @@ async function withBoard(root, fn) {
   }
 }
 
-test("amend 纯复述叙述不上屏，结构记录保留", async () => {
+test("amend 纯复述叙述不显示，结构记录保留", async () => {
   const root = scratch();
   try {
-    seed(root, { reply: `已把这条追加给在途单：${AMEND_TEXT}` });
+    seed(root, {reply: `已把这条追加给在途单：${AMEND_TEXT}`});
     await withBoard(root, async (served, root2) => {
       const says = await supervisorSays(served, root2);
       const amend = says.find((m) => m.text.includes("追加内容"));
       assert.ok(amend, `结构记录必须保留，实际：${says.map((m) => m.text).join("｜")}`);
       assert.ok(
         says.every((m) => !m.text.includes("已把这条追加给在途单")),
-        `复述叙述不得再上屏，实际：${says.map((m) => m.text).join("｜")}`,
+        `复述叙述不得再显示，实际：${says.map((m) => m.text).join("｜")}`,
       );
     });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {recursive: true, force: true});
   }
 });
 
-test("amend 叙述的补充说明并入结构记录，不单独成泡", async () => {
+test("amend 叙述的补充说明并入结构记录，不单独显示", async () => {
   const root = scratch();
   try {
-    seed(root, { reply: `${AMEND_TEXT}。另外输入框占位文案也要换` });
+    seed(root, {reply: `${AMEND_TEXT}。另外输入框占位文案也要换`});
     await withBoard(root, async (served, root2) => {
       const says = await supervisorSays(served, root2);
       const amend = says.find((m) => m.text.includes("追加内容"));
@@ -116,16 +125,16 @@ test("amend 叙述的补充说明并入结构记录，不单独成泡", async ()
         amend.text.includes("另外输入框占位文案也要换"),
         `补充说明应并入结构记录，实际：${amend.text}`,
       );
-      assert.strictEqual(says.length, 1, `补充说明不得单独成泡，实际：${says.map((m) => m.text).join("｜")}`);
+      assert.strictEqual(says.length, 1, `补充说明不得单独显示，实际：${says.map((m) => m.text).join("｜")}`);
     });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {recursive: true, force: true});
   }
 });
 
 const DISPATCH_BODY = "改一版界面";
 
-function seedDispatch(root, { reply }) {
+function seedDispatch(root, {reply}) {
   const at = new Date().toISOString();
   writeFileSync(
     join(root, ".capitalist", "inbox", "dispatch.jsonl"),
@@ -139,7 +148,7 @@ function seedDispatch(root, { reply }) {
       worker: "W-test1",
     }) + "\n",
   );
-  recordEvent(root, "supervisor_reply", {
+  LedgerModel.of().recordEvent(root, "supervisor_reply", {
     ask: DISPATCH_BODY,
     reply,
     want: "",
@@ -152,15 +161,15 @@ function seedDispatch(root, { reply }) {
   });
 }
 
-test("dispatch 叙述并进派单卡，不再单独成泡", async () => {
+test("dispatch 叙述并入派单卡，不单独显示", async () => {
   const root = scratch();
   try {
-    seedDispatch(root, { reply: `${DISPATCH_BODY}。另外把输入区的变量名统一成 paneHint` });
+    seedDispatch(root, {reply: `${DISPATCH_BODY}。另外把输入区的变量名统一成 paneHint`});
     await withBoard(root, async (served, root2) => {
       const key = readFileSync(join(root2, ".capitalist", "board", "key"), "utf8").trim();
       const base = new URL(served.url);
       const res = await fetch(`${base.origin}/api/thread?id=${encodeURIComponent(THREAD)}&limit=300`, {
-        headers: { cookie: `supervisor_board_key=${key}`, "x-capitalist-client": "board", origin: base.origin },
+        headers: {cookie: `supervisor_board_key=${key}`, "x-capitalist-client": "board", origin: base.origin},
       });
       assert.strictEqual(res.status, 200);
       const d = await res.json();
@@ -174,10 +183,10 @@ test("dispatch 叙述并进派单卡，不再单独成泡", async () => {
       );
       assert.ok(
         msgs.every((m) => !(m.role === "supervisor" && m.kind === "say" && m.text.includes("变量名"))),
-        `叙述不得再单独成泡，实际：${msgs.filter((m) => m.kind === "say").map((m) => m.text).join("｜")}`,
+        `叙述不得单独显示，实际：${msgs.filter((m) => m.kind === "say").map((m) => m.text).join("｜")}`,
       );
     });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {recursive: true, force: true});
   }
 });

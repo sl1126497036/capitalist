@@ -33,12 +33,15 @@
 .ocell.run b {
   color: var(--accent-2);
 }
+
 .ocell.warn b {
   color: var(--warn);
 }
+
 .ocell.bad b {
   color: var(--bad);
 }
+
 .ocell.total b {
   color: var(--t2);
 }

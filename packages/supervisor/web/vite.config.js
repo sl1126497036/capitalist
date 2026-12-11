@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import {readFileSync} from "node:fs";
 
-import { defineConfig } from "vite";
+import {defineConfig} from "vite";
 import vue from "@vitejs/plugin-vue";
 
 /** 版本与仓库地址在构建期从 supervisor/package.json 注入。 */
@@ -10,7 +10,7 @@ const repoUrl = String(pkg.repository?.url ?? "")
   .replace(/\.git$/, "");
 
 /**
- * 看板前端构建配置。`base: "./"` 用相对路径，产物由 `capitalist board` 从 dist 目录托管。
+ * 看板前端构建配置。`base: "./"` 采用相对路径，产物由 `capitalist board` 以 dist 目录为根托管。
  * `outDir` 指向 supervisor 的 dist，前端产物随监工一起分发。
  * 开发时 `npm run dev` 监听 5173，`/api` 代理到 7788；代码改动经热更新生效，监工无需重启。
  */

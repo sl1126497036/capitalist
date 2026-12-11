@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 发布前校验：入口、看板产物、内置契约与手册齐备，且不含任务数据与凭证。
+ * 发布前校验：入口、看板产物、内置守卫与手册齐备，且不含任务数据与凭证。
  *
  * 任一检查项不通过时列出原因并以退出码 1 结束。
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import {readFileSync, readdirSync, statSync} from "node:fs";
+import {dirname, join, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
 
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(PKG, "..", "..");
@@ -51,7 +51,7 @@ function main() {
 
   const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
 
-  /* bin 指向的文件必须存在且可执行；声明了却缺文件，安装后命令不可用。 */
+  /* bin 指向的文件必须存在并带 shebang；已声明但文件缺失时，安装后命令不可用。 */
   for (const [name, rel] of Object.entries(pkg.bin ?? {})) {
     const p = join(PKG, String(rel));
     if (!isFile(p)) fail(`bin ${name}`, `${String(rel)} 不存在`);
@@ -73,7 +73,7 @@ function main() {
   if (!isDir(assets) || readdirSync(assets).length === 0) fail("dist/board-web/assets", "目录为空");
   else ok("dist/board-web/assets");
 
-  /* 内置守卫放 `policies/`，发布包缺这个目录时 `capitalist start` 按名加载会找不到守卫。 */
+  /* 内置守卫位于 `policies/`，发布包缺少该目录时 `capitalist start` 无法按名加载守卫。 */
   const guardFiles = [];
   const guardDir = join(PKG, "policies");
   if (isDir(guardDir)) {
@@ -101,7 +101,7 @@ function main() {
     fail("skill/SKILL.md", "与仓库根手册不一致，先执行 npm run build");
   } else ok("skill/SKILL.md");
 
-  /* 任务数据与凭证不属于发布内容，出现在包目录即视为打包范围写错。 */
+  /* 任务数据与凭证不属于发布内容，出现在包目录即视为打包范围有误。 */
   for (const rel of [".capitalist", "auths"]) {
     if (isDir(join(PKG, rel))) fail(rel, "任务数据或凭证目录不应位于包内");
   }

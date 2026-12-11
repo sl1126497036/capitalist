@@ -1,0 +1,389 @@
+/* 三处弹层（路径、会话模型、派单模型）共用基底：.pickbox / .pickhd / .pickrow。 */
+
+/* 弹层使用 fixed（.chint 为 overflow:hidden），坐标由 togglePick 按按钮 rect 计算。 */
+.pickbox {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  /* 弹层高度固定为 min(340px, 48vh)：目录少时留白、目录多时内部滚动，避免切换目录时按钮位移；min 兼顾矮窗口。 */
+  height: min(340px, 48vh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-block);
+  /* 浮层使用不透明底色：这里使用 surface 会透出背后的对话正文。 */
+  background: var(--pop-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.pickhd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  padding: var(--s5) var(--s6);
+  border-bottom: 1px solid var(--line-3);
+}
+
+.pickup,
+.pickx {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pickup .anticon,
+.pickx .anticon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.pickup:hover,
+.pickx:hover {
+  color: var(--t1);
+}
+
+.pickup:disabled {
+  color: var(--t4);
+  cursor: default;
+}
+
+.pickpath {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-row);
+  background: var(--search);
+  font-family: var(--mono);
+  font-size: var(--f-meta);
+  color: var(--t2);
+  outline: none;
+}
+
+.pickpath:focus {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.pickpath::placeholder {
+  color: var(--t9);
+}
+
+.pickpath.outside {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.pickpath.plain {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font);
+  color: var(--t3);
+}
+
+.membox {
+  width: 420px;
+  height: min(460px, 62vh);
+}
+
+.memcount {
+  margin-left: auto;
+  font-family: var(--num);
+  font-size: var(--f-tiny);
+  color: var(--t7);
+}
+
+.memlist {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s4) var(--s6);
+}
+
+.memrow {
+  padding: var(--s6) 0;
+  border-bottom: 1px solid var(--line-3);
+}
+
+.memrow:last-child {
+  border-bottom: 0;
+}
+
+.memtop {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+}
+
+.membadge {
+  flex: 0 0 auto;
+  padding: 1px var(--s6);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  font-size: var(--f-tiny);
+  color: var(--t4);
+}
+
+.membadge.blocker {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--warn);
+}
+
+.memtimes {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--num);
+  font-size: var(--f-tiny);
+  color: var(--t8);
+}
+
+.memtext {
+  margin-top: var(--s3);
+  font-size: var(--f-meta);
+  line-height: 1.55;
+  color: var(--t3);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.memedit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+}
+
+.memnew {
+  padding: var(--s6) 0 var(--s8);
+  border-bottom: 1px solid var(--line-3);
+}
+
+.memsel {
+  height: 28px;
+  padding: 0 var(--s6);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  background: var(--search);
+  color: var(--t2);
+  font-size: var(--f-meta);
+  outline: none;
+}
+
+.memta {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--s6);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  background: var(--search);
+  color: var(--t1);
+  font-family: var(--font);
+  font-size: var(--f-meta);
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.memta:focus,
+.memsel:focus {
+  border-color: var(--select-line);
+}
+
+.memacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s6);
+}
+
+.membtn {
+  padding: 2px var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  background: var(--raise);
+  color: var(--t3);
+  font-size: var(--f-tiny);
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.membtn:hover {
+  background: var(--raise-3);
+  color: var(--t1);
+}
+
+.membtn.ok {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ok);
+}
+
+.membtn.danger:hover {
+  border-color: color-mix(in srgb, var(--bad) 55%, transparent);
+  color: var(--bad);
+}
+
+.memicon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--t4);
+  font-size: var(--icon-size-sm);
+  cursor: pointer;
+}
+
+.memicon:hover {
+  background: var(--raise-3);
+  color: var(--t1);
+}
+
+.memicon.danger:hover {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+}
+
+/* 删除确认态须整枚按钮转为实心警示色并显示“确认删除”，首次点击即有明显变化。 */
+.memicon.danger.armed {
+  width: auto;
+  padding: 0 var(--s6);
+  background: var(--bad);
+  color: var(--on-bad);
+  font-size: var(--f-tiny);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.memdelword {
+  display: inline-block;
+}
+
+.memfoot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  padding: var(--s5) var(--s6);
+  border-top: 1px solid var(--line-3);
+}
+
+.memstat {
+  margin-left: auto;
+  font-family: var(--num);
+  font-size: var(--f-tiny);
+  color: var(--t8);
+}
+
+.membad {
+  color: var(--bad);
+}
+
+.pickrow.on {
+  background: var(--select-bg);
+  color: var(--t1);
+}
+
+.pickrow.on .pickname::after {
+  content: " ✓";
+  color: var(--ok);
+}
+
+.dflt {
+  flex: 0 0 auto;
+  margin-left: var(--s5);
+  font-style: normal;
+  font-size: var(--f-tiny);
+  color: var(--t7);
+}
+
+.picklist {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--s4);
+}
+
+.pickrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  width: 100%;
+  padding: var(--s5) var(--s6);
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  text-align: left;
+  font-size: var(--f-meta);
+  line-height: 1.3;
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.pickrow:hover {
+  background: var(--raise-3);
+  color: var(--t1);
+}
+
+.pickrow:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pickrow:disabled:hover {
+  background: none;
+  color: var(--t3);
+}
+
+.pickrow.dir {
+  color: var(--t2);
+}
+
+.pickic {
+  flex: 0 0 auto;
+  width: 10px;
+  color: var(--t7);
+}
+
+.pickname {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picksize {
+  flex: 0 0 auto;
+  font-family: var(--num);
+  font-size: var(--f-tiny);
+  color: var(--t8);
+}
+
+.pickempty {
+  padding: var(--s12);
+  text-align: center;
+  font-size: var(--f-tiny);
+  color: var(--t8);
+  /* .chint 继承 nowrap，回退提示须按块换行；.picklist 的 overflow-x:hidden 作为二次约束。 */
+  white-space: normal;
+  word-break: break-word;
+}

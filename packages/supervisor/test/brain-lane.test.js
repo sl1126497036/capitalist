@@ -1,24 +1,24 @@
+/** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, mkdirSync, readFileSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const {mkdtempSync, mkdirSync, readFileSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
 
-const { parseReply } = require("../dist/supervisor/channel/parseReply");
-const { brainSessionOf } = require("../dist/supervisor/judge/brainLane");
-const { recordEventThrottled, eventsPath } = require("../dist/core/record/ledger");
-const { readJsonl } = require("../dist/core/record/json");
+const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
+const {BrainLaneService} = require("../dist/service/judge/BrainLaneService.js");
+const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 
 function tmpRoot(tag) {
   const root = mkdtempSync(join(tmpdir(), `capitalist-${tag}-`));
-  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), { recursive: true });
+  for (const _d of ["runtime", "ledger", "model", "board", "config", "meta", "workers", "sessions", "inbox", "mq", "guard", "brain", "reload", "locks", "archive", ".root"]) mkdirSync(join(root, ".capitalist", _d), {recursive: true});
   return root;
 }
 
-
-test("一条消息三件事：三个动作，各带自己的图", () => {
-  const r = parseReply(
+test("一条消息三件事：三个动作，各自携带附件", () => {
+  const r = ParseReplyService.of().parseReply(
     [
       "三件事分开派了。",
       "DO: dispatch 1. 首屏加载慢：首屏改成骨架屏",
@@ -38,62 +38,60 @@ test("一条消息三件事：三个动作，各带自己的图", () => {
 });
 
 test("单动作：ATT 语义与改动前一致（未指定为 undefined，none 表示空数组）", () => {
-  const none = parseReply("DO: dispatch 修一下\nATT: none");
+  const none = ParseReplyService.of().parseReply("DO: dispatch 修一下\nATT: none");
   assert.deepEqual(none.shots, []);
   assert.equal(none.acts.length, 1);
 
-  const plain = parseReply("DO: dispatch 修一下");
+  const plain = ParseReplyService.of().parseReply("DO: dispatch 修一下");
   assert.equal(plain.shots, undefined, "没写 ATT 时不能凭空造一个空数组");
 
-  const picked = parseReply("DO: dispatch 修一下\nATT: 3");
+  const picked = ParseReplyService.of().parseReply("DO: dispatch 修一下\nATT: 3");
   assert.deepEqual(picked.shots, [3]);
 });
 
-test("ATT 写在第一个 DO 之前：挂到第一单上", () => {
-  const r = parseReply("ATT: 2\nDO: dispatch 甲\nDO: dispatch 乙");
+test("ATT 写在第一个 DO 之前：挂到第一个动作上", () => {
+  const r = ParseReplyService.of().parseReply("ATT: 2\nDO: dispatch 甲\nDO: dispatch 乙");
   assert.deepEqual(r.acts[0].shots, [2]);
   assert.equal(r.acts[1].shots, undefined);
 });
 
-test("树边只在单动作时生效：多单里写 PARENT 会被丢掉", () => {
-  const multi = parseReply(
+test("树边只在单动作时生效：多个动作时写 PARENT 会被忽略", () => {
+  const multi = ParseReplyService.of().parseReply(
     ["DO: dispatch 甲", "DO: dispatch 乙", "PARENT: #01", "PARENT_REASON: 接着做"].join("\n"),
   );
-  assert.equal(multi.parent, undefined, "一条消息里的几件事是并行的，给它们串链会把并行压成单列");
+  assert.equal(multi.parent, undefined, "一条消息里的几件事并行，串链会把并行归并为单列");
   assert.equal(multi.parentReason, undefined);
 
-  const single = parseReply(["DO: dispatch 甲", "PARENT: #01", "PARENT_REASON: 接着做"].join("\n"));
+  const single = ParseReplyService.of().parseReply(["DO: dispatch 甲", "PARENT: #01", "PARENT_REASON: 接着做"].join("\n"));
   assert.equal(single.parent, "#01");
   assert.equal(single.parentReason, "接着做");
 });
 
-
 test("节流：窗口内只落一条，到期后的第一条带上累计次数", () => {
   const root = tmpRoot("throttle");
-  const hit1 = recordEventThrottled(root, "board_reload_blocked", { reason: "core 变了" }, { key: "k", windowMs: 60_000 });
-  const hit2 = recordEventThrottled(root, "board_reload_blocked", { reason: "core 变了" }, { key: "k", windowMs: 60_000 });
+  const hit1 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 60_000});
+  const hit2 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 60_000});
   assert.equal(hit1, true);
-  assert.equal(hit2, false, "窗口内不该再写");
+  assert.equal(hit2, false, "窗口内不应再写");
 
-  let rows = readJsonl(eventsPath(root));
+  let rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 1);
 
-  /* windowMs=0：下一次调用已在窗口外，把攒下的 1 次一并写上。 */
-  const hit3 = recordEventThrottled(root, "board_reload_blocked", { reason: "core 变了" }, { key: "k", windowMs: 0 });
+  /* windowMs=0：下一次调用已在窗口外，将累积的 1 次一并写入。 */
+  const hit3 = LedgerModel.of().recordEventThrottled(root, "board_reload_blocked", {reason: "core 变了"}, {key: "k", windowMs: 0});
   assert.equal(hit3, true);
-  rows = readJsonl(eventsPath(root));
+  rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 2);
   assert.equal(rows[1].repeat, 2, "连续发生的次数要留下痕迹，不能看起来只发生过一次");
 });
 
-test("节流按 key 分开：不同单据各自记一条", () => {
+test("节流按 key 分开：不同 key 各自记一条", () => {
   const root = tmpRoot("throttle2");
-  recordEventThrottled(root, "duplicate_launch_refused", { dispatch: "D-1" }, { key: "D-1", windowMs: 60_000 });
-  recordEventThrottled(root, "duplicate_launch_refused", { dispatch: "D-2" }, { key: "D-2", windowMs: 60_000 });
-  const rows = readJsonl(eventsPath(root));
+  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-1"}, {key: "D-1", windowMs: 60_000});
+  LedgerModel.of().recordEventThrottled(root, "duplicate_launch_refused", {dispatch: "D-2"}, {key: "D-2", windowMs: 60_000});
+  const rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 2);
 });
-
 
 test("判定脑会话：首轮 fresh，之后同一条会话，轮次累加", () => {
   const root = tmpRoot("brainlane");
@@ -102,25 +100,25 @@ test("判定脑会话：首轮 fresh，之后同一条会话，轮次累加", ()
    * 用固定名会读到这台机器上真实跑过的同一条会话（几 MB），测试结果将依赖运行环境。
    */
   const base = `capitalist-brain-t-${Date.now().toString(36)}`;
-  const first = brainSessionOf(root, base);
+  const first = BrainLaneService.of().brainSessionOf(root, base);
   assert.equal(first.id, base);
   assert.equal(first.gen, 0);
   assert.equal(first.fresh, true, "首次要发全量规范");
 
-  const second = brainSessionOf(root, base);
+  const second = BrainLaneService.of().brainSessionOf(root, base);
   assert.equal(second.id, first.id, "没超限不换代");
   assert.equal(second.fresh, false, "同一代里只发一次规范");
   assert.equal(second.gen, 0);
 
   const lane = JSON.parse(readFileSync(join(root, ".capitalist", "brain", `${base}.json`), "utf8"));
-  assert.equal(lane.turns, 2, "每调用一次记一轮，占用无法估算时用它决定是否更换会话");
+  assert.equal(lane.turns, 2, "每调用一次记一轮，占用无法估算时据此决定是否更换会话");
 });
 
 test("判定脑会话：不同会话互不影响", () => {
   const root = tmpRoot("brainlane2");
   const tag = Date.now().toString(36);
-  brainSessionOf(root, `capitalist-brain-triage-${tag}`);
-  const retry = brainSessionOf(root, `capitalist-brain-retry-${tag}`);
+  BrainLaneService.of().brainSessionOf(root, `capitalist-brain-triage-${tag}`);
+  const retry = BrainLaneService.of().brainSessionOf(root, `capitalist-brain-retry-${tag}`);
   assert.equal(retry.id, `capitalist-brain-retry-${tag}`);
   assert.equal(retry.fresh, true);
 });

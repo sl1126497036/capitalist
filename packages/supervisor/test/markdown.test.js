@@ -1,14 +1,14 @@
 /**
  * 看板 Markdown 解析：覆盖与消息正文里非 Markdown 文本的边界。
  *
- * 这些用例对应通用解析器会破坏的具体形态：任务编号 `#12`、日志缩进、
+ * 这些用例对应通用解析器可能破坏的具体形态：任务编号 `#12`、日志缩进、
  * 路径里的下划线、单号 `D-…`、未闭合的围栏。断言写在解析层，渲染层只做映射。
  */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { join, resolve } = require("node:path");
-const { pathToFileURL } = require("node:url");
+const {join, resolve} = require("node:path");
+const {pathToFileURL} = require("node:url");
 
 const PKG = resolve(__dirname, "..");
 const MOD = pathToFileURL(join(PKG, "web/src/lib/markdown.js")).href;
@@ -45,7 +45,7 @@ test("井号后带空格的才认标题，级别随井号数", () => {
   assert.strictEqual(flat(blocks[0].inlines), "卡点");
 });
 
-test("缩进四格的日志仍是段落，不变成代码块", () => {
+test("缩进四个空格的日志仍是段落，不变成代码块", () => {
   const blocks = md.parseMarkdown("执行记录：\n    第一层\n        第二层");
   assert.strictEqual(blocks.length, 1);
   assert.strictEqual(blocks[0].t, "p");
@@ -53,13 +53,13 @@ test("缩进四格的日志仍是段落，不变成代码块", () => {
   assert.strictEqual(flat(blocks[0].inlines), "执行记录：\n    第一层\n        第二层");
 });
 
-test("下划线不解析斜体：snake_case 与路径原样", () => {
-  const blocks = md.parseMarkdown("调用 src/core/record/file_lock.ts 里的 pid_alive");
+test("下划线不解析斜体：snake_case 与路径保持原样", () => {
+  const blocks = md.parseMarkdown("调用 src/model/record/file_lock.ts 里的 pid_alive");
   const [p] = blocks;
   assert.strictEqual(p.t, "p");
   assert.strictEqual(p.inlines.length, 1);
   assert.strictEqual(p.inlines[0].t, "text");
-  assert.strictEqual(flat(p.inlines), "调用 src/core/record/file_lock.ts 里的 pid_alive");
+  assert.strictEqual(flat(p.inlines), "调用 src/model/record/file_lock.ts 里的 pid_alive");
 });
 
 test("星号两侧是空白时不配对成斜体", () => {
@@ -80,7 +80,7 @@ test("行内代码里的星号与井号原样保留", () => {
   assert.deepStrictEqual(code, ["*.json", "#12"]);
 });
 
-test("单号与技能路径留在文本片段里，交给渲染层切色块", () => {
+test("派单编号与技能路径留在文本片段里，由渲染层分块着色", () => {
   const blocks = md.parseMarkdown("看 **D-000123** 与 /Users/x/.workbuddy/skills/src-hunting/SKILL.md");
   const strong = blocks[0].inlines.find((t) => t.t === "strong");
   assert.strictEqual(flat(strong.c), "D-000123");
@@ -143,4 +143,17 @@ test("行首井号加数字仍不认标题，井号后带空格才认", () => {
 test("空正文与纯空白不产生块", () => {
   assert.deepStrictEqual(md.parseMarkdown(""), []);
   assert.deepStrictEqual(md.parseMarkdown("  \n\n "), []);
+});
+
+test("引用摘要取渲染后的文字：块级与行内标记都不输出", () => {
+  assert.strictEqual(md.plainLine("## #98 进度"), "#98 进度");
+  assert.strictEqual(md.plainLine("- 注释仍是原文"), "注释仍是原文");
+  assert.strictEqual(md.plainLine("1. 先跑用例"), "先跑用例");
+  assert.strictEqual(md.plainLine("`border-top: 1px dashed` 与蚂蚁线同色"), "border-top: 1px dashed 与蚂蚁线同色");
+  assert.strictEqual(md.plainLine("**粗体**开头"), "粗体开头");
+});
+
+test("只有标记没有文字时不产生摘要", () => {
+  assert.strictEqual(md.plainLine("### "), "");
+  assert.strictEqual(md.plainLine(""), "");
 });

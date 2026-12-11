@@ -1,38 +1,38 @@
-
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync, rmSync } = require("node:fs");
+const {mkdtempSync, rmSync} = require("node:fs");
 
-/* 临时目录清理失败（本机安全策略会拦删除）不该把已通过的断言判成失败。 */
+/* 临时目录清理失败（本机安全策略会拦截删除）不应把已通过的断言判为失败。 */
 function cleanup(p) {
   try {
-    rmSync(p, { recursive: true, force: true });
+    rmSync(p, {recursive: true, force: true});
   } catch {
     /* 留给系统回收。 */
   }
 }
-const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
-const { createTaskRoot } = require(join(PKG, "dist/core/policy/init.js"));
-const { appendDispatch, readDispatches } = require(join(PKG, "dist/core/record/supervisor.js"));
-const { assignThreadNos, dispatchOfThreadNo } = require(join(PKG, "dist/supervisor/usage/threadNo.js"));
-const { laneKeyOf } = require(join(PKG, "dist/core/dispatch/commands.js"));
-const { appendSupervisorDirective } = require(join(PKG, "dist/supervisor/channel/direct.js"));
-const { loadState } = require(join(PKG, "dist/core/record/state.js"));
-const { readJsonl } = require(join(PKG, "dist/core/record/json.js"));
-const loop = require(join(PKG, "dist/supervisor/loop.js"));
-
+const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
+const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
+const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
+const {DirectService} = require("../dist/service/channel/DirectService.js");
+const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
+const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
+const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-promote-no-"));
-  createTaskRoot({ target: "按号置顶", policySpec: "minimal", root: base });
+  RootInitModel.of().createTaskRoot({target: "按号置顶", policySpec: "minimal", root: base});
   return base;
 }
 
-/** 建一张单并给它分配任务号，返回 { id, no }。 */
+/** 创建一张派单并为其分配任务号，返回 { id, no }。 */
 function seedWithNo(root, id, over = {}) {
-  appendDispatch(root, {
+  DispatchWriteModel.of().appendDispatch(root, {
     id,
     at: new Date().toISOString(),
     stage: "U1",
@@ -43,40 +43,40 @@ function seedWithNo(root, id, over = {}) {
     lineage: id,
     ...over,
   });
-  const d = readDispatches(root).find((x) => x.id === id);
-  const key = laneKeyOf({ stage: d.stage, shard: d.shard, lineage: d.lineage || d.id });
-  const nos = assignThreadNos(root, [key]);
-  return { id, no: nos.get(key), key };
+  const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === id);
+  const key = DirectiveRefRules.of().laneKeyOf({stage: d.stage, shard: d.shard, lineage: d.lineage || d.id});
+  const nos = ThreadNoService.of().assignThreadNos(root, [key]);
+  return {id, no: nos.get(key), key};
 }
 
-test("按号定位：`#75` 能翻到它那条线程上的在途单", () => {
+test("按号定位：`#75` 能定位到对应会话上的进行中派单", () => {
   const root = sandbox();
   try {
-    const { id, no } = seedWithNo(root, "D-mw0vjtrbssn");
+    const {id, no} = seedWithNo(root, "D-mw0vjtrbssn");
     assert.ok(Number.isFinite(no) && no > 0, "号已分配");
-    const hit = dispatchOfThreadNo(root, no);
-    assert.ok(hit, "按号找到了单");
+    const hit = ThreadNoService.of().dispatchOfThreadNo(root, no);
+    assert.ok(hit, "按编号找到了派单");
     assert.equal(hit.id, id);
   } finally {
     cleanup(root);
   }
 });
 
-test("按号定位：单已终结时不返回（不用已终结的单置顶）", () => {
+test("按号定位：派单已终结时不返回（不用已终结的派单置顶）", () => {
   const root = sandbox();
   try {
-    const { no } = seedWithNo(root, "D-done1", { status: "done" });
-    assert.equal(dispatchOfThreadNo(root, no), undefined, "终结的单不该被翻出来");
+    const {no} = seedWithNo(root, "D-done1", {status: "done"});
+    assert.equal(ThreadNoService.of().dispatchOfThreadNo(root, no), undefined, "终结的派单不应被返回");
   } finally {
     cleanup(root);
   }
 });
 
-test("按号定位：编号表中无该号时返回 undefined，不按队列顺序推断", () => {
+test("按号定位：编号表中无对应编号时返回 undefined，不按队列顺序推断", () => {
   const root = sandbox();
   try {
     seedWithNo(root, "D-any");
-    assert.equal(dispatchOfThreadNo(root, 999), undefined, "猜一张最像的比报错更糟");
+    assert.equal(ThreadNoService.of().dispatchOfThreadNo(root, 999), undefined, "猜测相近的派单比报错更糟");
   } finally {
     cleanup(root);
   }
@@ -85,44 +85,46 @@ test("按号定位：编号表中无该号时返回 undefined，不按队列顺�
 test("监工发出“立即执行 #N”：指令落实后置顶生效", async () => {
   const root = sandbox();
   try {
-    const { id, no } = seedWithNo(root, "D-queued1");
-    appendSupervisorDirective(root, { action: "promote", arg: `#${no}` });
-    await loop.__testing.applySupervisorDirectives({
+    const {id, no} = seedWithNo(root, "D-queued1");
+    DirectService.of().appendSupervisorDirective(root, {action: "promote", arg: `#${no}`});
+    await __testing.applySupervisorDirectives({
       root,
-      policy: { data: {} },
-      state: loadState(root),
+      policy: {data: {}},
+      state: TaskStateModel.of().load(root),
       wopts: {},
       concurrency: null,
-      out: () => {},
+      out: () => {
+      },
     });
 
-    const rec = readJsonl(join(root, ".capitalist", "ledger", "supervisor-direct.jsonl")).pop();
+    const rec = JsonFileUtils.of().readJsonl(join(root, ".capitalist", "ledger", "supervisor-direct.jsonl")).pop();
     assert.equal(rec?.result?.ok, true, `指令应成功，实际：${JSON.stringify(rec?.result)}`);
 
-    const d = readDispatches(root).find((x) => x.id === id);
-    assert.ok(d?.promoted_at, "单上应留下置顶标记");
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === id);
+    assert.ok(d?.promoted_at, "派单上应留下置顶标记");
   } finally {
     cleanup(root);
   }
 });
 
-test("监工发出“立即执行 #N”但该编号不存在时：返回明确的拒绝理由，不再沿用“未找到排队中的单”", async () => {
+test("监工发出“立即执行 #N”但该编号不存在时：返回明确的拒绝理由，不再沿用“未找到排队中的派单”", async () => {
   const root = sandbox();
   try {
     seedWithNo(root, "D-queued2");
-    appendSupervisorDirective(root, { action: "promote", arg: "#999" });
-    await loop.__testing.applySupervisorDirectives({
+    DirectService.of().appendSupervisorDirective(root, {action: "promote", arg: "#999"});
+    await __testing.applySupervisorDirectives({
       root,
-      policy: { data: {} },
-      state: loadState(root),
+      policy: {data: {}},
+      state: TaskStateModel.of().load(root),
       wopts: {},
       concurrency: null,
-      out: () => {},
+      out: () => {
+      },
     });
 
-    const rec = readJsonl(join(root, ".capitalist", "ledger", "supervisor-direct.jsonl")).pop();
+    const rec = JsonFileUtils.of().readJsonl(join(root, ".capitalist", "ledger", "supervisor-direct.jsonl")).pop();
     assert.equal(rec?.result?.ok, false);
-    assert.match(String(rec?.result?.reason ?? ""), /#999/, "要把那个号原话说回来");
+    assert.match(String(rec?.result?.reason ?? ""), /#999/, "应原样返回该编号");
   } finally {
     cleanup(root);
   }

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [ main, 1.x, 0.1.x ]
   pull_request:
-    branches: [master]
+    branches: [ main, 1.x, 0.1.x ]
   workflow_dispatch:
 
 permissions:
@@ -18,9 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [18, 20, 22]
-    # Windows 上 npm 默认用 cmd.exe，不展开 test/*.test.js；Node 18 与 20 会收到字面量通配符并报错。
+        os: [ ubuntu-latest, windows-latest ]
+        node: [ 18, 20, 22 ]
+    # Windows 上 npm 默认使用 cmd.exe，不展开 test/*.test.js；Node 18 与 20 会收到字面量通配符并报错。
     # 由 Git for Windows 的 bash 展开通配符，不依赖 PATH。
     env:
       npm_config_script_shell: ${{ matrix.os == 'windows-latest' && 'C:/Program Files/Git/bin/bash.exe' || 'bash' }}
@@ -94,5 +94,5 @@ jobs:
             package/LICENSE \
             package/NOTICE \
             package/THIRD-PARTY-NOTICES; do
-            grep -qx "$f" files.txt || { echo "缺少 $f"; exit 1; }
+            grep -qx "$f" files.txt || { echo "缺少文件：$f"; exit 1; }
           done

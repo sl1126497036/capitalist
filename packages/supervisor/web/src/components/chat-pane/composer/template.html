@@ -1,0 +1,243 @@
+<div
+  class="composer"
+  :class="{ dragging }"
+  @paste="onPaste"
+  @dragenter.prevent="onDragEnter"
+  @dragover.prevent="onDragOver"
+  @dragleave.prevent="onDragLeave"
+  @drop.prevent="onDrop"
+>
+  <div
+    class="dragline"
+    :class="{ on: resizing }"
+    role="separator"
+    aria-orientation="horizontal"
+    :aria-label="t('拖动调整输入框高度')"
+    @pointerdown="startResize"
+    @dblclick="resetH"
+  />
+  <div v-if="quote" class="qbar">
+    <span class="qlabel">{{ t("引用") }}</span>
+    <span v-if="quoteLabel" class="qid">{{ quoteLabel }}</span>
+    <span class="qtext">{{ quote.text }}</span>
+    <button class="xclose" type="button" :aria-label="t('取消引用')" @click="clearQuote">×</button>
+  </div>
+  <Attachments
+    ref="attRef"
+    v-model:files="files"
+    v-model:uploading="uploading"
+    :root="root"
+    :sel="sel"
+    :preview-req="previewReq"
+    @live="emit('live', $event)"
+  />
+  <!-- 已选技能位于输入框上方：选中状态需在输入区可见，否则无法确认所带技能。 -->
+  <div v-if="pickedSkills.length" class="skillchips">
+    <span v-for="n in pickedSkills" :key="n" class="skillchip">
+      <ToolOutlined class="skillchipic" aria-hidden="true"/>
+      {{ n }}
+      <button
+        class="skillchipx"
+        type="button"
+        :aria-label="t('取消该技能')"
+        @click.stop="removeSkill(n)"
+      >×</button>
+    </span>
+  </div>
+  <div class="inputrow">
+    <div class="inputbox">
+      <textarea
+        ref="inputEl"
+        v-model="draft"
+        class="input"
+        rows="1"
+        :placeholder="placeholder"
+        :disabled="readonly || waiting"
+        autocomplete="off"
+        spellcheck="false"
+        @keydown="onKey"
+      />
+      <span class="sendb">
+        <button
+          class="sendbtn"
+          type="button"
+          :disabled="!canSend"
+          :aria-label="uploading ? t('图片上传中，完成后可发送') : sending ? t('已发出；仍可继续发送') : t('发送')"
+          @click="submit"
+        >
+          <ArrowUpOutlined aria-hidden="true"/>
+        </button>
+      </span>
+    </div>
+  </div>
+  <div class="chint">
+    <span class="pickwrap">
+      <button
+        ref="pickBtnEl"
+        class="pickbtn"
+        type="button"
+        :aria-expanded="pickOpen ? 'true' : 'false'"
+        @click.stop="togglePick"
+      >
+        <FolderOpenOutlined aria-hidden="true"/>
+        <span>{{ t("图片/路径") }}</span>
+      </button>
+      <!-- .chint 为 overflow:hidden，弹层须用 fixed 相对视口定位才不被裁切。 -->
+      <div
+        v-if="pickOpen"
+        class="pickbox"
+        role="dialog"
+        :aria-label="t('选择文件')"
+        :style="{ left: `${pickPos.left}px`, bottom: `${pickPos.bottom}px` }"
+        @click.stop
+      >
+        <div class="pickhd">
+          <button
+            class="pickup"
+            type="button"
+            :disabled="!pickCanUp"
+            :aria-label="t('返回上一级')"
+            :title="t('返回上一级')"
+            @click.stop="pickGoUp"
+          >
+            <LeftOutlined aria-hidden="true"/>
+          </button>
+          <input
+            class="pickpath"
+            :class="{ outside: pickOutside }"
+            :value="pickPathInput"
+            spellcheck="false"
+            :placeholder="t('相对路径或绝对路径，回车跳转')"
+            @click.stop
+            @input="onPickInput($event.target.value)"
+            @keydown.enter.stop="pickJump"
+            @keydown.esc.stop="pickOpen = false"
+          />
+          <button class="pickx" type="button" @click.stop="pickOpen = false">×</button>
+        </div>
+        <div class="picklist" role="listbox">
+          <div v-if="pickLoading" class="pickempty">{{ t("读取中…") }}</div>
+          <template v-else>
+            <button
+              v-for="e in pickEntries"
+              :key="e.rel"
+              class="pickrow"
+              :class="{ dir: e.dir }"
+              type="button"
+              role="option"
+              @click.stop="e.dir ? pickOpenDir(e.rel) : pickInto(e.rel)"
+            >
+              <span class="pickic">{{ e.dir ? "▸" : "·" }}</span>
+              <span class="pickname">{{ e.name }}</span>
+              <span v-if="!e.dir" class="picksize">{{ sizeText(e.size) }}</span>
+            </button>
+            <div v-if="!pickEntries.length" class="pickempty">{{ t("目录为空") }}</div>
+          </template>
+        </div>
+      </div>
+    </span>
+    <SkillPicker v-model="pickedSkills"/>
+    <span v-if="isSupervisor" class="pickwrap">
+      <button
+        ref="nextBtnEl"
+        class="pickbtn modbtn"
+        type="button"
+        :aria-expanded="nextOpen ? 'true' : 'false'"
+        :title="nextLabel"
+        @click.stop="toggleNext"
+      >
+        <ThunderboltOutlined aria-hidden="true"/>
+        <span>{{ nextLabel }}</span>
+      </button>
+      <div
+        v-if="nextOpen"
+        class="pickbox"
+        role="dialog"
+        :aria-label="t('派单模型')"
+        :style="nextPos"
+        @click.stop
+      >
+        <div class="pickhd">
+          <span class="pickpath plain">{{ t("派单模型") }}</span>
+          <button class="pickx" type="button" @click.stop="nextOpen = false">×</button>
+        </div>
+        <div class="picklist" role="listbox">
+          <div v-if="modelLoading" class="pickempty">{{ t("正在读宿主模型…") }}</div>
+          <template v-else>
+            <button
+              v-if="hostDefault && !models.includes(hostDefault)"
+              class="pickrow"
+              :class="{ on: !nextValue }"
+              type="button"
+              role="option"
+              :aria-selected="!nextValue ? 'true' : 'false'"
+              :disabled="nextBusy !== null"
+              @click.stop="pickNext('')"
+            >
+              <span class="pickname">{{ modelLabel(hostDefault) }}</span>
+              <em v-if="nextBusy === ''" class="dflt">{{ t("切换中…") }}</em>
+              <em v-else class="dflt">{{ t("宿主默认") }}</em>
+            </button>
+            <button
+              v-for="m in models"
+              :key="m"
+              class="pickrow"
+              :class="{ on: nextValue ? m === nextValue : m === hostDefault }"
+              type="button"
+              role="option"
+              :aria-selected="(nextValue ? m === nextValue : m === hostDefault) ? 'true' : 'false'"
+              :disabled="nextBusy !== null"
+              @click.stop="pickNext(m === hostDefault ? '' : m)"
+            >
+              <span class="pickname">{{ modelLabel(m) }}</span>
+              <em v-if="nextBusy === (m === hostDefault ? '' : m)" class="dflt">{{ t("切换中…") }}</em>
+              <em v-else-if="m === hostDefault" class="dflt">{{ t("宿主默认") }}</em>
+              <em v-else-if="modelOf(m)?.note" class="dflt">{{ modelOf(m).note }}</em>
+            </button>
+            <div v-if="modelNote" class="pickempty">{{ modelNote }}</div>
+          </template>
+        </div>
+      </div>
+    </span>
+    <button
+      v-if="isSupervisor"
+      class="viabtn"
+      :class="{ on: autoOn }"
+      type="button"
+      role="switch"
+      :aria-checked="autoOn ? 'true' : 'false'"
+      :aria-busy="autoBusy ? 'true' : 'false'"
+      :title="autoTitle"
+      :disabled="autoBusy"
+      @click.stop="toggleAuto"
+    >
+      <span class="vlab">{{ t("自动补派") }} {{ autoOn ? t("开") : t("关") }}</span>
+      <span class="vtrack"><i class="vknob"/></span>
+    </button>
+    <button
+      v-if="!isSupervisor"
+      class="viabtn"
+      :class="{ on: intervention }"
+      type="button"
+      role="switch"
+      :aria-checked="intervention ? 'true' : 'false'"
+      @click="emit('toggleIntervention')"
+    >
+      <span class="vlab">{{ t("监工介入") }} {{ intervention ? t("开") : t("关") }}</span>
+      <span class="vtrack"><i class="vknob"/></span>
+    </button>
+    <Transition name="hintswap" mode="out-in">
+      <span v-if="hintText" :key="hintIdx" class="fhint" role="note" :aria-label="t('功能提示')">{{ hintText }}</span>
+    </Transition>
+    <span class="kbd" :data-os="isMac ? 'mac' : 'pc'">
+      <SendOutlined class="kico" aria-hidden="true"/>
+      <span>{{ t("Enter 发送") }}</span>
+      <EnterOutlined class="kico" aria-hidden="true"/>
+      <span>{{ t("Shift + Enter 换行") }}</span>
+    </span>
+  </div>
+  <div v-if="held" class="tools">
+    <button class="handback" type="button" @click="$emit('handback')">{{ t("交还监工") }}</button>
+  </div>
+</div>
+

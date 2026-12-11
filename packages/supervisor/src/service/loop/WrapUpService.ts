@@ -1,0 +1,381 @@
+/**
+ * 收尾复核：队列清空后核对整批任务是否达成用户的要求，再决定写总结、补派一轮还是向用户提问。
+ * 单条派单完成只说明该派单结束；用户的要求分散在几条消息里，遗漏的部分不会失败，也不进总结。
+ * 补派走正常派单路径：写一条 `dispatch` 指令，标题取模型给出的 `TITLE` 行。
+ */
+
+import {ClockUtils} from "../../kernel/util/ClockUtils";
+import {TextUtils} from "../../kernel/util/TextUtils";
+import {InboxModel} from "../../model/dispatch/InboxModel";
+import {LedgerModel} from "../../model/record/LedgerModel";
+import {ledger as ledgerLoc} from "../../model/record/PathLayoutModel";
+import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
+import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
+import {AutoGapModel} from "../../model/record/AutoGapModel";
+import {WrapUpStateModel, type WrapUpPendingItem, type WrapUpState} from "../../model/record/WrapUpStateModel";
+import {WrapUpRules} from "../../model/rules/WrapUpRules";
+import {DispatchTitleRules} from "../../domain/dispatch/DispatchTitleRules";
+import {TailUtils} from "../../kernel/util/TailUtils";
+import {BrainService, type BrainAction} from "../judge/BrainService";
+import {DirectService} from "../channel/DirectService";
+import {MsgIdModel} from "../../model/message/MsgIdModel";
+import {LoopIdsService} from "./actions/shared/LoopIdsService";
+import {ActivityService} from "../worker/ActivityService";
+import {SummaryService} from "./SummaryService";
+
+
+// 一轮补派最多建几条派单：模型偶尔会将上千字的说明拆成很多条，超出部分留待下一轮确认。
+const MAX_GAP_DISPATCHES = 4;
+
+// 问题选项：确认时据此判断是否补派。
+const GAP_CHOICES = Object.freeze(["补派", "不补派"]);
+
+
+// 复核结论。
+type WrapUpVerdict = "complete" | "gap" | "ask";
+
+
+interface WrapUpResult {
+  verdict: WrapUpVerdict;
+  // gap 时为首条补派指令的编号，ask 时为登记的问题编号，complete 时为空。
+  target: string;
+  // gap 时这一轮补派的派单条数。
+  count?: number;
+}
+
+export class WrapUpService {
+  private static instance: WrapUpService | null = null;
+
+  static of(): WrapUpService {
+    return (WrapUpService.instance ??= new WrapUpService());
+  }
+
+  /**
+   * 用户最近的指令原文，压缩成一行一条。
+   *
+   * 只看用户消息事件；工作进程的申报记录写在同一份记录里，混入会干扰复核。
+   */
+  recentUserLines(root: string, max = 6): string[] {
+    const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    const out: string[] = [];
+    for (let i = rows.length - 1; i >= 0 && out.length < max; i -= 1) {
+      const e = rows[i]!;
+      if (String(e.event ?? e.kind ?? "") !== "supervisor_chat_ask") continue;
+      if (String(e.from ?? "user") !== "user") continue;
+      const text = TextUtils.oneLine(String(e.text ?? "").replace(/\[附件\][^\n]*/g, " "));
+      if (!text) continue;
+      out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户：${TextUtils.clipText(text, 160)}`);
+    }
+    return out.reverse();
+  }
+
+  /** 各条派单的任务说明与结局；说明是复核的比对对象，不能只给标题。 */
+  private dispatchLines(root: string, max = 12): string[] {
+    const rows = DispatchReadsModel.of().readDispatches(root);
+    return rows.slice(-max).map((d) => {
+      const label = LoopIdsService.of().dispatchNoLabel(root, d.id) || d.id;
+      const action = TextUtils.oneLine(String(d.action ?? ""));
+      const why = String(d.note ?? "").trim();
+      return `${label}：${TextUtils.clipText(action, 240)} → ${String(d.status ?? "")}${why ? `（${TextUtils.clipText(why, 120)}）` : ""}`;
+    });
+  }
+
+  /** 复核结论落成动作：补派、登记问题，或维持原样。 */
+  private applyVerdict(root: string, verdict: "ask" | "complete", arg: string, why: string): WrapUpResult {
+    if (verdict === "ask") {
+      // 不写派单与分片：这条问题属于监工自己，只在监工面板回答，工作进程简报不包含该问题。
+      const askId = InboxModel.of().appendAsk(root, {
+        question: TextUtils.clipText(TextUtils.oneLine(arg), 120),
+        detail: why,
+        kind: "question",
+        by: "supervisor",
+      });
+      LedgerModel.of().recordEvent(root, "wrapup_asked", {ask: askId, why});
+      return {verdict: "ask", target: askId};
+    }
+    return {verdict: "complete", target: ""};
+  }
+
+  /**
+   * 将模型给出的 gap 动作整理为一条派单一件事：一次复核可以给多条，每条承担一件事，标题各自独立。
+   * 超过上限的部分不建派单，由下一轮复核重新给出，避免一轮建出十几条派单。
+   */
+  private gapItemsOf(actions: readonly BrainAction[]): WrapUpPendingItem[] {
+    const out: WrapUpPendingItem[] = [];
+    for (const a of actions) {
+      if (a.name !== "gap") continue;
+      const action = String(a.arg ?? "").trim();
+      if (!action) continue;
+      // 标题按统一取值链确定；模型未给出可用标题时采用本场景的占位。
+      const title = DispatchTitleRules.of().titleOf({title: String(a.title ?? ""), action}) || "收尾补派";
+      out.push({action, title});
+      if (out.length >= MAX_GAP_DISPATCHES) break;
+    }
+    return out;
+  }
+
+  /**
+   * 缺口的处理方式：开关打开且这一批尚未补过，就直接补一轮；其余情况先问用户。
+   *
+   * 已有待确认的问题未答复时不再提问，缺口留到用户答复后处理，避免同一批堆出几个一模一样的确认框。
+   */
+  private handleGap(root: string, items: WrapUpPendingItem[], why: string): WrapUpResult {
+    const batch = WrapUpService.of().batchKey(root);
+    const state = WrapUpStateModel.of().read(root);
+    const pending = state.pending;
+    if (pending && InboxModel.of().openInboxAsks(root).some((q) => q.id === pending.ask)) {
+      return {verdict: "ask", target: pending.ask};
+    }
+    const route = WrapUpRules.of().gapRoute({
+      autoOn: AutoGapModel.of().read(root),
+      filledBatch: String(state.filled_batch ?? ""),
+      batch,
+    });
+    if (route.mode === "auto") {
+      const ids = WrapUpService.of().queueRound(root, items, why);
+      if (ids.length > 0) {
+        WrapUpStateModel.of().save(root, {...state, filled_batch: batch});
+        LedgerModel.of().recordEvent(root, "wrapup_gap_queued", {batch, directives: ids, count: ids.length, why});
+        return {verdict: "gap", target: ids[0]!, count: ids.length};
+      }
+      // 指令写不进去时退回人工确认：缺口仍在，不能当成已完成。
+      LedgerModel.of().recordEvent(root, "wrapup_gap_unfilled", {batch, why, reason: "补派指令写入失败"});
+    }
+    return WrapUpService.of().askRound(root, items, why, {
+      repeated: route.mode === "confirm" && route.repeated,
+      batch,
+      state,
+    });
+  }
+
+  /**
+   * 登记一轮待确认的补派：不建派单、不改派单状态，用户选「补派」后由 {@link answerGapAsk} 下发。
+   * 问句只在确实补过一轮时说“已自动补派一轮”，不夸大。
+   */
+  private askRound(
+    root: string,
+    items: WrapUpPendingItem[],
+    why: string,
+    ctx: {repeated: boolean; batch: string; state: WrapUpState},
+  ): WrapUpResult {
+    const {repeated, batch, state} = ctx;
+    const askId = InboxModel.of().appendAsk(root, {
+      question: repeated
+        ? "已自动补派一轮，仍未达到要求。是否再补一轮？"
+        : "本轮任务已结束，但未达到要求。是否补派？",
+      detail: WrapUpService.of().askDetail(why, items),
+      kind: "confirm",
+      options: [...GAP_CHOICES],
+      allowNote: true,
+      by: "supervisor",
+    });
+    WrapUpStateModel.of().save(root, {
+      ...state,
+      pending: {ask: askId, at: new Date().toISOString(), why, items},
+    });
+    LedgerModel.of().recordEvent(root, "wrapup_gap_asked", {ask: askId, batch, repeated, count: items.length, why});
+    return {verdict: "ask", target: askId};
+  }
+
+  // 确认框里的背景：复核理由在前，拟补派的内容在后，逐条列出标题与开头一段正文。
+  private askDetail(why: string, items: WrapUpPendingItem[]): string {
+    const head = why || "复核未给出具体原因。";
+    const lines = items.map(
+      (it, i) => `${i + 1}. ${it.title}\n${TextUtils.clipText(TextUtils.oneLine(it.action), 200)}`,
+    );
+    return [head, "", `拟补派${WrapUpService.of().countText(items.length)}：`, ...lines].join("\n");
+  }
+
+  // 数量的中文写法：一条派单、2 条派单。
+  private countText(n: number): string {
+    return n === 1 ? "一条派单" : `${n} 条派单`;
+  }
+
+  /**
+   * 下发一轮补派：先在监工会话里留一句说明，再逐条写 `dispatch` 指令，由调度层按正常路径建派单。
+   * 指令正文只写标题，完整说明放在参数里，避免同一段长文在消息流里出现两次。
+   * @returns 写入成功的指令编号；全部失败时为空数组。
+   */
+  private queueRound(root: string, items: WrapUpPendingItem[], why: string): string[] {
+    if (items.length === 0) return [];
+    LedgerModel.of().recordEvent(root, "supervisor_reply", {
+      ask: "",
+      reply: WrapUpService.of().roundSay(why, items),
+      want: "",
+      applied: "",
+      thread: "",
+      from: "supervisor",
+      // 这条说明是监工回给用户那条消息的答复：按回复发号，缺号会落成视图块，界面既没有编号也不能引用。
+      msg_id: MsgIdModel.of().replyMsgIdOf("supervisor", WrapUpService.of().batchKey(root)),
+    });
+    const ids: string[] = [];
+    for (const it of items) {
+      const r = DirectService.of().appendSupervisorDirective(root, {
+        text: `补派${WrapUpService.of().countText(1)}：${it.title}`,
+        action: "dispatch",
+        arg: it.action,
+        title: it.title,
+        via: "capitalist",
+      });
+      if (r.ok) ids.push(r.rec.id);
+    }
+    return ids;
+  }
+
+  // 监工在对话里的说明：缺口理由加这一轮补了什么。
+  private roundSay(why: string, items: WrapUpPendingItem[]): string {
+    const reason = why || "任务未达要求";
+    if (items.length === 1) return `复核发现缺口：${reason}。补派一条派单：${items[0]!.title}。`;
+    return `复核发现缺口：${reason}。补派 ${items.length} 条派单：${items.map((x, i) => `${i + 1}. ${x.title}`).join("；")}。`;
+  }
+
+  /**
+   * 用户答复了收尾补派的确认问题：选「补派」按原拟订内容下发一轮，其余按放弃处理并写总结。
+   * 这条答复只决定是否补派，不写下一步、不重开派单，由本模块认领，`AnswerService` 不再转发。
+   * @returns 认领并处理了这条答复时为 true；不是收尾补派的待确认问题时为 false。
+   */
+  answerGapAsk(root: string, askId: string, input: {choice?: string; text?: string}): boolean {
+    const state = WrapUpStateModel.of().read(root);
+    const pending = state.pending;
+    if (!pending || pending.ask !== askId) return false;
+    // 只认第一行：界面提交的是选项原文，命令行可能带补充说明。
+    const answer = String(input.choice || input.text || "").split("\n")[0]?.trim() ?? "";
+    const items = pending.items;
+    if (answer === GAP_CHOICES[0] && items.length > 0) {
+      const ids = WrapUpService.of().queueRound(root, items, pending.why);
+      // 待确认轮次已答复，只留批次标记：这一批不再自动补。
+      WrapUpStateModel.of().save(root, {filled_batch: WrapUpService.of().batchKey(root)});
+      LedgerModel.of().recordEvent(root, "wrapup_gap_confirmed", {ask: askId, directives: ids, count: ids.length, why: pending.why});
+      return true;
+    }
+    WrapUpStateModel.of().save(root, state.filled_batch ? {filled_batch: state.filled_batch} : {});
+    LedgerModel.of().recordEvent(root, "wrapup_gap_declined", {ask: askId, answer});
+    // 用户决定不补派，这一轮就此收尾；总结在后台写，答复接口先返回。
+    void SummaryService.of().summarizeRun(root, () => {}).catch((err) => {
+      LedgerModel.of().recordEvent(root, "wrapup_summary_failed", {error: TextUtils.errText(err)});
+    });
+    return true;
+  }
+
+  /**
+   * 批次键：最近一条用户消息的消息号；无用户消息（纯命令行派单）时按整个任务根算同一批。
+   * “同一批只自动补一轮”据此判定，不靠会被裁决结论覆盖的 `note`。
+   */
+  private batchKey(root: string): string {
+    const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const e = rows[i]!;
+      if (String(e.event ?? e.kind ?? "") !== "supervisor_chat_ask") continue;
+      if (String(e.from ?? "user") !== "user") continue;
+      const id = String(e.msg_id ?? "").trim();
+      if (id) return id;
+    }
+    return "initial";
+  }
+
+  /**
+   * 这一批是否还在当前会话里：最近一条用户消息早于最后一次换会话，就属于上一代。
+   *
+   * 换会话表示用户开启新的对话：在空的新会话里复核上一代的旧要求，会产生一条无人询问的说明，
+   * 还可能按旧要求再补一条派单。从未换过会话时（命令行派单）照常复核。
+   */
+  batchInSession(root: string): boolean {
+    const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    let asked = false;
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const e = rows[i]!;
+      const name = String(e.event ?? e.kind ?? "");
+      // 倒序扫描：先遇到换会话，说明其后没有用户消息，这批属于上一代；先遇到用户消息则相反。
+      if (name === "chat_session_new") return asked;
+      if (name === "supervisor_chat_ask" && String(e.from ?? "user") === "user") asked = true;
+    }
+    return true;
+  }
+
+  /**
+   * 队列清空后的复核。判定通道不可用时按完成处理，避免收尾因模型故障而停滞。
+   *
+   * 只做一次：`postDispatch` 用 `wrapUpRunning` 挡住同一批任务的重复判定。
+   */
+  async reviewRun(root: string, out: (s: string) => void): Promise<WrapUpResult> {
+    // 上一代的批次不在这里复核：换过会话即不再回头，判定也不发。
+    if (!WrapUpService.of().batchInSession(root)) return {verdict: "complete", target: ""};
+    // 复核期间无派单事实可看；登记成动作，状态条才能报告“正在复核”。
+    const leave = ActivityService.of().enterSupervisorAction("review");
+    try {
+      return await WrapUpService.of().reviewCore(root, out);
+    } finally {
+      leave();
+    }
+  }
+
+  // 复核本体：取事实、调用判定通道、按结论落成动作。活动登记在 {@link reviewRun}。
+  private async reviewCore(root: string, out: (s: string) => void): Promise<WrapUpResult> {
+    const users = WrapUpService.of().recentUserLines(root);
+    const dispatches = WrapUpService.of().dispatchLines(root);
+    const r = await BrainService.of().decide({
+      root,
+      question: "这批派单是否已经完成用户的要求？核对用户提出的每一项，找出无派单承担的部分。",
+      facts: [
+        ...(users.length ? ["用户最近的指令：", ...users] : ["用户最近的指令：记录中无可读的指令"]),
+        "派单结局：",
+        ...(dispatches.length ? dispatches : ["（无派单）"]),
+      ],
+      actions: [
+        {
+          name: "complete",
+          desc: "已完成：用户的每一项要求均有派单承担且已结束，无缺口",
+        },
+        {
+          name: "gap",
+          desc:
+            "有缺口：存在用户要求但无任何派单承担的部分。一条 gap 对应一条派单，可给出多条；" +
+            "参数写补派的派单说明，须自包含（任务对象、现状、目标、验收标准），不引用对话上下文；" +
+            "标题写在参数下一行的 TITLE 行，不超过 30 字",
+        },
+        {
+          name: "ask",
+          desc: "无法判断：要求的含义需要用户澄清，或缺口是否成立取决于用户的选择。参数写要问用户的问题",
+        },
+      ],
+      session: "capitalist-brain-wrapup",
+    });
+    if (r.fallback) {
+      out(`[监工] 收尾复核未完成（${r.error ?? "判定通道不可用"}），按已结束处理`);
+      return {verdict: "complete", target: ""};
+    }
+    // 一轮可以补多条派单；缺口的理由取自 gap 动作，标题各自给出。
+    const gapItems = WrapUpService.of().gapItemsOf(r.actions);
+    if (gapItems.length > 0) {
+      const gapWhy = String(r.actions.find((x) => x.name === "gap")?.why ?? "");
+      return WrapUpService.of().handleGap(root, gapItems, TextUtils.clipText(gapWhy, 240));
+    }
+    const pick = r.actions[0];
+    const name = String(pick?.name ?? "");
+    const arg = String(pick?.arg ?? "").trim();
+    const why = TextUtils.clipText(String(pick?.why ?? ""), 240);
+    // 提问要有可执行内容；空参数按完成处理，避免登记一条无正文的问题。
+    if (name === "ask" && arg) return WrapUpService.of().applyVerdict(root, "ask", arg, why);
+    return WrapUpService.of().applyVerdict(root, "complete", "", why);
+  }
+
+  /** 收尾：先复核，按结论补派一轮、登记问题或写结束总结。 */
+  async wrapUpRun(root: string, out: (s: string) => void): Promise<void> {
+    // 上一代的批次不在这里收尾：复核与总结都是面向用户的文字，写在已换代会话里会形成噪声。
+    if (!WrapUpService.of().batchInSession(root)) {
+      LedgerModel.of().recordEvent(root, "wrapup_skipped", {reason: "batch_before_session"});
+      out(`[监工] 这批属于上一代会话，已换会话，不再复核`);
+      return;
+    }
+    const r = await WrapUpService.of().reviewRun(root, out);
+    if (r.verdict === "gap") {
+      out(`[监工] 收尾复核发现缺口，已提交补派${WrapUpService.of().countText(r.count ?? 1)}`);
+      return;
+    }
+    if (r.verdict === "ask") {
+      out(`[监工] 收尾复核需要用户确认，已登记问题：${r.target}`);
+      return;
+    }
+    await SummaryService.of().summarizeRun(root, out);
+  }
+}

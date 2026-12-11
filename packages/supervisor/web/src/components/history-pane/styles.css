@@ -1,0 +1,233 @@
+/*
+ * 会话历史面板：与任务树看板同一套弹层尺寸与配色令牌。
+ * 列表在面板内滚动；详情只显示六段正文，不嵌入宿主会话原文。
+ */
+.hv-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s16);
+  background: var(--veil);
+  backdrop-filter: blur(2px);
+}
+
+.hv-panel {
+  width: min(1080px, 94vw);
+  height: min(760px, 86vh);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s10);
+  padding: var(--s16);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--raise);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.hv-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s16);
+}
+
+.hv-hl {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hv-hl h2 {
+  margin: 0;
+  font-size: var(--f-card);
+  font-weight: 600;
+  color: var(--t1);
+}
+
+.hv-sub {
+  margin: 0;
+  font-size: var(--f-meta);
+  color: var(--t4);
+}
+
+.hv-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+}
+
+.hv-ghost,
+.hv-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 var(--s10);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  color: var(--t3);
+  font-family: var(--font);
+  font-size: var(--f-meta);
+  cursor: pointer;
+}
+
+.hv-ghost:hover,
+.hv-x:hover {
+  color: var(--t1);
+  border-color: var(--line-soft);
+}
+
+.hv-ghost:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s6);
+}
+
+.hv-input {
+  height: 26px;
+  padding: 0 var(--s8);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  color: var(--t1);
+  font-family: var(--font);
+  font-size: var(--f-meta);
+  min-width: 220px;
+}
+
+.hv-input.hv-lane {
+  min-width: 160px;
+}
+
+.hv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s4);
+  font-size: var(--f-meta);
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.hv-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line-1);
+  padding-top: var(--s10);
+}
+
+.hv-hint {
+  margin: 0;
+  font-size: var(--f-meta);
+  color: var(--t4);
+}
+
+.hv-err {
+  margin: 0;
+  font-size: var(--f-meta);
+  color: var(--bad, var(--t1));
+}
+
+.hv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--f-meta);
+}
+
+.hv-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: 500;
+  color: var(--t4);
+  background: var(--raise);
+  padding: var(--s6) var(--s8);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.hv-table td {
+  padding: var(--s6) var(--s8);
+  border-bottom: 1px solid var(--line-1);
+  color: var(--t2);
+  vertical-align: top;
+}
+
+.hv-table tbody tr {
+  cursor: pointer;
+}
+
+.hv-table tbody tr:hover {
+  background: color-mix(in srgb, var(--t1) 4%, transparent);
+}
+
+.hv-table tbody tr.tomb {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.hv-lane-cell {
+  white-space: nowrap;
+  color: var(--t1);
+}
+
+.hv-head-cell {
+  color: var(--t3);
+}
+
+.hv-tag {
+  margin-left: var(--s6);
+  padding: 0 var(--s6);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  color: var(--t4);
+}
+
+.hv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s10);
+  margin-bottom: var(--s10);
+  font-size: var(--f-meta);
+  color: var(--t4);
+}
+
+.hv-sec {
+  margin-bottom: var(--s12);
+}
+
+.hv-sec h3 {
+  margin: 0 0 var(--s4);
+  font-size: var(--f-meta);
+  font-weight: 600;
+  color: var(--t3);
+}
+
+.hv-sec ul {
+  margin: 0;
+  padding-left: var(--s16);
+}
+
+.hv-sec li {
+  color: var(--t2);
+  font-size: var(--f-meta);
+  line-height: 1.6;
+}
+
+.hv-src {
+  margin: var(--s12) 0 0;
+  font-size: var(--f-meta);
+  color: var(--t4);
+}

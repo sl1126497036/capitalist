@@ -1,0 +1,73 @@
+<!-- 覆盖在消息面板内，不遮住其他面板；有待裁决申请时自动出现，裁决完成后自行退场。 -->
+<div v-if="cur" class="gveil">
+  <section class="gmodal" role="dialog" aria-modal="true" aria-labelledby="guardModalTitle">
+    <header class="ghead">
+      <h2 id="guardModalTitle">{{ t("授权确认") }}</h2>
+      <span class="gstep">{{ step }}</span>
+    </header>
+
+    <div class="gkindrow">
+      <span class="gkind" :class="cur.kind === 'delete' ? 'del' : 'out'">{{ kindLabel }}</span>
+      <span class="gwho">{{ t("工作进程请求执行一次范围外的操作") }}</span>
+    </div>
+
+    <dl class="gfields">
+      <div class="gfield">
+        <dt>{{ t("申请编号") }}</dt>
+        <dd><code class="gid">{{ cur.id }}</code></dd>
+      </div>
+      <div class="gfield">
+        <dt>{{ t("涉及对象") }}</dt>
+        <dd>
+          <code v-for="p in paths" :key="p" class="gpath">{{ p }}</code>
+          <span v-if="!paths.length" class="gdim">{{ t("未记录路径") }}</span>
+        </dd>
+      </div>
+      <div class="gfield">
+        <dt>{{ t("事由") }}</dt>
+        <dd>
+          <span v-if="reason" class="gtext">{{ reason }}</span>
+          <span v-else class="gdim">{{ t("工作进程未补充理由") }}</span>
+        </dd>
+      </div>
+      <div v-if="why" class="gfield">
+        <dt>{{ t("监工说明") }}</dt>
+        <dd><span class="gtext">{{ why }}</span></dd>
+      </div>
+      <div v-if="command" class="gfield">
+        <dt>{{ t("命令") }}</dt>
+        <dd><code class="gcmd">{{ command }}</code></dd>
+      </div>
+    </dl>
+
+    <p class="gtip">{{ t("批准只对这一次操作有效；拒绝需写明理由，裁决会写回该申请。") }}</p>
+
+    <div v-if="denyId" class="gdeny">
+      <label class="glabel" for="guardDenyWhy">{{ t("拒绝理由") }}</label>
+      <textarea
+        id="guardDenyWhy"
+        v-model="denyWhy"
+        class="gtextarea"
+        rows="3"
+        maxlength="400"
+        :placeholder="t('写明拒绝的理由，工作进程会据此调整做法')"
+        :disabled="busy"
+      ></textarea>
+      <div class="gacts">
+        <button class="gbtn" type="button" :disabled="busy" @click="cancelDeny">{{ t("取消") }}</button>
+        <button class="gbtn no" type="button" :disabled="busy || !denyWhy.trim()" @click="decide('deny')">
+          {{ busy ? t("提交中…") : t("确认拒绝") }}
+        </button>
+      </div>
+    </div>
+
+    <div v-else class="gacts">
+      <button class="gbtn" type="button" :disabled="busy" @click="startDeny">{{ t("拒绝") }}</button>
+      <button class="gbtn ok" type="button" :disabled="busy" @click="decide('allow')">
+        {{ busy ? t("提交中…") : t("允许这一次") }}
+      </button>
+    </div>
+
+    <p v-if="error" class="gerr" role="alert">{{ error }}</p>
+  </section>
+</div>

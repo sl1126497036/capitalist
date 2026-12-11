@@ -1,0 +1,56 @@
+/* 问题正文与选项：正文按原文换行显示，选项每行一个、整行可点。 */
+.atext {
+  margin: 0;
+  color: var(--t1);
+  font-size: var(--f-body);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 挂起范围：与背景块同层次，仅作说明，不干扰问题正文的阅读。 */
+.aheld {
+  margin: 0;
+  color: var(--t4);
+  font-size: var(--f-meta);
+}
+
+.actx {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: var(--s8);
+  border-radius: var(--r-row);
+  background: var(--bg-deep);
+  color: var(--t4);
+  font-size: var(--f-meta);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.aopts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+}
+
+.aopt {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  color: var(--t2);
+  cursor: pointer;
+}
+
+.aopt.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--t1);
+}
+
+.aopt input {
+  accent-color: var(--accent);
+}

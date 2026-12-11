@@ -1,0 +1,271 @@
+/** 监工对话提示词：将任务、派单、上下文与技能清单拼成一轮提示。 */
+
+import type {SkillEntry} from "../../SkillsService";
+
+
+// 提示词入参：全部是调用方已准备好的值，不含 root、ctx 与函数。
+export interface ChatPromptInput {
+  text: string;
+  thread: string;
+  viaSupervisor: boolean;
+  quote: string;
+  quoteText: string;
+  quoteDispatch: string;
+  taskShard: string;
+  taskTitle: string;
+  talkDispatch: string;
+  talkNo: string;
+  talkNoLabel: string;
+  alive: boolean;
+  status: string;
+  settled: boolean;
+  durationSec: number;
+  last: string;
+  digest: string;
+  paused: boolean;
+  brief: string;
+  parallel: number | undefined;
+  runningNames: readonly string[];
+  runningCount: number;
+  queued: number;
+  failed: number;
+  idleQueue: boolean;
+  nextAction: string;
+  threadTotal: number;
+  doneTotal: number;
+  policy: string;
+}
+
+
+// 上下文各段的已渲染行；由 chatTurn 用既有 Service 函数准备。
+export interface ContextBlocks {
+  mine: readonly string[];
+  taskNo: readonly string[];
+  // 批量追加候选表：全部任务一行一条，稳定序，供监工按编号指定目标。
+  amendCandidates: readonly string[];
+  workerRuntime: readonly string[];
+  recentUser: readonly string[];
+  preempted: readonly string[];
+  settled: readonly string[];
+  memory: readonly string[];
+  severe: readonly string[];
+  skillCatalog: readonly string[];
+  selectedSkills: readonly { name: string; path: string }[];
+}
+
+
+// 监工回复提示词的输入：上下文整段 + 其余已渲染块。
+export interface ChatPromptBlocks extends ContextBlocks {
+  contextLines: string;
+}
+
+/**
+ * 暂停调度期间的规则说明：建立派单与对话照常，只是新派单不立刻执行。
+ * 不可写成“任何派单指令均不会执行”，否则模型会把可执行的请求误判为会被拒绝。
+ */
+const PAUSE_NOTE =
+  "【监工当前处于“暂停调度”】指令与派单照常受理、任务树照常更新；新派单以暂停状态入列，恢复调度（看板“恢复调度”按钮，或 capitalist resume）后才开始执行。";
+
+
+export class ChatPromptService {
+  private static instance: ChatPromptService | null = null;
+
+  static of(): ChatPromptService {
+    return (ChatPromptService.instance ??= new ChatPromptService());
+  }
+
+  // 技能后缀：并入指令正文，不是模型提示词，但同为纯字符串装配。
+  skillLineOf(skills: readonly string[]): string {
+    return skills.length ? `\n\n使用技能：${skills.join("、")}（按该技能的 SKILL.md 执行）` : "";
+  }
+
+  // 对话对象块：任务编号、状态、最近输出，以及暂停与监工介入两个可选段。
+  talkObjectLines(i: ChatPromptInput): string[] {
+    if (!i.thread) return [];
+    const lines = [
+      "",
+      "【你现在对话的对象】",
+      i.taskShard || i.talkDispatch || i.taskTitle
+        ? `任务：${i.taskTitle || "（未命名）"}`
+        : "任务：（未能定位，按全局状态回答）",
+      i.alive
+        ? `当前状态：${i.status} ｜ 已运行 ${Math.round(i.durationSec / 60)} 分钟`
+        : "当前派单的执行进程已退出 ｜ 任务仍存在，可重新派单",
+      `最近输出：${i.last.slice(0, 300) || "（尚无输出）"}`,
+    ];
+    if (i.digest) lines.push(`执行进度：${i.digest}`);
+    if (i.paused) {
+      lines.push(
+        "",
+        PAUSE_NOTE,
+      );
+    }
+    if (i.viaSupervisor) {
+      lines.push(
+        "",
+        "【用户点击“监工介入”】提问发生在对应进程的会话里，携带上文的任务编号直接回答；",
+        "本次提问不记入当前派单，也不转给对应进程，由监工直接回复。",
+        `用户所指即当前派单（${i.talkNo ? i.talkNoLabel : "编号未定位"}）。回答只围绕当前派单：状态、正在执行的内容、未完成的部分。`,
+        "不提及其他派单，避免让回复看起来在描述当前派单。",
+        "确需提及别的派单时，先说明所提派单与所问无关。",
+        i.talkNo
+          ? `用户说“插队 / 排到前面”：DO: queue ${i.talkNoLabel}：仅插入队首，运行中的派单不受影响。`
+          : "用户说“插队 / 排到前面”：先按【任务编号表】找号，再写 DO: queue #NN。",
+        i.talkNo
+          ? `用户说“立即执行 / 马上运行 / 别等”：DO: promote ${i.talkNoLabel}：抢占并发名额，运行中的派单退回队首，结束后继续执行。`
+          : "用户说“立即执行 / 马上运行”：DO: promote #NN：抢占并发名额。",
+        "要新建派单并立刻抢占并发名额（无需等待排队）：DO: dispatch --now [分类] <内容>（--now 表示立即执行并挂起运行中的派单；[分类] 不可省）。",
+        "要继续执行当前派单：排队中用 queue 或 promote；已结束用 DO: redo #<本任务号>，在原任务上再派一次，沿用同一会话，不新建任务。",
+        "要补充或更正要求：DO: amend #<本任务号> <内容>；用户说“另开一单 / 新派一个单 / 追加派单 / 补一张”或判不出来时按 DO: dispatch [分类] <内容> 新建。",
+        "不要为启动某个派单而新建派单去改动机制；用户明确要求时除外。",
+        "重派一律按任务号：DO: redo #<任务号>。派单号（如 #96-1）表示第几次执行，只用于说明历史，写入动作行会被拒绝；分片是旧版派单的记录字段，新派单没有，不要写。",
+      );
+    }
+    return lines;
+  }
+
+  // 已结束派单的续接对话提示词：在原会话中直接回答，不改文件、不下发动作。
+  endedDispatchPrompt(i: ChatPromptInput): string {
+    return [
+      "当前会话对应的任务已结束，用户在此会话发来消息时直接回答。",
+      "",
+      "【当前派单情况】",
+      `任务：${i.taskTitle || "（未命名）"}`,
+      `状态：${i.alive ? i.status : "已结束"}${i.settled ? "（已结束）" : ""}`,
+      `最近输出：${i.last.slice(0, 300) || "（尚无输出）"}`,
+      ...(i.paused ? ["", PAUSE_NOTE] : []),
+      "",
+      "【怎么回答】",
+      "- 使用用户语言，简短直接，一到三句；不要使用客套话，不要复述用户的话",
+      "- 思考过程也用用户语言写：界面会将推理过程原样展示给用户",
+      "- 只依据本会话已有的上下文和下面这条消息回答；无相关信息时回答不知道，不编造",
+      "- 会话归属：本会话续接派单执行进程，与宿主窗口的对话互不共享上下文。",
+      "  用户询问是否与宿主窗口共用会话时，回答：否，并说明这是执行进程的会话；运行环境中的宿主变量继承自启动方，不代表同一会话。",
+      "  用户未询问时不主动说明。",
+      "- 当前派单已结束：只回答问题，不改文件、不改派单，也不在本轮下发任何动作；需要重派时提示用户在主对话中按当前派单的上下文用量决定复用还是新建派单",
+      "- 排版用 Markdown：加粗写 **文字**，列表行首写 - 或 1.，代码用反引号包起来；标题写成 ## 文字（井号后留空格），任务编号写作 #12",
+      "- 不要提内部文件名和路径（以 .capitalist/ 开头的路径），也不要提守卫、分片、收工条件、闸门判据、阻塞编号这类内部词",
+      "",
+      `用户消息：${i.text}`,
+      ...(i.quote
+        ? ["", `【用户引用了消息 #${i.quote}，原文如下】`, i.quoteText || "（原文未取回，仅编号）"]
+        : []),
+    ].join("\n");
+  }
+
+  // 状态上下文：对话对象、编号表、运行时、最近消息、并行度与若干可选段。
+  supervisorContextLines(i: ChatPromptInput, blocks: ContextBlocks): string {
+    return [
+      ...blocks.mine,
+      ...blocks.taskNo,
+      ...blocks.amendCandidates,
+      ...blocks.workerRuntime,
+      ...(blocks.recentUser.length
+        ? [
+          "",
+          "【最近收到的消息（正序，最后一条为当前消息）】派单前先核对：所提事项是否已派发、上一轮派单的对象是否相同。",
+          ...blocks.recentUser,
+        ]
+        : []),
+      ...blocks.preempted,
+      ...blocks.settled,
+      `并行度：${i.parallel ?? "?"} ｜ 运行中 ${i.runningCount} 个${
+        i.runningCount ? `（${i.runningNames.join("、")}）` : ""
+      } ｜ 排队 ${i.queued} ｜ 异常 ${i.failed}`,
+      ...(i.idleQueue ? ["队列状态：空（待命；无执行中派单、无排队项）"] : []),
+      `下一步：${i.nextAction ? i.nextAction.slice(0, 300) : "（空）"}`,
+      `会话总数：${i.threadTotal} ｜ 已完成 ${i.doneTotal}`,
+      ...(i.brief && !i.viaSupervisor
+        ? ["", "【重载后继承的上下文（已压缩；已完成且证据齐全的任务不重复执行）】", i.brief]
+        : []),
+      ...(blocks.memory.length ? ["", ...blocks.memory] : []),
+      ...(blocks.severe.length
+        ? ["", "【最近严重异常（只含严重项；心跳与过程流水不在此列）】", ...blocks.severe]
+        : []),
+    ].join("\n");
+  }
+
+  /**
+   * 可用技能：技能不专属工作进程。
+   *
+   * 监工自行执行的场合（查状态、写守卫、改文案）读完 SKILL.md 直接执行；
+   * 需要落地的改动将技能名写进派单正文，工作进程按名加载全文。由模型按技能说明与
+   * 用户描述判断归属，判断不了时询问用户，不预设归属。
+   */
+  skillCatalogLines(list: readonly SkillEntry[]): string[] {
+    if (!list.length) return [];
+    return [
+      "",
+      "【可用技能】技能既可能由监工自己执行，也可能派给工作进程，按技能说明与用户描述判断；判断不了时询问用户。",
+      "  监工自行执行时先读对应技能的 SKILL.md（宿主配置目录下 <技能名>/SKILL.md）再执行；",
+      "  需要落地的改动将技能名写进派单正文，工作进程会按名加载对应技能全文。",
+      ...list.slice(0, 40).map((s) => `  - ${s.name}${s.desc ? `：${s.desc}` : ""}`),
+    ];
+  }
+
+  // 监工回复提示词：角色、状态、技能、回答规则、格式硬要求、策略与用户消息。
+  supervisorChatPrompt(i: ChatPromptInput, blocks: ChatPromptBlocks): string {
+    return [
+      "你是 capitalist 监工的对话层，直接回复用户提问。",
+      "",
+      "【当前真实状态】",
+      blocks.contextLines,
+      ...(blocks.selectedSkills.length
+        ? [
+          "",
+          `【用户在界面选中的技能】${blocks.selectedSkills
+            .map((s) => (s.path ? `${s.name}（${s.path}）` : s.name))
+            .join("、")}`,
+          "派单时沿用这个名字，不改写成别的技能；需要监工自己执行时按上面的路径读 SKILL.md。",
+        ]
+        : []),
+      ...blocks.skillCatalog,
+      "",
+      "【怎么回答】",
+      "- 使用用户语言，简短直接，一到三句，不要客套、不要复述用户的话",
+      "- 思考过程也用用户语言写：界面会将推理过程原样展示给用户",
+      "- 陈述语气：写明对象与结果。不用第二人称“你”，不用“已记该派单，未打断它”这类口语化说法，",
+      "  不拟人、不承诺、不陈述自身工作。",
+      "- 只依据上面的状态回答；状态里未给出的信息就回答“不知道”，不编造",
+      "- 会话归属：每轮对话由监工单独启动一个进程，与宿主窗口的对话互不共享上下文。",
+      "  用户询问是否与宿主窗口共用会话时，回答：否，并说明这是监工的对话；运行环境中的宿主变量继承自启动方，不代表同一会话。",
+      "  用户未询问时不主动说明。",
+      "- 心跳流水（supervisor_tick）不作为状态来源；用户问“为什么未动 / 卡在哪 / 是不是坏了”时，",
+      "  读记录和日志查明，属对话层职责：直接查询比派单更高效、更准确。",
+      "- 派单失败（异常退出、额度中断、无产出收尾）在回复里一次说清四件事：哪个派单、根因（取失败根因事件的原因与结论）、",
+      "  能否重试（retry / hold / give_up）、下一步做什么；状态里有根因就照实引用，未给出则说明“原因未识别”，不只复述现象。",
+      "- 但“对谁做”必须明确到具体对象：以用户所指为准（哪个、哪一处），不按类别推断。",
+      "  写派单前先确认具体对象并给出位置；无法指向唯一对象时 capitalist ask，不猜测",
+      "- 用户输入按指令执行；对象明确时不纠正表述、不解释识别规则；对象不明确时按上一条先确认，不自行推断。",
+      ...(i.idleQueue
+        ? [
+          "",
+          "【当前处于待命，队列为空】",
+          "- 无派单在执行，也无排队项。用户问候或询问状态时，说明当前空闲，并提示可以直接描述要执行的任务，",
+          "  或选择一个技能，随消息一起派发。",
+          "- 不写“收工”“条件满足”“可以结束”：未启动则不存在收工状态。门槛、占位文件、值守条件这类说法也不写。",
+        ]
+        : []),
+      "",
+      "【格式硬要求，逐条执行】",
+      "1. 排版用 Markdown：加粗写 **文字**，列表行首写 - 或 1.，代码用反引号；不用表格、缩进代码块与 HTML 标签。",
+      "2. 标题写成 ## 文字，井号后留空格；任务编号写作 #12，井号后不加空格。",
+      "3. 不要提内部文件名和路径（以 .capitalist/ 开头的路径），也不要提守卫、分片 id、收工条件、",
+      "   闸门判据、阻塞编号这类内部词。应说明当前情况与处理方式。【可用截图】里的路径供选图使用，回复里同样不要写出。",
+      "4. 最多三句，不总结、不罗列选项；仅在对象或归属无法唯一确定时按上文向用户确认，其余情况不追问。",
+      "5. DO: 行与 ATT: 行各占单独一行，写在正文最后；它们不会显示给用户，写在正文中间会打断语句。",
+      "",
+      i.policy,
+      "",
+      `用户消息：${i.text}`,
+      ...(i.quote
+        ? [
+          "",
+          `【用户引用了消息 #${i.quote}，原文如下】`,
+          i.quoteText || "（原文未取回，仅编号）",
+          ...(i.quoteDispatch ? [`所引消息已派发为 ${i.quoteDispatch}：引用用于修正对应派单。`] : []),
+        ]
+        : []),
+    ].join("\n");
+  }
+}

@@ -1,0 +1,103 @@
+<Teleport to="body">
+  <div v-if="open" class="hv-veil" @click.self="emit('close')">
+    <section class="hv-panel" role="dialog" aria-modal="true" aria-labelledby="hvTitle">
+      <header class="hv-head">
+        <div class="hv-hl">
+          <h2 id="hvTitle">{{ t("会话历史") }}</h2>
+          <p class="hv-sub">
+            {{ detail ? `${title} 第 ${detail.gen} 代` : t("按 lane 列出最近一代；点击一行查看六段摘要") }}
+          </p>
+        </div>
+        <div class="hv-actions">
+          <button v-if="detail" type="button" class="hv-ghost" @click="back">{{ t("返回列表") }}</button>
+          <button type="button" class="hv-ghost" :disabled="loading" @click="load">{{ t("刷新") }}</button>
+          <button type="button" class="hv-x" :aria-label="t('关闭会话历史')" @click="emit('close')">
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              <path d="M3 3 L9 9 M9 3 L3 9" fill="none" stroke="currentColor" stroke-width="1.4"
+                    stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="hv-tools">
+        <input v-model="keyword" class="hv-input" type="search" :placeholder="t('检索摘要正文，回车开始')"
+               @keydown.enter="search"/>
+        <input v-model="lane" class="hv-input hv-lane" type="text" :placeholder="t('lane（可选）')"
+               @keydown.enter="search"/>
+        <label class="hv-check">
+          <input v-model="archived" type="checkbox" @change="load"/>
+          <span>{{ t("含归档") }}</span>
+        </label>
+        <button type="button" class="hv-ghost" @click="search">{{ t("检索") }}</button>
+        <button v-if="keyword" type="button" class="hv-ghost" @click="clearSearch">{{ t("清空") }}</button>
+      </div>
+
+      <p v-if="error" class="hv-err" role="alert">{{ t("读取失败：{e}", {e: error}) }}</p>
+      <p v-if="note" class="hv-hint">{{ note }}</p>
+
+      <div class="hv-body">
+        <p v-if="loading" class="hv-hint">{{ t("正在读取…") }}</p>
+
+        <template v-else-if="detail">
+          <div class="hv-meta">
+            <span>{{ detail.cause }}</span>
+            <span>{{ fmtAt(detail.at) }}</span>
+            <span>{{ t("{n} 条", {n: (detail.items || []).length}) }}</span>
+            <span v-if="detail.truncated">{{ t("已截断") }}</span>
+          </div>
+          <section v-for="[type, label] in SECTIONS" v-show="sectionItems(detail, type).length" :key="type"
+                   class="hv-sec">
+            <h3>{{ t(label) }}</h3>
+            <ul>
+              <li v-for="(item, i) in sectionItems(detail, type)" :key="i">{{ item.text }}</li>
+            </ul>
+          </section>
+          <p class="hv-src">
+            {{
+              t("原文：.capitalist/ledger/events.jsonl（{from} 至 {to}）", {
+                from: fmtAt(detail.window?.from),
+                to: fmtAt(detail.window?.to),
+              })
+            }}
+          </p>
+        </template>
+
+        <template v-else>
+          <p v-if="empty" class="hv-hint">
+            {{ t("无历史摘要。原文仍在 .capitalist/ledger/events.jsonl，可用 capitalist feed 或看板消息查看。") }}
+          </p>
+          <table v-else class="hv-table">
+            <thead>
+            <tr>
+              <th>{{ t("lane") }}</th>
+              <th>{{ t("代次") }}</th>
+              <th>{{ t("时间") }}</th>
+              <th>{{ t("原因") }}</th>
+              <th>{{ t("条数") }}</th>
+              <th>{{ t("首条") }}</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="row in rows" :key="row.fold_id + (row.evicted ? ':t' : '')"
+                :class="{ tomb: row.evicted }"
+                :tabindex="row.evicted ? -1 : 0"
+                @click="openDetail(row)"
+                @keydown.enter="openDetail(row)">
+              <td class="hv-lane-cell">{{ row.lane }}</td>
+              <td>{{ row.gen }}</td>
+              <td>{{ fmtAt(row.at) }}</td>
+              <td>{{ row.cause }}<span v-if="row.evicted" class="hv-tag">{{ t("已淘汰") }}</span></td>
+              <td>{{ row.items }}</td>
+              <td class="hv-head-cell">
+                {{ row.head }}
+                <span v-if="row.hit" class="hv-tag">{{ row.hit }}</span>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </template>
+      </div>
+    </section>
+  </div>
+</Teleport>

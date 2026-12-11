@@ -16,7 +16,11 @@
   align-items: center;
   gap: var(--s8);
   padding: 0 var(--s4);
+  /* 英文文案比中文长，默认宽度无法容纳一行时换行，动作组整组落到下一行右对齐。 */
+  flex-wrap: wrap;
+  row-gap: var(--s4);
 }
+
 .qhead b {
   /* 全行统一 --f-tiny 与 line-height: 1，各控件行盒一致，center 才按字面中心对齐。 */
   font-size: var(--f-tiny);
@@ -36,12 +40,17 @@
   margin-left: auto;
 }
 
+/*
+ * 折叠与清空/刷新同属右侧动作组，间距跟 qhead 一致，靠右由筛选下拉的
+ * margin-left:auto 一并吸收：整组只留一处空隙，组内不再二次推开。
+ */
 .fold,
 .refresh {
   flex: 0 0 auto;
   display: inline-flex;
-  gap: var(--s6);
+  gap: var(--s8);
 }
+
 .qbtn {
   height: 20px;
   padding: 0 var(--s6);
@@ -55,6 +64,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
 .qbtn:hover {
   border-color: var(--select-line);
   color: var(--t1);
@@ -74,10 +84,12 @@
   color: var(--t5);
   cursor: pointer;
 }
+
 /* inline svg 按基线落位会带出行盒下方空隙，display:block 后由 center 居中。 */
 .forestbtn svg {
   display: block;
 }
+
 .forestbtn:hover {
   border-color: var(--select-line);
   color: var(--accent-2);
@@ -91,6 +103,7 @@
   background: transparent;
   font-family: var(--font);
 }
+
 .fbtn {
   display: inline-flex;
   align-items: center;
@@ -107,9 +120,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
 .fbtn:hover {
   background: var(--raise-3);
 }
+
 .fbtn b {
   font-family: var(--num);
   font-weight: 500;
@@ -126,12 +141,15 @@
   align-items: center;
   color: var(--t5);
 }
+
 .fbtn:hover .fcar {
   color: var(--t3);
 }
+
 .fbtn[aria-expanded="true"] {
   color: var(--t1);
 }
+
 .fbtn[aria-expanded="true"] .fcar {
   color: var(--t1);
 }
@@ -150,6 +168,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-block);
 }
+
 .fopt {
   display: flex;
   align-items: center;
@@ -163,22 +182,27 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
 .fopt:hover {
   background: var(--raise-3);
 }
+
 .fopt.on {
   background: var(--select-bg);
   color: var(--t1);
 }
+
 .fopt.on .fnum {
   color: var(--accent-2);
 }
+
 .fname {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .fnum {
   /* margin-left:auto 在 flex 中优先级最高，菜单被 min-width 撑宽时仍贴右。 */
   flex: 0 0 auto;
@@ -200,15 +224,19 @@
   border-radius: 50%;
   background: var(--idle);
 }
+
 .fdot.run {
   background: var(--accent-2);
 }
+
 .fdot.warn {
   background: var(--warn);
 }
+
 .fdot.bad {
   background: var(--bad);
 }
+
 .fdot.done {
   background: var(--ok);
 }
@@ -225,6 +253,7 @@
   background: var(--search);
   color: var(--idle);
 }
+
 .search:focus-within {
   border-color: var(--select-line);
 }
@@ -234,6 +263,7 @@
   font-size: var(--icon-size);
   color: var(--idle);
 }
+
 .search input {
   flex: 1 1 auto;
   min-width: 0;
@@ -244,6 +274,7 @@
   font-family: var(--font);
   font-size: var(--f-tiny);
 }
+
 .search input::placeholder {
   color: var(--t8);
 }
@@ -261,6 +292,7 @@
   line-height: 1;
   cursor: pointer;
 }
+
 .search .sclear:hover {
   color: var(--t3);
 }
@@ -297,10 +329,12 @@
   color: var(--t7);
   cursor: pointer;
 }
+
 .qfold:hover {
   color: var(--t4);
   border-color: var(--select-line);
 }
+
 .qfold b {
   font-family: var(--num);
   font-weight: 500;
@@ -317,9 +351,11 @@
   opacity: 1;
   font-variant-numeric: tabular-nums;
 }
+
 .row.on .nm .sid {
   color: var(--t5);
 }
+
 .row {
   flex: 0 0 58px;
   height: 58px;
@@ -337,10 +373,9 @@
   cursor: pointer;
   overflow: hidden;
 
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: background-color 160ms ease,
+  border-color 160ms ease,
+  box-shadow 160ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -348,13 +383,16 @@
     transition: none;
   }
 }
+
 /* .alt 须在 .row:hover / .on / .bad 之前定义，三档底色才能压过隔行底色。 */
 .row.alt {
   background: var(--queue-row-alt);
 }
+
 .row:hover {
   background: var(--raise-2);
 }
+
 .row.on {
   background: var(--select-bg);
   border-color: var(--select-line);
@@ -365,10 +403,12 @@
   outline: 1px solid var(--select-line);
   outline-offset: 2px;
 }
+
 .row.bad {
   background: var(--bad-bg);
   border-color: var(--bad-line);
 }
+
 .row.bad.on {
   border-color: var(--bad-line);
 }
@@ -376,26 +416,33 @@
 .row.t-done:not(.on) .nm {
   color: var(--queue-name-done);
 }
+
 .row.t-done:not(.on) .tb {
   color: var(--queue-time-done);
 }
+
 .row.t-idle:not(.on) .nm {
   color: var(--queue-name-idle);
 }
+
 /* 已取消按中性档处理，不用异常红。 */
 .row.t-cancel:not(.on) .nm {
   color: var(--queue-name-done);
 }
+
 .row.t-cancel:not(.on) .mt {
   color: var(--queue-time-done);
 }
+
 .row.t-run .dot {
   animation: qpulse 2.4s ease-in-out infinite;
 }
-/* 未读按透明度变化，不改尺寸，不挤动首行。 */
+
+/* 未读按透明度变化，不改尺寸，不影响首行。 */
 .row .dot.unread {
   animation: dotpulse 1.6s ease-in-out infinite;
 }
+
 @keyframes dotpulse {
   0%,
   100% {
@@ -405,11 +452,13 @@
     opacity: 1;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .row .dot.unread {
     animation: none;
   }
 }
+
 @keyframes qpulse {
   0%,
   100% {
@@ -432,6 +481,7 @@
 .sl2 {
   padding-left: calc(7px + var(--s8));
 }
+
 .srow {
   flex: 0 0 64px;
   height: 64px;
@@ -446,12 +496,15 @@
   background: var(--idle);
   align-self: center;
 }
+
 .srow[data-state="online"] .sq {
   background: var(--accent-2);
 }
+
 .srow[data-state="timeout"] .sq {
   background: var(--warn);
 }
+
 .sbody {
   display: flex;
   flex-direction: column;
@@ -460,18 +513,21 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+
 .sl1 {
   display: flex;
   align-items: center;
   gap: var(--s6);
   min-width: 0;
 }
+
 .sname {
   font-size: var(--f-body);
   font-weight: 500;
   color: var(--t2);
   white-space: nowrap;
 }
+
 .sbadge {
   flex: 0 0 auto;
   height: 16px;
@@ -483,21 +539,32 @@
   color: var(--t7);
   white-space: nowrap;
 }
+
 .sbadge.on {
   color: var(--ok);
 }
+
 .sbadge.bad {
   /* --bad-bg 半透明会随底色偏色，补 --bad-line 描边并改用 --bad-label 文字色。 */
   color: var(--bad-label);
   background: var(--bad-bg);
   box-shadow: inset 0 0 0 1px var(--bad-line);
 }
+
 .sl2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
   font-family: var(--num);
   font-size: var(--f-tiny);
   color: var(--t7);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 省略号改由文字段承担：flex 容器的 overflow 压不住子项。 */
+.sl2 .stext {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -512,9 +579,11 @@
   white-space: nowrap;
   overflow: hidden;
 }
+
 .srow.on .sname {
   color: var(--t-row-on);
 }
+
 .srow.on .sl2 {
   color: var(--t-row-on-time);
 }
@@ -527,7 +596,7 @@
   /* 标题行从顶部起排，y 只由 padding-top 决定，第二行上边距不会顶动标题行。 */
   justify-content: flex-start;
   padding-top: var(--s7);
-  /* 撑满行高，否则 .row 的 align-items:center 会再居中一次，把标题行下移。 */
+  /* 占满行高，否则 .row 的 align-items:center 会再居中一次，将标题行下移。 */
   align-self: stretch;
 
   gap: 5px;
@@ -547,10 +616,12 @@
   white-space: nowrap;
   overflow: hidden;
 }
+
 /* scrollWidth 超出容器时才启用渐隐，短标题不淡出。 */
 .nm .nmtext {
   overflow: hidden;
 }
+
 .nm .nmtext.fadeclip {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
@@ -568,11 +639,13 @@
 .mt .mn {
   color: var(--t3);
 }
+
 .mt .mv {
   font-size: var(--f-micro);
   color: var(--t8);
   letter-spacing: 0.2px;
 }
+
 .row.on .mt .mn {
   color: var(--t-row-on-time);
 }
@@ -607,18 +680,22 @@
   align-items: baseline;
   gap: var(--s5);
 }
+
 .mt .mi + .mi {
   padding-left: var(--s10);
   border-left: 1px solid var(--line-3);
 }
+
 .mt .mi em {
   font-style: normal;
   color: var(--t8);
 }
+
 .mt .mi b {
   font-weight: 600;
   color: var(--t3);
 }
+
 .mt .mi b.na {
   font-family: var(--font);
   font-weight: 400;
@@ -628,25 +705,31 @@
 .row.t-done:not(.on) .mt {
   color: var(--queue-time-done);
 }
+
 /* 数值色固定为 --t3，已完成 / 已取消的压暗需在此按档覆写。 */
 .row.t-done:not(.on) .mt .mi b,
 .row.t-cancel:not(.on) .mt .mi b {
   color: var(--queue-time-done);
 }
+
 .row.on .mt {
   color: var(--t-row-on-time);
 }
+
 .row.on .mt .mi b {
   color: var(--t-row-on-time);
 }
+
 .row.on .nm {
   font-weight: 500;
   color: var(--t-row-on);
 }
+
 .row.bad .nm {
   font-weight: 500;
   color: var(--t-row-bad-name);
 }
+
 .nm em {
   margin-left: var(--s5);
   font-style: normal;
@@ -690,6 +773,7 @@
   text-align: center;
   white-space: nowrap;
 }
+
 .row.on .unb {
   background: var(--accent);
   color: var(--on-accent);
@@ -714,16 +798,19 @@
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
+
 .rp:hover {
   color: var(--t4);
   background: var(--raise-2);
 }
+
 .rp .rchev {
   width: 8px;
   height: 8px;
   flex: 0 0 auto;
   transition: transform 140ms ease;
 }
+
 .rp .rchev.on {
   transform: rotate(180deg);
 }
@@ -742,10 +829,12 @@
   line-height: 1.45;
   color: var(--warn-body);
 }
+
 .stuck.failed {
   border-left-color: var(--bad);
   background: var(--bad-block, var(--warn-block));
 }
+
 .shead {
   display: flex;
   align-items: baseline;
@@ -753,25 +842,32 @@
   flex-wrap: wrap;
   color: var(--warn-label);
 }
+
 .shead b {
   font-weight: 600;
 }
+
 .satt {
   color: var(--warn-time);
 }
+
 .sok {
   color: var(--t6);
 }
+
 .sbad {
   color: var(--bad);
   font-weight: 600;
 }
+
 .swhy {
   color: var(--t6);
 }
+
 .sguide {
   color: var(--warn-body);
 }
+
 .sact {
   align-self: flex-start;
   margin-top: var(--s4);
@@ -784,6 +880,7 @@
   color: var(--t1);
   cursor: pointer;
 }
+
 .sact:hover {
   background: var(--raise-2);
 }
@@ -796,6 +893,7 @@
   padding-left: var(--s8);
   border-left: 1px dashed var(--line-2);
 }
+
 .hrow {
   display: flex;
   align-items: center;
@@ -811,13 +909,16 @@
   text-align: left;
   cursor: pointer;
 }
+
 .hrow:hover {
   background: var(--raise-2);
 }
+
 .hrow .dot {
   width: 4px;
   height: 4px;
 }
+
 .hsid {
   flex: 0 0 auto;
   font-family: var(--num);
@@ -825,6 +926,7 @@
   color: var(--t5);
   font-variant-numeric: tabular-nums;
 }
+
 .hat,
 .hdur,
 .hspend {
@@ -832,10 +934,12 @@
   color: var(--t7);
   font-variant-numeric: tabular-nums;
 }
+
 .hst {
   flex: 0 0 auto;
   color: var(--t5);
 }
+
 .hspend {
   margin-left: auto;
 }
@@ -845,6 +949,7 @@
   border: 1px solid var(--line-2);
   color: var(--t7);
 }
+
 .row.t-bad:not(.on) .unb {
   border-color: var(--bad-line);
   color: var(--t-row-bad-time);
@@ -866,6 +971,7 @@
   border-radius: inherit;
   background: rgba(9, 13, 24, 0.66);
 }
+
 .cardbusy::before {
   content: "";
   width: 16px;
@@ -875,11 +981,13 @@
   border-top-color: var(--accent-2);
   animation: busyspin 0.8s linear infinite;
 }
+
 @keyframes busyspin {
   to {
     transform: rotate(360deg);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .cardbusy::before {
     animation: none;
@@ -892,6 +1000,11 @@
   /* .tb 与 .mt 同字号同行高，改 .body / .mt 的行距或字号时此处定位算式要跟着改。 */
   position: absolute;
   right: var(--s10);
+  /* 待确认与状态词并排，间距与卡片其它小标签一致；高度锁在第二行，避免压到上一行。 */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  height: 14px;
   bottom: calc(
     100% - (var(--s7) + var(--f-body) * 1.25 + 5px + var(--s8) + var(--f-tiny) * 1)
   );
@@ -901,6 +1014,7 @@
   white-space: nowrap;
   color: var(--t-row-time);
 }
+
 .tb.tb-cancel {
   color: var(--violet);
 }
@@ -913,7 +1027,41 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  /* 立即执行的确认浮层贴着操作区向上展开，不改变行高。 */
+  position: relative;
 }
+
+/* 等待屏障的派单确认“立即执行”时的提示浮层。 */
+.row .rpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  width: 168px;
+  padding: var(--s10) var(--s12);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pop-bg);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  text-align: left;
+}
+
+.row .rpop em {
+  font-style: normal;
+  font-size: var(--f-tiny);
+  line-height: 1.5;
+  color: var(--t2);
+}
+
+.row .rpop-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s6);
+}
+
 .row .ract {
   display: inline-flex;
   align-items: center;
@@ -933,10 +1081,12 @@
   opacity: 0.72;
   transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
 }
+
 .row:hover .ract,
 .row .ract:focus-visible {
   opacity: 1;
 }
+
 .row .ract:hover,
 .row .ract:focus-visible {
   color: var(--t1);
@@ -949,17 +1099,20 @@
   border-color: var(--ok);
   opacity: 1;
 }
+
 .row .ract.danger {
   color: var(--bad);
   border-color: var(--bad-line);
   opacity: 1;
 }
+
 .row .ract.busy {
   color: var(--t6);
   border-color: transparent;
   cursor: default;
   opacity: 1;
 }
+
 .tb:empty {
   display: none;
 }
@@ -969,9 +1122,11 @@
   font-family: var(--font);
   font-variant-numeric: normal;
 }
+
 .row.on .tb {
   color: var(--t-row-on-time);
 }
+
 .row.bad .tb {
   color: var(--t-row-bad-time);
 }
@@ -984,21 +1139,27 @@
   background: var(--t8);
   align-self: center;
 }
+
 .dot.run {
   background: var(--accent-2);
 }
+
 .dot.warn {
   background: var(--warn);
 }
+
 .dot.bad {
   background: var(--bad);
 }
+
 .dot.done {
   background: var(--ok);
 }
+
 .dot.cancel {
   background: var(--violet);
 }
+
 .dot.idle {
   background: var(--idle);
 }
@@ -1028,9 +1189,11 @@
   text-align: center;
   cursor: pointer;
 }
+
 .more:hover {
   color: var(--t7);
 }
+
 .more b {
   font-family: var(--num);
   font-weight: 400;
@@ -1043,9 +1206,35 @@
   color: var(--bad);
   border-color: var(--bad-line);
 }
+
 .qbtn.danger:hover {
   color: var(--bad);
   border-color: var(--bad);
 }
 
 /* 确认框的遮罩与卡片样式在 styles/app.css，全局一份，本组件不重复定义。 */
+
+/* 待确认：用告警色描边，与“立即执行”的强调色区分；只提示，不阻断该行其他操作。 */
+/* 待用户确认：与状态词同级的小标签，字号跟状态词走，不再按标题行字号。 */
+.needok {
+  flex: 0 0 auto;
+  /* 靠右与状态区同侧：任务卡的待确认在右下，监工卡在第三行右端。 */
+  margin-left: auto;
+  padding: 0 var(--s4);
+  border: 1px solid var(--warn-label);
+  border-radius: var(--r-pill);
+  line-height: 12px;
+  color: var(--warn-label);
+  font-size: var(--f-tiny);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/*
+ * 状态区显示“待用户确认”时，第二行让出这一段宽度。
+ * 用 width 收窄而不是 padding-right：内边距仍在溢出的绘制范围内，压不住 flex 子项。
+ */
+.mt.st-need {
+  width: calc(100% - 76px);
+}

@@ -1,0 +1,83 @@
+/** 权限申请接口：按 `escalated` / `pending` 分两组给出待裁决项，裁决编排在 `service/guard/decision`。
+ *  只对本机开放（由路由表声明）——裁决等于批准一次越界操作，远端不能代替；本文件不写状态码、不写记录。 */
+
+import type {RouteDef} from "../RouteDef";
+import {GUARD_STATUS, GuardRequestsModel, type GuardRequest} from "../../../model/guard/GuardRequestsModel";
+import {GuardDecisionService} from "../../../service/guard/GuardDecisionService";
+import {ThreadNoService} from "../../../service/usage/ThreadNoService";
+import {MessageRenderService} from "../../../service/board/message/MessageRenderService";
+import {type BoardCtx} from "../../../service/board/BoardTypes";
+import {BoardHttp} from "../BoardHttp";
+
+export class GuardApi {
+  private static instance: GuardApi | null = null;
+
+  static of(): GuardApi {
+    return (GuardApi.instance ??= new GuardApi());
+  }
+
+  /**
+   * 对外视图。仅保留判定所需信息，命令截断到 400 字。
+   *
+   * 权限申请文本由工作进程填写，理由常包含工作进程读取过的路径（`workers/6-P1/brief.md`），
+   * 路径数组字段也按同样规则处理。两类字段统一经 {@link maskBoardText} 改写，与会话消息规则一致：
+   * 进程号不在界面展示，派单号按界面规则补充 `#` 前缀。
+   */
+  private view(rec: GuardRequest, nos?: Map<string, string>): Record<string, unknown> {
+    const text = (v: unknown): string => MessageRenderService.of().maskBoardText(String(v ?? ""), nos);
+    const paths = Array.isArray(rec.paths) ? rec.paths.map((p) => text(p)) : [];
+    return {
+      id: rec.id,
+      kind: rec.kind,
+      action: rec.action,
+      tool: rec.tool,
+      paths,
+      command: text(rec.command),
+      reason: text(rec.reason),
+      worker: rec.worker,
+      dispatch: rec.dispatch,
+      status: rec.status,
+      why: text(rec.why),
+      alternative: text(rec.alternative),
+      ask: text(rec.ask),
+      at: rec.at,
+    };
+  }
+
+  handleGuard(ctx: BoardCtx): void {
+    const rows = GuardRequestsModel.of().readGuardRequests(ctx.opts.root);
+    const nos = ThreadNoService.of().dispatchNoTable(ctx.opts.root);
+    BoardHttp.of().sendJson(ctx, {
+      // 已补充理由、等待监工处理。无理由的申请不显示：用户缺少判断依据。
+      pending: rows.filter((r) => r.status === GUARD_STATUS.open && r.reason.trim() !== "").map((r) => GuardApi.of().view(r, nos)),
+      // 监工无法判定，等待用户裁决。
+      escalated: rows.filter((r) => r.status === GUARD_STATUS.escalated).map((r) => GuardApi.of().view(r, nos)),
+    });
+  }
+
+  // 用户裁决：批准仅对本次动作有效，与监工批准具有同等效力。
+  handleGuardDecision(ctx: BoardCtx): void {
+    const body = (ctx.body ?? {}) as { id?: string; verdict?: string; why?: string; alternative?: string };
+    BoardHttp.of().sendJson(ctx, {ok: true, ...GuardDecisionService.of().decideAsUser(ctx.opts.root, body)});
+  }
+}
+
+
+// 路由表项：路径与准入条件集中在文件末尾，分发表的顺序由 http.ts 的 boardRoutes 决定。
+export const handleGuardRoute: RouteDef = {
+  path: "/api/guard",
+  exact: true,
+  method: "GET",
+  localOnly: "all",
+  handler: GuardApi.of().handleGuard
+};
+
+export const handleGuardDecisionRoute: RouteDef = {
+  path: "/api/guard/decision",
+  exact: true,
+  method: "POST",
+  localOnly: "all",
+  body: "prose",
+  empty: "reject",
+  handler: GuardApi.of().handleGuardDecision
+};

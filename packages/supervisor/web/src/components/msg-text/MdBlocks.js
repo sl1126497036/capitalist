@@ -5,16 +5,16 @@
  * 无需递归解析。
  */
 
-import { defineComponent, h } from "vue";
+import {defineComponent, h} from "vue";
 import MdLine from "./MdLine.js";
 
 export default defineComponent({
   name: "MdBlocks",
   props: {
-    blocks: { type: Array, default: () => [] },
-    entry: { type: Function, default: null },
-    activeRef: { type: String, default: "" },
-    onRef: { type: Function, default: null },
+    blocks: {type: Array, default: () => []},
+    entry: {type: Function, default: null},
+    activeRef: {type: String, default: ""},
+    onRef: {type: Function, default: null},
   },
   setup(props) {
     const line = (inlines, key) =>
@@ -33,37 +33,37 @@ export default defineComponent({
         switch (b.t) {
           case "h":
             out.push(
-              h("div", { key, class: ["md-h", `md-h${b.level}`] }, [line(b.inlines, `${key}-l`)]),
+              h("div", {key, class: ["md-h", `md-h${b.level}`]}, [line(b.inlines, `${key}-l`)]),
             );
             break;
           case "ul":
           case "ol": {
             const items = (b.items || []).map((it, j) =>
-              h("li", { key: `${key}-${j}` }, [line(it.inlines, `${key}-${j}-l`)]),
+              h("li", {key: `${key}-${j}`}, [line(it.inlines, `${key}-${j}-l`)]),
             );
             out.push(
               b.t === "ul"
-                ? h("ul", { key, class: "md-ul" }, items)
-                : h("ol", { key, class: "md-ol", start: b.start || 1 }, items),
+                ? h("ul", {key, class: "md-ul"}, items)
+                : h("ol", {key, class: "md-ol", start: b.start || 1}, items),
             );
             break;
           }
           case "quote":
-            out.push(h("blockquote", { key, class: "md-quote" }, [line(b.inlines, `${key}-l`)]));
+            out.push(h("blockquote", {key, class: "md-quote"}, [line(b.inlines, `${key}-l`)]));
             break;
           case "code":
             out.push(
-              h("pre", { key, class: "md-pre" }, [
-                h("code", { class: b.lang ? `lang-${b.lang}` : "" }, b.text),
+              h("pre", {key, class: "md-pre"}, [
+                h("code", {class: b.lang ? `lang-${b.lang}` : ""}, b.text),
               ]),
             );
             break;
           case "hr":
-            out.push(h("hr", { key, class: "md-hr" }));
+            out.push(h("hr", {key, class: "md-hr"}));
             break;
           case "p":
           default:
-            out.push(h("div", { key, class: "md-p" }, [line(b.inlines, `${key}-l`)]));
+            out.push(h("div", {key, class: "md-p"}, [line(b.inlines, `${key}-l`)]));
         }
       });
       return out;

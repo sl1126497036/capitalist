@@ -2,7 +2,7 @@
 <span class="mbar" role="group" :aria-label="t('监工指标')">
   <!--
     中间信息作为一个整体参与收缩：内部每格保持完整宽度，宽度不够时由外层容器从右往左
-    整格隐藏。逐格压缩会把每格截成“排… C”，既读不出值，也看不出缺少哪一项。
+    整格隐藏。逐格压缩会将每格截成“排… C”，既读不出值，也看不出缺少哪一项。
   -->
   <span class="mdata">
   <span class="mcell mcell-model">
@@ -41,14 +41,14 @@
 
   <span v-if="note" class="mnote" :class="{ bad: noteBad }" role="status">{{ note }}</span>
 
-  <slot name="end" />
+  <slot name="end"/>
   </span>
 
   <span class="macts">
     <button
       type="button"
-      class="mbtn"
-      :class="{ warn: paused }"
+      class="mact warn"
+      :class="{ on: paused }"
       :disabled="busy || Boolean(pausePending)"
       :aria-busy="pausePending ? 'true' : 'false'"
       @click="togglePause"
@@ -57,7 +57,7 @@
     </button>
     <button
       type="button"
-      class="mbtn"
+      class="mact"
       :disabled="busy"
       @click="restartSupervisor"
     >
@@ -65,7 +65,7 @@
     </button>
     <button
       type="button"
-      class="mbtn danger"
+      class="mact bad"
       :disabled="busy"
       @click="shutdown"
     >
@@ -73,7 +73,7 @@
     </button>
     <button
       type="button"
-      class="mbtn"
+      class="mact"
       :disabled="busy"
       @click="newSession"
     >
@@ -102,7 +102,7 @@
     </div>
   </Teleport>
 
-  <!-- 弹层用 fixed 定位：.chead / .chat 都有 overflow:hidden，放里面会被裁。 -->
+  <!-- 弹层用 fixed 定位：.chead / .chat 均有 overflow:hidden，放里面会被裁。 -->
   <div
     v-if="modelOpen"
     class="mpick"
@@ -119,7 +119,7 @@
       <div v-if="modelLoading" class="mpickempty">{{ t("宿主模型读取中…") }}</div>
       <template v-else>
         <!-- 默认模型不在清单里时才补一行。 -->
-        <!-- 宿主默认有具体模型名时直接按模型列出，不再出现抽象的“宿主默认”行；清单里有的走下面的循环。 -->
+        <!-- 宿主默认有具体模型名时直接按模型列出，不再出现抽象的“宿主默认”行；清单里已有的由下方循环渲染。 -->
         <button
           v-if="hostDefault && !hostModels.includes(hostDefault)"
           class="mpickrow"
@@ -146,7 +146,7 @@
         <div v-if="modelNote" class="mpickempty">{{ modelNote }}</div>
       </template>
     </div>
-    <!-- 切换在途时铺满面板：请求回来才撤，点完立即有反馈。 -->
+    <!-- 切换进行中时铺满面板：请求回来才撤，点完立即有反馈。 -->
     <div v-if="modelBusy !== null" class="mpick-busy" role="status" aria-live="polite">
       <span class="mpick-spin" aria-hidden="true"></span>
       {{ t("切换中…") }}
@@ -177,7 +177,9 @@
       />
       <button class="concstep" type="button" :disabled="busy" @click.stop="stepConc(1)">＋</button>
     </div>
-    <div v-if="concInvalid" class="mpickempty">{{ concVal.trim() === "" ? t("请填写并行度数字") : t("并行度需要正整数") }}</div>
+    <div v-if="concInvalid" class="mpickempty">{{
+        concVal.trim() === "" ? t("请填写并行度数字") : t("并行度需要正整数")
+      }}</div>
     <div class="mpacts">
       <button class="mbtn" type="button" @click.stop="concOpen = false">{{ t("取消") }}</button>
       <button class="mbtn" type="button" :disabled="concInvalid || busy" @click.stop="submitConc">

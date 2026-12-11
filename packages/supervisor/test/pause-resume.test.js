@@ -1,30 +1,38 @@
+/** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
+
 /**
  * 暂停调度与恢复调度：同一入口覆盖全部未结派单，恢复后按原状态继续。
  *
- * 与 `pause-dispatch.test.js` 的分工：那份守单张标记与看板分档，这份守调度级动作，
+ * 与 `pause-dispatch.test.js` 的分工：前者验证单张标记与看板分档，本文件验证调度级动作，
  * 重点是“运行中退回排队、待重派与排队都能一次恢复”。
  */
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { mkdtempSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const {mkdtempSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
 
-const capitalist = require("../dist/core/record/supervisor");
-const pause = require("../dist/core/record/pause");
-const { createTaskRoot } = require("../dist/core/policy/init");
-const board = require("../dist/supervisor/board");
-
+const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
+const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
+const {DispatchTreeRules} = require("../dist/model/rules/DispatchTreeRules.js");
+const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {NewDispatchModel} = require("../dist/model/dispatch/NewDispatchModel.js");
+const {ReviewService} = require("../dist/service/loop/ReviewService.js");
+const {PauseModel} = require("../dist/model/record/PauseModel.js");
+const {PauseService} = require("../dist/service/loop/PauseService.js");
+const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
+const {ThreadsService} = require("../dist/service/board/thread/ThreadsService.js");
+const {CommandRouterService} = require("../dist/service/board/command/CommandRouterService.js");
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-pause-resume-"));
-  createTaskRoot({ target: "暂停恢复", policySpec: "minimal", root });
+  RootInitModel.of().createTaskRoot({target: "暂停恢复", policySpec: "minimal", root});
   return root;
 }
 
-/** 造一张派单；进程记录单独用 worker() 挂。 */
+/** 创建一张派单；进程记录单独用 worker() 挂接。 */
 function put(root, id, extra = {}) {
-  capitalist.appendDispatch(root, {
+  DispatchWriteModel.of().appendDispatch(root, {
     id,
     at: new Date(Date.now() - 60_000).toISOString(),
     stage: "S1",
@@ -37,7 +45,7 @@ function put(root, id, extra = {}) {
 
 /** 挂一条工作进程记录；`pid` 用于“进程未退出”的判定。 */
 function worker(root, id, dispatch, status, pid = 0) {
-  capitalist.registerWorker(root, {
+  WorkersModel.of().registerWorker(root, {
     id,
     host: "generic",
     pid,
@@ -53,22 +61,22 @@ function worker(root, id, dispatch, status, pid = 0) {
   });
 }
 
-const rowOf = (root, id) => capitalist.readDispatches(root).find((d) => d.id === id);
+const rowOf = (root, id) => DispatchReadsModel.of().readDispatches(root).find((d) => d.id === id);
 
 test("暂停调度：运行中退回排队并记住原态，待重派与排队各自标记", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
-  put(root, "D-retry", { worker: "W-retry" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
+  put(root, "D-retry", {worker: "W-retry"});
   put(root, "D-queue", {});
-  put(root, "D-report", { status: "reported", worker: "W-report" });
+  put(root, "D-report", {status: "reported", worker: "W-report"});
   worker(root, "W-run", "D-run", "running");
   worker(root, "W-retry", "D-retry", "exited");
   worker(root, "W-report", "D-report", "exited");
 
-  const marks = pause.pauseAll(root, "board", "测试暂停");
+  const marks = PauseService.of().pauseAll(root, "board", "测试暂停");
 
   assert.strictEqual(marks.marked, 4);
-  assert.deepStrictEqual(marks.origins, { running: 1, retry: 1, queued: 1, review: 1 });
+  assert.deepStrictEqual(marks.origins, {running: 1, retry: 1, queued: 1, review: 1});
 
   const run = rowOf(root, "D-run");
   assert.strictEqual(run.status, "open", "claimed 必须退回 open，否则回收会判成进程丢失");
@@ -79,26 +87,26 @@ test("暂停调度：运行中退回排队并记住原态，待重派与排队�
   assert.strictEqual(rowOf(root, "D-retry").paused_from, "retry");
   assert.strictEqual(rowOf(root, "D-queue").paused_from, "queued");
   const report = rowOf(root, "D-report");
-  assert.strictEqual(report.status, "reported", "等裁决的单保持状态，恢复后仍等裁决");
+  assert.strictEqual(report.status, "reported", "等裁决的派单保持状态，恢复后仍等裁决");
   assert.strictEqual(report.paused_from, "review");
 
-  assert.ok(pause.readPause(root), "暂停文件与派单标记必须同时成立");
+  assert.ok(PauseModel.of().readPause(root), "暂停文件与派单标记必须同时成立");
 });
 
-test("恢复调度：标记全清，运行中的单回到可领取状态", () => {
+test("恢复调度：标记全清，运行中的派单回到可领取状态", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   put(root, "D-queue", {});
   worker(root, "W-run", "D-run", "running");
 
-  pause.pauseAll(root, "board", "测试");
-  assert.strictEqual(capitalist.firstOpenDispatch(root), undefined, "暂停期间不出现在可领取队列");
+  PauseService.of().pauseAll(root, "board", "测试");
+  assert.strictEqual(DispatchTreeRules.of().firstOpenDispatch(root), undefined, "暂停期间不出现在可领取队列");
 
-  const outcome = pause.resumeAll(root, "board");
+  const outcome = PauseService.of().resumeAll(root, "board");
   assert.strictEqual(outcome.ok, true);
   assert.strictEqual(outcome.cleared, 2);
   assert.strictEqual(outcome.kept.length, 0);
-  assert.strictEqual(pause.readPause(root), null);
+  assert.strictEqual(PauseModel.of().readPause(root), null);
 
   for (const id of ["D-run", "D-queue"]) {
     const d = rowOf(root, id);
@@ -106,64 +114,64 @@ test("恢复调度：标记全清，运行中的单回到可领取状态", () =>
     assert.strictEqual(d.paused_from, undefined);
     assert.strictEqual(d.status, "open");
   }
-  assert.ok(capitalist.firstOpenDispatch(root), "恢复后重新进入调度");
+  assert.ok(DispatchTreeRules.of().firstOpenDispatch(root), "恢复后重新进入调度");
 });
 
 test("暂停期间不推进等确认与待裁决：到点也不结算", () => {
   const root = sandbox();
   const past = new Date(Date.now() - 60_000).toISOString();
-  put(root, "D-review", { status: "review", review_until: past });
-  put(root, "D-reported", { status: "reported", reported_at: past });
+  put(root, "D-review", {status: "review", review_until: past});
+  put(root, "D-reported", {status: "reported", reported_at: past});
 
-  pause.pauseAll(root, "board", "测试");
-  assert.deepStrictEqual(capitalist.sweepReviews(root), []);
-  assert.deepStrictEqual(capitalist.sweepReported(root), []);
+  PauseService.of().pauseAll(root, "board", "测试");
+  assert.deepStrictEqual(ReviewService.of().sweepReviews(root), []);
+  assert.deepStrictEqual(DispatchWriteModel.of().sweepReported(root), {reopened: [], capped: []});
   assert.strictEqual(rowOf(root, "D-review").status, "review");
   assert.strictEqual(rowOf(root, "D-reported").status, "reported");
 });
 
-test("终态不随恢复复活：暂停期间取消的单恢复后仍是 closed", () => {
+test("终态不随恢复复活：暂停期间取消的单恢复后仍是 canceled", () => {
   const root = sandbox();
   put(root, "D-a", {});
-  pause.pauseAll(root, "board", "测试");
+  PauseService.of().pauseAll(root, "board", "测试");
 
-  assert.ok(capitalist.closeDispatch(root, "D-a", "用户取消"));
-  const outcome = pause.resumeAll(root, "user");
+  assert.ok(DispatchWriteModel.of().cancelDispatch(root, "D-a", "用户取消"));
+  const outcome = PauseService.of().resumeAll(root, "user");
   assert.strictEqual(outcome.ok, true);
 
   const d = rowOf(root, "D-a");
-  assert.strictEqual(d.status, "closed");
-  assert.strictEqual(d.paused_at, undefined, "取消时顺手清标记，不留脏数据");
-  assert.strictEqual(capitalist.wakeDispatch(root, "D-a"), null, "终态不接受唤醒");
+  assert.strictEqual(d.status, "canceled");
+  assert.strictEqual(d.paused_at, undefined, "取消时一并清除标记，不留脏数据");
+  assert.strictEqual(DispatchWriteModel.of().wakeDispatch(root, "D-a"), null, "终态不接受唤醒");
 });
 
-test("进程未退出时保留暂停：恢复会与残留进程双跑", () => {
+test("进程未退出时保留暂停：恢复会与残留进程重复执行", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   /* 用当前进程的 pid：判活为真，模拟“终止未确认”的残留进程。 */
   worker(root, "W-run", "D-run", "exited", process.pid);
 
-  pause.pauseAll(root, "board", "测试");
-  const outcome = pause.resumeAll(root, "board");
+  PauseService.of().pauseAll(root, "board", "测试");
+  const outcome = PauseService.of().resumeAll(root, "board");
 
   assert.strictEqual(outcome.cleared, 0);
   assert.strictEqual(outcome.kept.length, 1);
   assert.match(outcome.kept[0].reason, /进程未退出/);
   const d = rowOf(root, "D-run");
-  assert.ok(d.paused_at, "进程还在跑的单必须保持暂停");
+  assert.ok(d.paused_at, "仍在运行的派单必须保持暂停");
   assert.match(String(d.paused_reason), /进程未退出/);
 });
 
-test("看板：运行中的单暂停后显示暂停中，不再显示待重派", () => {
+test("看板：运行中的派单暂停后显示暂停中，不再显示待重派", () => {
   const root = sandbox();
-  put(root, "D-run", { status: "claimed", worker: "W-run" });
+  put(root, "D-run", {status: "claimed", worker: "W-run"});
   worker(root, "W-run", "D-run", "running");
 
-  pause.pauseAll(root, "board", "测试");
-  /* 暂停动作会停进程；这里补上进程已退出的记录，复现界面看到的组合。 */
-  capitalist.saveWorker(root, { ...capitalist.loadWorker(root, "W-run"), status: "exited" });
+  PauseService.of().pauseAll(root, "board", "测试");
+  /* 暂停动作会停止进程；这里补充进程已退出的记录，复现界面看到的状态组合。 */
+  WorkersModel.of().saveWorker(root, {...WorkersModel.of().loadWorker(root, "W-run"), status: "exited"});
 
-  const t = board.buildThreads(root).find((x) => x.dispatch === "D-run");
+  const t = ThreadsService.of().buildThreads(root).find((x) => x.dispatch === "D-run");
   assert.ok(t);
   assert.strictEqual(t.status, "paused", "进程行也要先判暂停");
 });
@@ -171,21 +179,21 @@ test("看板：运行中的单暂停后显示暂停中，不再显示待重派",
 test("看板唤醒动作属于允许的动作：不再返回未知动作", () => {
   const root = sandbox();
   put(root, "D-a", {});
-  capitalist.holdDispatch(root, "D-a", "startup", "测试");
+  DispatchWriteModel.of().holdDispatch(root, "D-a", "startup", "测试");
 
-  const r = board.runCommand(root, { action: "wake", id: "D-a" });
-  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const r = CommandRouterService.of().runCommand(root, {action: "wake", id: "D-a"});
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.strictEqual(rowOf(root, "D-a").paused_at, undefined);
 });
 
 test("等确认的单恢复后计时顺延，不因暂停被判超时", () => {
   const root = sandbox();
-  const { readFileSync, writeFileSync } = require("node:fs");
+  const {readFileSync, writeFileSync} = require("node:fs");
   const expired = new Date(Date.now() - 60_000).toISOString();
-  put(root, "D-review", { status: "review", review_until: expired });
-  pause.pauseAll(root, "board", "测试");
+  put(root, "D-review", {status: "review", review_until: expired});
+  PauseService.of().pauseAll(root, "board", "测试");
 
-  /* 把暂停时刻改到 30 分钟前：模拟长时间暂停，此时 review_until 早就过了。 */
+  /* 将暂停时刻改到 30 分钟前：模拟长时间暂停，此时 review_until 早已过期。 */
   const file = join(root, ".capitalist", "inbox", "dispatch.jsonl");
   const rows = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   for (const r of rows) {
@@ -193,78 +201,97 @@ test("等确认的单恢复后计时顺延，不因暂停被判超时", () => {
   }
   writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
 
-  pause.resumeAll(root, "board");
+  PauseService.of().resumeAll(root, "board");
   const d = rowOf(root, "D-review");
   assert.ok(Date.parse(String(d.review_until)) > Date.now(), "恢复后应还有剩余确认时间");
-  assert.deepStrictEqual(capitalist.sweepReviews(root), [], "恢复瞬间不该被判超时");
+  assert.deepStrictEqual(ReviewService.of().sweepReviews(root), [], "恢复瞬间不应被判超时");
 });
 
-test("全局暂停期间点名唤醒的单不会被下一轮补标记覆盖", () => {
+test("全局暂停期间点名唤醒的派单不会被下一轮补充标记覆盖", () => {
   const root = sandbox();
   put(root, "D-a", {});
   put(root, "D-b", {});
 
-  const paused = pause.pauseAll(root, "board", "测试");
-  assert.ok(capitalist.wakeDispatch(root, "D-a"), "点名唤醒成功");
+  const paused = PauseService.of().pauseAll(root, "board", "测试");
+  assert.ok(DispatchWriteModel.of().wakeDispatch(root, "D-a"), "点名唤醒成功");
   assert.strictEqual(rowOf(root, "D-a").paused_at, undefined);
 
-  /* 主循环每轮补标记：默认设置下会再标一次，wake_at 晚于暂停时刻的单必须跳过。 */
-  pause.pauseLiveDispatches(root, "supervisor", "测试", paused.at);
-  assert.strictEqual(rowOf(root, "D-a").paused_at, undefined, "唤醒后不该被标回去");
-  assert.ok(rowOf(root, "D-b").paused_at, "其余单保持暂停");
+  /* 主循环每轮补充标记：默认设置下会再标一次，wake_at 晚于暂停时刻的派单必须跳过。 */
+  PauseModel.of().pauseLiveDispatches(root, "supervisor", "测试", {since: paused.at});
+  assert.strictEqual(rowOf(root, "D-a").paused_at, undefined, "唤醒后不应被重新标记");
+  assert.ok(rowOf(root, "D-b").paused_at, "其余派单保持暂停");
 });
 
-test("排空式停止的门闩与用户暂停分开：不冻结在途派单", () => {
+test("排空式停止的门闩与用户暂停分开：不冻结进行中派单", () => {
   const root = sandbox();
   put(root, "D-a", {});
-  const gate = pause.setPauseGate(root, "supervisor", "停止请求", true);
+  const gate = PauseModel.of().setPauseGate(root, "supervisor", "停止请求", true);
   assert.strictEqual(gate.drain, true);
 
-  const rec = pause.readPause(root);
-  assert.strictEqual(rec?.drain, true, "drain 要落盘，监工每轮据此跳过停进程");
+  const rec = PauseModel.of().readPause(root);
+  assert.strictEqual(rec?.drain, true, "drain 要落盘，监工每轮据此跳过停止动作");
   assert.strictEqual(rowOf(root, "D-a").paused_at, undefined, "排空停止只挡新派单，不打暂停标记");
 });
 
-test("排空式停止不冻在途：pauseRun 遇到 drain 门闩直接返回", () => {
+test("排空式停止不冻结进行中派单：pauseRun 遇到 drain 门闩直接返回", () => {
   const root = sandbox();
-  put(root, "D-a", { status: "claimed", worker: "W-a" });
+  put(root, "D-a", {status: "claimed", worker: "W-a"});
   worker(root, "W-a", "D-a", "running", 0);
 
-  const gate = pause.setPauseGate(root, "supervisor", "停止请求", true);
-  require("../dist/supervisor/loop").__testing.pauseRun(root, gate, () => {});
+  const gate = PauseModel.of().setPauseGate(root, "supervisor", "停止请求", true);
+  require("../dist/service/loop/LoopTestHooks.js").__testing.pauseRun(root, gate, () => {
+  });
 
-  assert.strictEqual(capitalist.loadWorker(root, "W-a").status, "running", "排空停止不该停进程");
+  assert.strictEqual(WorkersModel.of().loadWorker(root, "W-a").status, "running", "排空停止不应停止进程");
   assert.strictEqual(rowOf(root, "D-a").status, "claimed");
-  assert.strictEqual(rowOf(root, "D-a").paused_at, undefined, "也不该打暂停标记");
+  assert.strictEqual(rowOf(root, "D-a").paused_at, undefined, "也不应打暂停标记");
 });
 
-test("空任务根不写暂停文件：没有可暂停的派单", () => {
+test("空档期暂停同样落门闩：没有未结派单也要挡住下一个派单", () => {
   const root = sandbox();
-  const r = pause.pauseAll(root, "startup", "测试");
-  assert.strictEqual(r.written, false);
-  assert.strictEqual(r.marked, 0);
-  assert.strictEqual(pause.readPause(root), null, "新任务根不该一启动就落 paused");
+  const r = PauseService.of().pauseAll(root, "board", "空档期点暂停");
+  assert.strictEqual(r.marked, 0, "没有可打标记的派单");
+  assert.strictEqual(r.phase, "idle", "答复按“已暂停、当前无未结派单”作答");
+  assert.ok(PauseModel.of().readPause(root), "门闩必须落盘，否则之后新建的派单直接开跑");
 });
 
-test("已暂停但单据都已结束时，重复暂停如实报告仍在暂停态", () => {
+test("空档期暂停后新建的派单先以暂停态入列，不直接开跑", () => {
+  const root = sandbox();
+  PauseService.of().pauseAll(root, "board", "空档期点暂停");
+  // 监工复查收工时补派的一单：建单只有 commitDispatch 一个入口，落盘即带暂停标记。
+  NewDispatchModel.of().commitDispatch(root, {
+    id: "98-1",
+    at: new Date().toISOString(),
+    stage: "S1",
+    shard: "98-1",
+    action: "补派",
+    status: "open",
+  });
+
+  const row = rowOf(root, "98-1");
+  assert.ok(row.paused_at, "暂停期间建的派单要带暂停标记");
+  assert.strictEqual(row.paused_from, "queued", "来源是排队，恢复后按原序调度");
+});
+
+test("已暂停但派单都已结束时，重复暂停如实报告仍在暂停态", () => {
   const root = sandbox();
   put(root, "D-a", {});
-  pause.pauseAll(root, "board", "测试");
-  capitalist.closeDispatch(root, "D-a", "用户取消");
+  PauseService.of().pauseAll(root, "board", "测试");
+  DispatchWriteModel.of().cancelDispatch(root, "D-a", "用户取消");
 
-  const again = pause.pauseAll(root, "board", "测试");
-  assert.strictEqual(again.written, true, "文件还在，不能报成未写");
-  assert.ok(pause.readPause(root));
+  const again = PauseService.of().pauseAll(root, "board", "测试");
+  assert.strictEqual(again.phase, "again", "文件还在就不能报告为未暂停");
+  assert.ok(PauseModel.of().readPause(root));
 });
 
 test("手工删除暂停文件后，主循环兜底清除标记", () => {
   const root = sandbox();
   put(root, "D-a", {});
-  pause.pauseAll(root, "board", "测试");
+  PauseService.of().pauseAll(root, "board", "测试");
   /* 用户按帮助里的办法直接删文件，不经过 resume。 */
-  require("node:fs").unlinkSync(pause.pausePath(root));
+  require("node:fs").unlinkSync(PauseModel.of().pausePath(root));
 
-  const cleared = pause.resumeDanglingMarks(root, "supervisor");
+  const cleared = PauseService.of().resumeDanglingMarks(root, "supervisor");
   assert.strictEqual(cleared, 1);
   assert.strictEqual(rowOf(root, "D-a").paused_at, undefined);
 });
