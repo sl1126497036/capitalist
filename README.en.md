@@ -233,39 +233,46 @@ work. The hook only covers agent sessions that have it installed, and redlines o
 
 ```
 packages/supervisor/    npm package: engine, host implementations, CLI, installer
-  src/kernel/           dependency-free helpers: text, time, base types
+  src/kernel/           dependency-free helpers: text, time, JSON, HTTP
   src/domain/           business concepts: one directory per concept; file position defines the role
-    dispatch/           title derivation for a dispatch
-    ask/                which session a question belongs to
-    worker/             process primitives and liveness probing
-    tree/               tree merging and group projection
-  src/model/            data and rules: records, dispatch, guard, messages, platform
-    record/             on-disk protocol, task root state, ledger, paths, file locks
-    dispatch/           dispatch queue, tree rebuild, inbox, preemption
-    policy/             guard loading, redline checks, task root creation
-    guard/              permissions, quotas, context window, local boundaries
-    message/            messages, attachments, channel state
-    platform/           HTTP, launcher channel, auto-adoption
-  src/adapter/          host differences: interface, registry, dispatch; install/ installer
+    dispatch/            title generation rules for a dispatch
+    ask/                 which session a question belongs to
+    worker/              process primitives and liveness checks
+    tree/                tree grouping and group-view projection
+  src/model/            data and rules: records, dispatch, guards, messages, platform
+    record/              on-disk format, task root state, ledger, paths, file locks
+    dispatch/            dispatch queue, tree rebuild, directive delivery, takeover, preemption
+    policy/              guard loading, redline checks, task root creation
+    rules/               cross-cutting rules: prerequisites, permissions, local boundaries, directive references
+    guard/               permissions, quotas, context window, local boundaries
+    message/             messages, attachments, channel state
+    platform/            HTTP, worker launch channel, auto-adoption
+    context/             paths for reload and resume plans
+    usage/               model usage log scanning
+  src/adapter/          host and board differences: interface, registry, dispatch; install/ installer
   src/api/              entry points: cli/ command line, board/ board routes and SSE
   src/service/          orchestration
-    board/              board: thread / message / chat / command / view
-    loop/               supervisor scheduling: phases, actions, failure handling, worker launch
-    judge/              verdicts, lane assignment, model policy
-    usage/              usage, cost, task numbering and titles
-    context/            reload context, project memory, terms
-    channel/            model calls, directive channel, subprocess tokens
-    worker/             worker logs, stuck detection, teardown
+    board/               board: thread / message / chat / command / view
+    loop/                supervisor scheduling: phases, actions, failure handling, worker teardown and reaping
+    judge/               verdicts, session rotation and resumption, model policy
+    worker/              worker launch and termination, logs, stuck detection, wrap-up
+    usage/               usage, cost, task numbering and titles
+    context/             reload context, project memory, terms
+    channel/             model calls, directive channel, subprocess tokens
+    guard/               guard adjudication
+    bootstrap/           migrations and task root creation
+    platform/            auto-adoption
   policies/             built-in guards: minimal
 skill/                  agent manual (installed into each host's skills directory)
+web/                    board frontend source (built into dist/board-web)
 ```
 
 New code goes under `src/domain/`. Inside a concept directory the file's position defines its role: `Types` holds
 entities and contracts; `Rules` makes decisions only and has no access to files, processes or runtime state;
 `Store` is the only place that reads and writes that concept's state; `Usecase` only orchestrates; `View` only
 projects. `src/model` and `src/service` are legacy areas: code may move out of them, not into them. Position
-boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; there is no
-exemption list.
+boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; legacy
+exceptions are listed per entry in `test/structure.whitelist.json`.
 
 ### License
 

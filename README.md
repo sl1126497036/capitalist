@@ -202,34 +202,41 @@ agent 会话。
 
 ```
 packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
-  src/kernel/           无依赖的小工具：文本、时间、基础类型
+  src/kernel/           无依赖的基础工具：文本、时间、JSON、HTTP
   src/domain/           业务概念：一个概念一个目录，文件位置决定职责
-    dispatch/           派单标题的取值链
-    ask/                问题归属判定
-    worker/             进程原语与判活的取数
-    tree/               任务树的归并与组投影
+    dispatch/           派单标题的生成规则
+    ask/                提问归属会话的判定
+    worker/             工作进程的操作原语与存活判定
+    tree/               任务树的归组与组视图投影
   src/model/            数据与规则：记录、派单、守卫、消息、平台接口
-    record/             落盘协议、任务根状态、台账、路径、文件锁
-    dispatch/           派单队列、树重建、收件箱、预占
+    record/             落盘格式、任务根状态、台账、路径、文件锁
+    dispatch/           派单队列、树重建、指令追加与投递、接管、预占
     policy/             守卫加载、红线检查、任务根创建
+    rules/              跨域判定规则：前置依赖、权限、本机边界、指令引用
     guard/              权限、配额、上下文窗口、本机边界
     message/            消息、附件、通道状态
-    platform/           HTTP、启动器通道、自动纳管
-  src/adapter/          宿主差异：接口、注册表与分派；install/ 安装器
+    platform/           HTTP、工作进程启动通道、自动纳管
+    context/            重载与恢复计划的路径
+    usage/              模型用量日志扫描
+  src/adapter/          宿主与看板差异：接口、注册表与分派；install/ 安装器
   src/api/              入口：cli/ 命令行，board/ 看板路由与 SSE
   src/service/          业务编排
     board/              看板：thread / message / chat / command / view 五个子域
-    loop/               监工调度：阶段、动作、失败处理、工作进程拉起
-    judge/              申报裁决、车道分配、模型策略
+    loop/               监工调度：阶段、动作、失败处理、进程终止与回收
+    judge/              申报裁决、会话换代与续接、模型策略
+    worker/             工作进程拉起与终止、日志、卡点、收尾
     usage/              用量、成本、任务编号与标题
     context/            重载上下文、项目记忆、术语
     channel/            模型调用、指令通道、子进程令牌
-    worker/             工作进程日志、卡点、收尾
+    guard/              守卫判定
+    bootstrap/          数据迁移与任务根创建
+    platform/           自动纳管
   policies/             内置守卫：minimal
 skill/                  agent 手册（安装到各宿主的 skills 目录）
+web/                    看板前端源码（构建产物进 dist/board-web）
 ```
 
-`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service` 属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js` 检查，不设豁免名单。
+`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service` 属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js` 检查；个别遗留文件按条目登记在 `test/structure.whitelist.json`。
 
 ### 许可证
 
