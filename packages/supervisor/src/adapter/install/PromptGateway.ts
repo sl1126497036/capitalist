@@ -135,7 +135,7 @@ export class PromptGateway {
     // 缩进统一两格：标题、版本行、选项、输入提示同基准。
     const lines: string[] = ["", BANNER, ""];
     if (VERSION) lines.push(`  capitalist ${VERSION}`);
-    lines.push("", `  选择要${verb}的宿主（可多选，编号以空格、逗号、中文逗号或顿号分隔）`, "");
+    lines.push("", `  选择要${verb}的宿主（可多选，编号以英文逗号分隔）`, "");
     // 标签按最大宽度加 2 补齐，最短与最长标签同标记至少隔 4 个空格，标记列保持对齐。
     const labelWidth = Math.max(...AGENT_GROUPS.map((group) => group.label.length));
     AGENT_GROUPS.forEach((group, index) => {
@@ -150,7 +150,7 @@ export class PromptGateway {
     const rl = createInterface({input: process.stdin, output: process.stdout});
     try {
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const raw = await rl.question(`  请输入编号 [0-${AGENT_GROUPS.length + 1}]，或输入 all / 全部 全选、0 / q / quit / 取消 退出：`);
+        const raw = await rl.question(`  请输入编号 [0-${AGENT_GROUPS.length + 1}]：`);
         const picked = PromptGateway.of().parseSelection(raw);
         if (picked.kind === "cancel") return null;
         if (picked.kind === "agents") return picked.ids;
