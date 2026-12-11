@@ -1,5 +1,5 @@
 /** T6：待命。任务已完成、无进行中环节时不评估门槛、不重读守卫、不派单、不记录调度轮次，仅刷新心跳与看板服务；
- *  进程保持在线，等待用户派单，不自行退出。面板指令仍需消费——用户点击“派单”时无其他调度方处理。 */
+ *  进程保持在线，等待用户派单，不自行退出。面板指令仍需消费：用户点击“派单”时无其他调度方处理。 */
 
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
@@ -20,7 +20,7 @@ export class StandbyPhase {
   async run(ctx: TickContext): Promise<TickOutcome> {
     const rt = ctx.rt;
     const state = ctx.state;
-    // T5 已保证 state 非空；本阶段保留同一分支形状，避免将“状态为空”当成待命。
+    // T5 已保证 state 非空；本阶段保留同一分支形状，避免将“状态为空”视为待命。
     if (!state) return {kind: "next"};
     if (!LoopQueriesService.of().hasPendingWork(rt.root, state)) {
       if (!rt.standby) {

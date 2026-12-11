@@ -53,7 +53,7 @@ function targetOf(from, spec) {
 
 /**
  * 白名单条目的三条不变量：键不重复、带批次、理由不少于 8 个字。
- * 无主的豁免会让“只减不增”失去复核入口，所以在每条规则里先校验。
+ * 无主的豁免会使“只减不增”失去复核入口，因此在每条规则中先校验。
  */
 function assertEntries(label, entries, keyOf) {
   const seen = new Set();
@@ -102,7 +102,7 @@ test("规则2：core 不引用上层目录", () => {
 test("规则3：board 子模块不引用入口 index", () => {
   /*
    * 子域按业务分了子目录，入口文件与各子域 index 都可能被反向引用。
-   * 一旦子模块引用入口，入口再装子模块就成环；共用部分应下沉到同级模块。
+   * 子模块一旦引用入口，入口再装载子模块便形成环；共用部分应下沉至同级模块。
    */
   const dirs = [join(SRC, "service", "board"), join(SRC, "api", "board")];
   const offenders = [];
@@ -233,7 +233,7 @@ test("规则9：消息身份不手拼过程块 id", () => {
   /*
    * 过程块（思考、工具、输出分块、引擎日志）不是消息，不应有消息编号。
    * 早先这些块直接写 `id: `${worker.id}#think-0``，前端将此 id 作为引用编号显示，
-   * 引用框里就出现 `#19-P3#think-0`、`#19-P4#16`，引用出去后无法回查原文。
+   * 引用框中便出现 `#19-P3#think-0`、`#19-P4#16`，引用出去后无法回查原文。
    *
    * 现统一由 `IdentityService` 发过程号与块号，形态是 `任务号-proc-时间戳[-序号]-段-块键`，
    * 界面据此不显示编号。
@@ -441,7 +441,7 @@ test("规则14：重载四文件的依赖方向是单向的", () => {
   /*
    * 重载拆成“契约解析 / 需求比对 / 违规检测”三段 + 入口四个文件：
    * `reloadContract` 是叶子；`reloadCompare` / `reloadGuard` 只依赖契约解析；入口可依赖三者。
-   * 反向引用会让入口与三段成环，重载顺序就无法只在一处维护。
+   * 反向引用会使入口与三段形成环，重载顺序便无法仅在一处维护。
    */
   const dir = join(SRC, "service", "context");
   const forbidden = {
@@ -471,7 +471,7 @@ test("规则15：派单记录整表写只有一处", () => {
    * 派单状态曾在 23 处各读一次全量、改内存、整份写回：看板、hook、监工同时写时，
    * 后写者会覆盖先写者。现在整表写只在 `core/record/DispatchModel.ts`
    * 的四个原语里发生，状态语义在 `core/dispatch/state.ts` 的命名意图里；
-   * 其余文件再出现整表写，就说明又长出了一条旁路。
+   * 其余文件若再出现整表写入，即说明又形成一条旁路。
    */
   const allowed = new Set(["src/model/record/DispatchModel.ts"]);
   const offenders = [];
@@ -570,8 +570,8 @@ const DISPATCH_WRITE_IMPORT = /\bDispatchModel\.of\(\)\.(?:mutateRow|mutateRows)
 
 test("规则19：mutateRow / mutateRows 只在 record 内部引用", () => {
   /*
-   * 整表写之所以安全，是因为所有写入都在 `record/DispatchModel.ts` 的锁内完成（规则 15）。
-   * 一旦调用点散到其他层，就会有人绕开 record 的语义函数各自推断状态迁移，锁还在，
+   * 整表写入之所以安全，是因为所有写入均在 `record/DispatchModel.ts` 的锁内完成（规则 15）。
+   * 调用点一旦分散到其他层，便会有人绕开 record 的语义函数各自推断状态迁移，锁虽在，
    * 状态判断却分叉了。record 之外现有五处都是派单树与评审的改写，随 M2 收口到
    * record 的命名意图后逐条删除。
    */
@@ -598,7 +598,7 @@ const RAW_REQUEST = /\bfetch\s*\(|new\s+XMLHttpRequest\b/;
 
 test("规则20：前端请求只使用 api/client", () => {
   /*
-   * 每个组件自己 `fetch` 就会各自处理超时与错误信封：有的静默、有的将 HTML 当作 JSON 解析，
+   * 各组件自行 `fetch` 时会各自处理超时与错误信封：有的静默、有的将 HTML 当作 JSON 解析，
    * 断网时的提示各不相同。附件上传曾经如此，改成只经 client 后重试与文案才有统一入口。
    * 静态资源（`web/public`、构建产物）不在扫描范围。
    */
@@ -628,9 +628,9 @@ test("规则20：前端请求只使用 api/client", () => {
 /**
  * 规则21：domain 内部按位置守边界。
  *
- * 每个概念一个目录，文件名决定它是什么：`*Rules` / `*Types` 是纯规则与类型，不许碰文件与进程；
- * `*Store` 是该域唯一允许直接读写文件的位置；`*View` 只做投影，不许绕过用例直接读 Store。
- * 判据只看 import，不看命名习惯；新目录里没有豁免，违规就失败。
+ * 每个概念一个目录，文件名决定其职责：`*Rules` / `*Types` 为纯规则与类型，不得触碰文件与进程；
+ * `*Store` 是该域唯一允许直接读写文件的位置；`*View` 仅做投影，不得绕过用例直接读取 Store。
+ * 判据仅看 import，不察命名习惯；新目录中无豁免，违规即失败。
  */
 test("规则21：domain 内按位置守边界", () => {
   const dir = join(SRC, "domain");
@@ -660,7 +660,7 @@ test("规则21：domain 内按位置守边界", () => {
  * 规则22：遗留目录文件数只减不增。
  *
  * 新代码一律进 `src/domain/`；`src/model` 与 `src/service` 作为遗留区只许搬出。
- * 这里只守一个数字，不登记文件清单：搬走文件时同步下调，数字上涨说明又有代码写进旧结构。
+ * 此处仅守一个数字，不登记文件清单：搬走文件时同步下调，数字上涨说明又有代码写入旧结构。
  */
 test("规则22：遗留目录文件数只减不增", () => {
   const LEGACY_MAX = 311;

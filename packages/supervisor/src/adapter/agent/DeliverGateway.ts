@@ -1,4 +1,4 @@
-/** 派单投递：执行期用户追加的话由本服务认领并送达（读派单记录、按上限取一条、以结构化拒绝拦下本次工具调用，让追加内容先于后续执行送达模型）。
+/** 派单投递：执行期用户追加的内容由本服务认领并送达（读派单记录、按上限取一条、以结构化拒绝拦下本次工具调用，让追加内容先于后续执行送达模型）。
  *  与 `TriageService` 的分工：“判出了什么”由该服务判定，本服务确定派单归属与送达内容；只取任务根，不取策略与权限模式。 */
 
 import {DirectiveRefRules} from "../../model/rules/DirectiveRefRules";
@@ -45,7 +45,7 @@ export class DeliverGateway {
         dispatchId,
         lineage: d.lineage ?? dispatchId,
         workerId: this.workerId(),
-        // 会话键：用户在看板某条会话里追加的话落在对应键上，不是派单 id，也不是 worker id。
+        // 会话键：用户在看板某条会话里追加的内容落在对应键上，不是派单 id，也不是 worker id。
         lane: DirectiveRefRules.of().laneKeyOf(d as { shard?: string | null; lineage?: string; id?: string }),
         via: "hook",
         /*

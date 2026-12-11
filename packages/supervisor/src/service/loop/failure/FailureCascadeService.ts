@@ -1,5 +1,5 @@
 /**
- * 失败判定与级联：工作进程退出或申报失败后判出结局，并将影响沿树向下传递。
+ * 失败判定与级联：工作进程退出或申报失败后判定结局，并沿树向下传递影响。
  */
 
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
@@ -40,7 +40,7 @@ export type FailureCause =
 
 export interface Diagnosis {
   cause: FailureCause;
-  // 原因监工可自行处理（换会话、等待、改环境假设），修完可重新运行。
+  // 表示原因可由监工自行消除（更换会话、等待或调整环境假设），消除后可重新运行。
   fixable: boolean;
   // 命中的日志原文片段，或“无可读日志”。
   evidence: string;
@@ -49,8 +49,8 @@ export interface Diagnosis {
 }
 
 /**
- * 判定失败原因的规则表。规则匹配位于 `failDispatchAndJudge` 的同步路径上，调模型会阻塞整个调度轮次，
- * 故先按关键词匹配；无法识别的转模型或人工。
+ * 判定失败原因的规则表。规则匹配位于 `failDispatchAndJudge` 的同步路径上，调用模型会阻塞整个调度轮次，
+ * 故先按关键词匹配；无法识别时交由模型或人工判定。
  */
 
 export class FailureCascadeService {
@@ -136,7 +136,7 @@ export class FailureCascadeService {
   ];
 
   /**
-   * 读工作进程日志尾部若干行，取不到返回空串（进程被强杀时日志可能不存在）。
+   * 读取工作进程日志尾部若干行，读取不到时返回空串（进程被强杀时日志可能不存在）。
    * 取 200 行 / 24KB 而非更小的窗口，避免前部的 429 额度说明被截断而误判为可重试。
    */
 
@@ -159,7 +159,7 @@ export class FailureCascadeService {
     return `工作进程退出（code 0）`;
   }
 
-  // 判定失败结束，并将是否重试交给模型裁决：先写 `retry_verdict: "pending"`（调度层见 pending 不派），
+  // 判定失败结束，并将是否重试交由模型裁决：先写 `retry_verdict: "pending"`（调度层见 pending 不派），
   // 附重试历史与卡点，模型给出结论后写入 retry / give_up。失败原因无法由存活时长或次数机械区分；登录态不可用属例外，直接 give_up。
   failDispatchAndJudge(
     root: string,
@@ -210,7 +210,7 @@ export class FailureCascadeService {
   }
 
   /*
-   * 登录态不可用不进重试裁决：裁决要调用模型，同一登录态下同样失败，走裁决只会被当成可重试通道，导致反复重派。
+   * 登录态不可用不进重试裁决：裁决要调用模型，同一登录态下同样失败，走裁决只会被视为可重试通道，导致反复重派。
    * 直接判定失败并写 give_up。
    */
   private failOnAuthBlocked(root: string, d: Dispatch, note: string, out: (s: string) => void): boolean {
@@ -227,7 +227,7 @@ export class FailureCascadeService {
       // 原因随事件落盘：看板将该原因作为一条消息显示给用户，正文不能只有“登录失败”四个字。
       reason: note,
     });
-    // 输出走调用方给的通道：监工日志与测试收集器只在这一处接入。
+    // 输出通过调用方提供的通道：监工日志与测试收集器只在这一处接入。
     out(`[监工] 派单 ${d.id} 判定失败：${AUTH_REQUIRED_TEXT}，不重派`);
     return true;
   }
@@ -259,7 +259,7 @@ export class FailureCascadeService {
     const note = `上游 ${failed.id} 连续失败 ${attempts} 次（上限 ${FailureCascadeService.LIMITS.redispatchLimit}）：级联判为失败，不再重试`;
     const at = new Date().toISOString();
 
-    // 停掉运行中的子孙；可见窗口不受监工管理，由 killJudgedWorker 内部排除。
+    // 终止运行中的子孙；可见窗口不受监工管理，由 killJudgedWorker 内部排除。
     const stopped: string[] = [];
     for (const id of victims) {
       const wid = String(byId.get(id)?.worker ?? "");
@@ -285,7 +285,7 @@ export class FailureCascadeService {
       } as Partial<Dispatch>);
     }
 
-    // 留痕，标明导致级联的祖先。
+    // 记录事件，标明导致级联的祖先节点。
     LedgerModel.of().recordEvent(root, "dispatch_cascade_failed", {
       ancestor: failed.id,
       ancestor_lineage: String((failed as DispatchEx).lineage ?? failed.id),
@@ -305,8 +305,6 @@ export class FailureCascadeService {
     this.handleBrokenParent(root, failed, attempts, victims, ActionLogService.of().detail);
     return victims;
   }
-
-  // 诊断出的失败原因；`unknown` 表示规则无法识别，转人工。
 
   workerLogTail(root: string, worker: string, lines = 200): string {
     if (!worker) return "";
@@ -356,7 +354,9 @@ export class FailureCascadeService {
   }
 
   /**
-   * 父节点失败达到上限后由监工接手。原因可处理时重新执行子树（父节点新开继承派生链的后续派单，子节点原地重开），即换会话或换时机；无法处理（被拒、无法识别或已自动重置过）时登记待裁决问题并标记阻塞。级联失败无人接手会变成静默失败。
+   * 父节点失败达到上限后由监工接手。原因可处理时重新执行子树：父节点新开一条继承派生链的后续派单，
+ * 子节点原地重开，相当于换会话或换时机。原因无法处理（被拒、无法识别或已自动重置过）时登记待裁决问题并标记阻塞。
+ * 级联失败无人接手会变成静默失败。
    */
   handleBrokenParent(
     root: string,
@@ -386,7 +386,7 @@ export class FailureCascadeService {
         root,
         failed,
         dg,
-        `${dg.summary}；但这棵子树已自动重置过 ${resets} 次仍然失败，说明原因判断不成立`,
+        `${dg.summary}；但这棵子树已自动重置过 ${resets} 次仍然失败，说明对原因的判断不成立`,
         ActionLogService.of().detail,
       );
       return;

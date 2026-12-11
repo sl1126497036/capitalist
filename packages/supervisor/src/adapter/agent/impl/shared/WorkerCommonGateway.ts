@@ -35,7 +35,7 @@ export class WorkerCommonGateway {
   /**
    * Windows 上是否存在可用的 Git Bash。hook 命令是 node 绝对路径直调，不含管道、重定向、变量与通配符，
    * cmd.exe 与 PowerShell 均能运行，bash 不是前置依赖。
-   * 需要这个判断的是宿主：部分宿主用 Git Bash 执行 hook，缺 bash 时条目虽能写入却从不触发（配置在、注入行不出现）。
+   * 需要这项判断的原因是：部分宿主用 Git Bash 执行 hook，缺 bash 时条目虽能写入却从不触发（配置在、注入行不出现）。
    * 三个默认安装位置之外也认 PATH 里的 `bash.exe`（便携版不写默认目录）；非 Windows 恒为 true。
    */
   gitBashAvailable(

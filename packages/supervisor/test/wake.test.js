@@ -29,7 +29,7 @@ function dispatchWithTail(root, extra = {}) {
   });
 }
 
-test("续跑提示词自包含：重发正文，并带上用户唤醒的话", () => {
+test("续跑提示词自包含：重发正文，并携带用户唤醒的消息", () => {
   const root = sandbox();
   const d = {
     id: "D-wake1",

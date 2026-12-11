@@ -22,7 +22,7 @@ export class RevokeRules {
     return (RevokeRules.instance ??= new RevokeRules());
   }
 
-  // 这条指令是否派单。旧记录可能没有动作名，已产出派单的即按派单认。
+  // 这条指令是否派单。旧记录可能没有动作名，已产出派单的按派单认定。
   isDispatchOf(r: RevokableDirective): boolean {
     const action = String(r.action ?? "");
     if (action) return action === "dispatch";

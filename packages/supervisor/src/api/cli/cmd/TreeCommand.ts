@@ -165,7 +165,7 @@ export class TreeCommand {
 
     if (action === "next") {
       const rows = DispatchReadsModel.of().readDispatches(root);
-      // 组索引必须传：缺少索引时，挂组的派单会被当成“等一个不存在的前置”，表现为持续等待。
+      // 组索引必须传：缺少索引时，挂组的派单会被视为“等待一个不存在的前置”，表现为持续等待。
       const gidx = GroupOpsModel.of().groupIndexFrom(root, rows);
       // 暂停中的派单不参与本轮调度，需用户唤醒后重新进入候选。
       const q = DispatchTreeRules.of().openQueue(root)

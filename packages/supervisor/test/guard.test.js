@@ -110,7 +110,7 @@ test("脚本删除 API 也能抽出目标（否则理由会错成“没给出目
   assert.deepEqual(LocalGuardRules.of().extractDeleteArgs("python3 -c 'import os; os.remove(\"/etc/x\")'").targets, [
     "/etc/x",
   ]);
-  // 真实路径里的括号不能被截短：截短的方向是“看起来在任务根内”，那是漏判
+  // 真实路径里的括号不能被截短：截短的方向是“看似在任务根内”，属于漏判
   assert.deepEqual(LocalGuardRules.of().extractDeleteArgs("rm -rf a)b").targets, ["a)b"]);
 });
 

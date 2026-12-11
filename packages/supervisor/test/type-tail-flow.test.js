@@ -2,7 +2,7 @@
  * 打字机的时序规则：首屏不重播、同会话的新消息才逐字、滚离底部立即给全文。
  *
  * 这几类问题都出现过——切进程后把末条旧正文重播一遍、气泡整段显示出来、切回来又重打一遍——
- * 所以用可控定时器驱动同步逻辑，而不靠人工在界面上目测。
+ * 因此用可控定时器驱动同步逻辑，而不依赖人工在界面上目测。
  *
  * 运行：node --test test/type-tail-flow.test.js
  */
@@ -10,10 +10,10 @@ const test = require("node:test");
 const assert = require("node:assert");
 const {lib, close} = require("./web-lib.cjs");
 
-// 取 SSR 加载器能读的那份 ESM 构建；`vue` 的裸标识在这里会被当成 CJS 内联而失败。
+// 取 SSR 加载器可读取的 ESM 构建；`vue` 的裸标识在此处会被误判为 CJS 内联而失败。
 const VUE = "/node_modules/vue/dist/vue.runtime.esm-bundler.js";
 
-// useTypeTail 走 window.setInterval：换成可手动推进的表，测试自己决定「过了几帧」。
+// useTypeTail 使用 window.setInterval：改为可手动推进的表，由测试自行决定“过了几帧”。
 // 清定时器用的是全局 clearInterval，两处都要指向同一张表，否则表里的项永远删不掉。
 const timers = new Map();
 const clock = {
@@ -29,7 +29,7 @@ globalThis.clearInterval = clock.clearInterval;
 
 const FRAME_LIMIT = 400;
 
-// 组合式函数在组件外调用时 onUnmounted 无从挂载，Vue 会对每条用例告警一次；仅忽略这一条。
+// 组合式函数在组件外调用时 onUnmounted 无从挂载，Vue 会对每条用例告警一次；此处仅忽略该告警。
 const warn = console.warn;
 console.warn = (...args) => {
   if (String(args[0]).includes("onUnmounted is called")) return;
@@ -84,13 +84,13 @@ test("首屏是历史：整段显示，不逐字", async () => {
   timers.clear();
 });
 
-test("首屏末尾是本人发言：回复到达后逐字，不被当成历史", async () => {
+test("首屏末尾为本人发言：回复到达后逐字，不被误判为历史", async () => {
   const {vue, booting, target, ids, typedOf, typingOf} = await mount({booting: true});
-  // 首屏最后一条是自己刚发出的话，不可逐字，打字目标为空。
+  // 首屏最后一条为当前用户刚发出的消息，不可逐字，打字目标为空。
   booting.value = false;
   ids.value = ["110-U2S-1"];
   await vue.nextTick();
-  assert.strictEqual(timers.size, 0, "首屏就绪即对齐，不起定时器");
+  assert.strictEqual(timers.size, 0, "首屏就绪即对齐，不启动定时器");
 
   const text = "监工的答复正文";
   const row = {m: {id: "110-S2U-1", text}};
@@ -135,7 +135,7 @@ test("换会话：新会话的末条旧消息不重播", async () => {
     pump();
     assert.strictEqual(typedOf({m: {id: "110-W2S-1", text: "旧会话的末条"}}), "旧会话的末条");
 
-    // 切到另一个进程：会话键变化、首份消息还在路上，末条换成那个进程的旧正文。
+    // 切换到另一个进程：会话键变化、首份消息仍在途中，末条改为该进程的旧正文。
     view.value = "r|b";
     booting.value = true;
     target.value = null;
@@ -240,7 +240,7 @@ test("同编号交接：实时正文落成后接着打，不回到尾部重来",
 
 test("末行换成不可逐字的卡片后，下一条新正文仍逐字", async () => {
   // 监工看板的常见次序：正文、裁决卡/申报卡、下一条正文。卡片不可逐字，
-  // 但基线不能因此作废，否则随后到达的总结会被当成首屏整段显示。
+  // 但基线不能因此作废，否则随后到达的总结会被误判为首屏整段显示。
   const {vue, target, ids, typedOf, typingOf} = await mount({target: {id: "S0-S2U-1", text: "上一段监工正文"}});
   ids.value = ["S0-S2U-1"];
   try {

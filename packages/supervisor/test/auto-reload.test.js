@@ -200,7 +200,7 @@ test("恢复顺序按原始下发顺序，不按任务编号、不按守卫顺�
   const plan = ReloadCompareService.of().buildResumePlan(snap);
 
   assert.deepEqual(plan.reverify.map((r) => r.key), ["D-c1", "D-a1"]);
-  // 在途单没有被判成 pending：它们已有单，恢复的是复验，不是再派一张业务单
+  // 在途单没有被判成 pending：在途单已有派单，恢复的是复验，而非再派一张业务单
   assert.deepEqual(plan.pending.map((p) => p.key), []);
 });
 

@@ -25,8 +25,6 @@ export function useDispatchChip(props) {
   // 编号与状态分两段显示：编号只是指认，状态词才要读。
   const curNo = computed(() => current.value?.no || "");
   const curWord = computed(() => current.value?.word || "");
-  // 悬停即显示整条链，无需点开：派发过几次、前几次如何结束，清晰可见。
-  const dispTip = computed(() => rows.value.map((r) => [r.no, r.word].filter(Boolean).join(" ")).join(" → "));
 
   function toggleDisp() {
     dispOpen.value = !dispOpen.value;
@@ -42,5 +40,5 @@ export function useDispatchChip(props) {
     },
   );
 
-  return {dispOpen, dispPos, dispBtnEl, rows, curNo, curWord, dispTip, toggleDisp};
+  return {dispOpen, dispPos, dispBtnEl, rows, curNo, curWord, toggleDisp};
 }

@@ -508,7 +508,7 @@ const typeTarget = computed(() => {
 
 /*
  * 本屏全部行的编号：打字机按这份编号建立基线，与末条能否逐字无关。
- * 末条是本人发言或派单卡时照样记进基线，随后到达的回复才不会被当成首屏整段显示。
+ * 末条是本人发言或派单卡时照样记进基线，随后到达的回复才不会被视为首屏整段显示。
  */
 const typeIds = computed(() => seq.value.map((v) => String(v?.m?.id ?? "")).filter(Boolean));
 

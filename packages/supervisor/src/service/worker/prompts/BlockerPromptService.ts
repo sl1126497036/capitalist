@@ -1,7 +1,7 @@
 /**
  * 卡点段：上一轮中断的原因与本次须避开的路径。
  *
- * 素材取自记录（失败自报、判定理由、上报/审阅记录），统一由 {@link buildSkipBlocker} 生成，重派建单与发车提示词共用。
+ * 素材取自记录（失败自报、判定理由、上报/审阅记录），统一由 {@link buildSkipBlocker} 生成，重派建单与派发提示词共用。
  */
 
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
@@ -103,13 +103,13 @@ export class BlockerPromptService {
     return [`${lead}${TextUtils.oneLine(parts.join("；"), budget)}`, how];
   }
 
-  // 卡点段生成（标题 + 正文）。重派建单与发车提示词共用同一构造入口。
+  // 卡点段生成（标题 + 正文）。重派建单与派发提示词共用同一构造入口。
   buildSkipBlocker(info?: BlockerInfo | null): string {
     return `${BLOCKER_MARKER}\n${BlockerPromptService.of().blockerLines(info).join("\n")}`;
   }
 
   /**
-   * 派单上填写的卡点段（`retry_context` 字段，见 core/record/supervisor.ts 的字段说明），发车时由提示词拼接，不写入 action。
+   * 派单上填写的卡点段（`retry_context` 字段，见 core/record/supervisor.ts 的字段说明），派发时由提示词拼接，不写入 action。
    * 写入 action 会改动会话指纹（`sessionLane` 按 action 计算），使重派更换会话、丢失上下文；取不到返回空串。
    */
   retryContextOf(d: Partial<Dispatch> | null | undefined): string {

@@ -91,7 +91,7 @@ test("节流：窗口内只落一条，到期后的第一条带上累计次数",
   assert.equal(hit3, true);
   rows = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
   assert.equal(rows.length, 2);
-  assert.equal(rows[1].repeat, 2, "连续发生的次数要留下痕迹，不能看起来只发生过一次");
+  assert.equal(rows[1].repeat, 2, "连续发生的次数应留痕，以免被误认为仅发生一次");
 });
 
 test("节流按 key 分开：不同 key 各自记一条", () => {

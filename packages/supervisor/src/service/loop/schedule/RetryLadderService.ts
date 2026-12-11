@@ -32,7 +32,7 @@ export class RetryLadderService {
     const factor = rawFactor > 1 ? rawFactor : LIMITS.defaultRetryFactor;
     const ceiling = Math.max(base, RetryLadderService.of().envNumber("CAPITALIST_RETRY_MAX_MS", LIMITS.defaultRetryMaxMs));
     const ladder: number[] = [];
-    // 上限封顶后阶梯长度有限；32 级只是防御 factor 极接近 1 时无法收敛。
+    // 上限封顶后阶梯长度有限；32 级只是防止 factor 极接近 1 时无法收敛。
     for (let i = 0; i < 32; i += 1) {
       const v = Math.round(base * factor ** i);
       if (!Number.isFinite(v) || v <= 0) break;
@@ -46,7 +46,7 @@ export class RetryLadderService {
     return ladder;
   }
 
-  // 读一个非负毫秒/倍数配置；缺失或非法回落默认值。
+  // 读一个非负毫秒/倍数配置；缺失或非法时回落到默认值。
   envNumber(key: string, fallback: number): number {
     const raw = process.env[key];
     if (!raw) return fallback;

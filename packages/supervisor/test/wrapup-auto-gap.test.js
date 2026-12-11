@@ -1,5 +1,5 @@
 /**
- * 收尾补派：开关决定自动补一轮还是先问用户，用户确认后才下发指令。
+ * 收尾补派：开关决定自动补一轮或先询问用户，用户确认后才下发指令。
  *
  * 判据：开关缺失按关闭处理；同一批只自动补一轮；确认后的补派走正常指令路径（`dispatch` + 标题），
  * 且不再写下一步、不重开原派单。没有派单的问题不进工作进程简报。
@@ -134,7 +134,7 @@ test("放弃补派：不下发指令，只记一笔结论", () => {
   assert.strictEqual(WrapUpStateModel.of().read(root).pending, undefined);
 });
 
-test("答复别的问题时不认领：不是待确认的补派问题就照常处理", () => {
+test("答复其他问题时不认领：非待确认的补派问题照常处理", () => {
   const root = sandbox();
   seedAsk(root);
   WrapUpStateModel.of().save(root, {
@@ -219,22 +219,22 @@ test("收尾判定：只认自然结束，用户取消与清空归档都不算�
   assert.strictEqual(r.finishedOf(["9-1"], [{id: "9-1", status: "failed"}]), true, "失败也算这一轮有结论");
   assert.strictEqual(r.finishedOf(["9-1"], [{id: "9-1", status: "canceled"}]), false, "用户取消的派单不算做完");
   assert.strictEqual(r.finishedOf(["9-1"], []), false, "清空归档移走记录，查不到即不算做完");
-  assert.strictEqual(r.finishedOf([], [{id: "9-1", status: "done"}]), false, "上一轮就没有进行中派单，不触发");
+  assert.strictEqual(r.finishedOf([], [{id: "9-1", status: "done"}]), false, "上一轮便无进行中派单，不触发");
 });
 
-test("清空之后不复核：进行中派单被归档，队列清空不等于这批做完", async () => {
+test("清空之后不复核：进行中派单被归档，队列清空不等于该批已完成", async () => {
   const root = sandbox();
   // 清空把派单行搬进了归档目录，表里什么都没有。
   assert.strictEqual(await reviewStarts(root, ["9-1"]), 0);
 });
 
-test("取消之后不复核：用户主动取消的单不会被当成缺口再补一单", async () => {
+test("取消之后不复核：用户主动取消的派单不会被误判为缺口而再次补派", async () => {
   const root = sandbox();
   dispatchOf(root, "9-1", "canceled");
   assert.strictEqual(await reviewStarts(root, ["9-1"]), 0);
 });
 
-test("做完之后复核一次，队列本来就没有进行中派单时不复核", async () => {
+test("完成后复核一次，队列原本就无进行中派单时不复核", async () => {
   const done = sandbox();
   dispatchOf(done, "9-1", "done");
   assert.strictEqual(await reviewStarts(done, ["9-1"]), 1);
@@ -259,12 +259,12 @@ test("复核结论带编号：按触发那条用户消息发 S2U，回复对象�
 
   const reply = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root)).find((e) => e.event === "supervisor_reply");
   assert.ok(reply, "补派前要在会话里留一句说明");
-  assert.strictEqual(reply.from, "supervisor", "这条说明由监工发给用户");
+  assert.strictEqual(reply.from, "supervisor", "该说明由监工发给用户");
   assert.strictEqual(reply.thread, "", "监工会话，不归某个进程会话");
   assert.match(String(reply.msg_id), /^12-S2U-\d+$/, "编号：任务号取自触发消息，方向 S2U；无号会落成不能引用的视图块");
 
   const bubble = SupervisorLogService.of().buildSupervisorLog(root, {hours: 24}).messages.find((m) => m.id === reply.msg_id);
-  assert.ok(bubble, "这条说明要作为消息出现");
+  assert.ok(bubble, "该说明应作为消息出现");
   assert.ok(!bubble.view, "有编号才是消息；视图块不显示号、也不能引用");
 });
 
@@ -284,7 +284,7 @@ test("换会话翻篇：上一代的批次不复核，也不写结束总结", as
 
   const events = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root)).map((e) => e.event);
   assert.ok(events.includes("wrapup_skipped"), "跳过要留痕");
-  assert.ok(!events.includes("wrapup_gap_queued"), "不得照旧要求补派");
+  assert.ok(!events.includes("wrapup_gap_queued"), "不得照常要求补派");
   assert.ok(!events.includes("supervisor_reply"), "空会话里不应出现说明");
 
   LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {

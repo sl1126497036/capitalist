@@ -106,7 +106,7 @@ test("三层链：A -> B -> C 逐层推进，中间层没完成前最底层不�
   assert.deepStrictEqual(queueAfterRestart(root), ["C"]);
 });
 
-test("成环：两条互指的树边不会让判定卡死，环上的派单都不启动且被识别出来", () => {
+test("成环：两条互指的树边不会让判定卡死，环上的派单均不启动且被识别", () => {
   const root = sandbox();
   put(root, "A", {parent: "B", parent_reason: "手改出来的环"});
   put(root, "B", {parent: "A", parent_reason: "手改出来的环"});
@@ -117,7 +117,7 @@ test("成环：两条互指的树边不会让判定卡死，环上的派单都�
   assert.deepStrictEqual(queueAfterRestart(root), [], "环上的派单一张都不进队列");
 
   const f = DispatchTreeRules.of().dispatchForest(rows);
-  assert.strictEqual(f.cycles.length, 1, "成环被识别出来");
+  assert.strictEqual(f.cycles.length, 1, "成环应被识别");
   assert.deepStrictEqual([...f.cycles[0]].sort(), ["A", "B"]);
   assert.strictEqual(f.roots.length, 0, "环上的节点不是任何一棵树的根");
 });

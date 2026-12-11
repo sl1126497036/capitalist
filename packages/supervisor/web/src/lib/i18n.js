@@ -199,7 +199,6 @@ const EN = {
   "排队 {n}": "{n} queued",
   "待裁决 {n}": "{n} awaiting decision",
   "累计 {v}": "{v} total",
-  "累计：未上报": "total not reported",
   "无采样": "no sample",
   "进行中": "In progress",
   "{n} 进行中": "{n} in progress",
@@ -574,9 +573,9 @@ const EN = {
     "Once chosen, Dispatch model applies to every later dispatch until changed or cleared",
   "顶部的并行度与上下文数据可点击切换":
     "Click the concurrency and context data at the top to switch them",
-  "发消息可指定技能，作用于下一张派单，如“下一条派单加上 caveman 技能”":
+  "发消息可指定技能，作用于下一条派单，如“下一条派单加上 caveman 技能”":
     "A message can name a skill for the next dispatch, e.g. “add the caveman skill to the next dispatch”",
-  "“暂停”结束进程但保留并发名额，点“继续”从原会话继续；“中断”直接结束该派单，不重派":
+  "“暂停”结束进程但保留并发名额，点“继续”从原会话恢复；“中断”直接结束该派单，不重派":
     "Pause ends the process but keeps its concurrency slot; Continue resumes the same session. Interrupt ends the task without redispatch",
   "连续失败达到上限会停止并等待用户裁决，不再自动重派":
     "Consecutive failures reaching the limit stop and wait for the user's decision, without automatic redispatch",
@@ -769,7 +768,6 @@ const EN = {
   "收起辅助面板": "Hide side panel",
   "展开辅助面板": "Show side panel",
   "正在读取宿主模型…": "Loading host models…",
-  "正在读宿主模型…": "Loading host models…",
   "当前模型未知": "Current model unknown",
   "当前模型可能不支持所选窗口": "The current model may not support this window",
   "仍然设置": "Set anyway",
@@ -875,11 +873,11 @@ const EN = {
     "State your judgment or requirement; the worker continues from it",
   "监工可能会视情况暂停现有任务，等回复后继续执行。":
     "The supervisor may hold current tasks and resume after your reply.",
-  "答复会作为要求送回该派单；派单已取消时重新开派单继续执行。":
+  "答复会作为要求送回该派单；派单已取消时重开派单继续执行。":
     "Your answer goes back to the dispatch as a requirement; a canceled dispatch is reopened to continue.",
   "稍后处理": "Later",
   // 挂起：答复前输入区不可用，界面需显示挂起了哪些任务
-  "该派单正在等待答复：请在上方答复，答复后自动继续":
+  "该派单正在等待答复：请在上方提交答复，提交后自动继续":
     "This task is waiting for your answer: answer above first, and it resumes after that",
   "答复后这些派单继续：{nos}": "These tasks resume once you answer: {nos}",
   "挂起 {nos}": "Held: {nos}",
@@ -899,7 +897,6 @@ const EN = {
   "并行度需要正整数": "Concurrency must be a positive integer",
   "请填写并行度数字": "Enter a number for concurrency",
   "选择监工对话层的模型": "Choose the model for the supervisor chat",
-  "宿主模型读取中…": "Loading host models…",
 
   // 操作回执与请求失败
   "操作未生效": "Action did not take effect",

@@ -243,7 +243,7 @@ export class ThreadsService {
   /*
    * 任务号只有一个发行方：任务记录。派单号前缀就是任务号，界面直接取前缀，
    * 不再按列表顺序另发一套流水号。
-   * 旧格式派单（`D-` 前缀）无任务号，回查历史编号表只作展示兜底，且只读不发号。
+   * 旧格式派单（`D-` 前缀）无任务号，回查历史编号表仅用于展示回退，且只读不发号。
    */
   assignTaskNos(root: string, all: ThreadSummary[]): void {
     for (const t of all) {

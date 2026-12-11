@@ -5,8 +5,8 @@
  *
  * 曾经第二道闸无条件 `return true`，把 `applyVerdict` 所有结论都拦在分派之前：
  * 判定层给出的 accept 落不到派单上，派单永远停在 `reported`，看板一直显示“待裁决”；
- * 第一道闸又对每条结论计数，同一条链上多来两条消息就把重做预算耗光，连 accept 也被降级成人工裁决。
- * 这里的用例固定以下三项：accept 能结单、转人工标记不拦结局、重做预算只数 requeue/reject。
+ * 第一道闸又对每条结论计数，同一条链上多来两条消息便耗尽重做预算，连 accept 也被降级为人工裁决。
+ * 此处用例固定以下三项：accept 能结单、转人工标记不拦结局、重做预算仅计 requeue/reject。
  */
 
 const test = require("node:test");
@@ -102,7 +102,7 @@ test("重做预算：requeue/reject 之外的结论不计数", () => {
   apply(root, "V-4", "nudge", "say");
   apply(root, "V-4", "nudge", "say");
   apply(root, "V-4", "requeue");
-  assert.strictEqual(rowOf(root, "V-4").status, "failed", "requeue 把进行中的派单结为 failed 等重派");
+  assert.strictEqual(rowOf(root, "V-4").status, "failed", "requeue 将进行中的派单结为 failed 等待重派");
 });
 
 test("requeue 超过上限后降级为人工裁决", () => {

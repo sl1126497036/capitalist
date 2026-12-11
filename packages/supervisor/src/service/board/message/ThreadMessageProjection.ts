@@ -45,7 +45,7 @@ export interface ThreadContext {
   directives: Directive[];
   /*
    * 批次动作：键为 `批次|序号`，值是监工指令卡上写下的动作。
-   * 早期插话记录没有 `action` 字段，按批次回查同一批指令卡补上，界面才不会把这类记录当成无动作的插话。
+   * 早期插话记录没有 `action` 字段，按批次回查同一批指令卡补上，界面才不会将这类记录视为无动作的插话。
    */
   batchActions: Map<string, string>;
   /*
@@ -397,7 +397,7 @@ export class ThreadMessageProjection {
 
   /**
    * 流式日志的步骤投影：正文、思考、工具各一条，按日志顺序生成。时间取事件自带时刻，
-   * 缺失时用进程起点加序号兜底；工具结果挂到调用行上。块身份在这里统一分配：同一条
+   * 缺失时以进程起点加序号作为回退；工具结果挂到调用行上。块身份在这里统一分配：同一条
    * 事件的各段共用同一个过程号，段内再按出现序编号。
    */
   private pushWorkerSteps(v: WorkerView): void {
@@ -820,8 +820,8 @@ export class ThreadMessageProjection {
         role: (r as { via?: unknown }).via === "capitalist" ? "supervisor" : "user",
         kind: "say",
         /*
-         * 转告口吻只用于真的送到工作进程的记录。被判未送达（所属派单已终结、无人领取）的插话
-         * 仍写“已转告工作进程”，会让读者以为工作进程收到了答复，实际没有；未送达的插话按原文显示，
+         * 转告口吻只用于确实送达工作进程的记录。被判未送达（所属派单已终结、无人领取）的插话
+         * 仍写“已转告工作进程”，会让读者以为工作进程收到了答复，实际上没有；未送达的插话按原文显示，
          * 未送达由状态码说明。
          */
         text: toWorker && delivery !== "bad" ? `已转告工作进程：${body}` : body,

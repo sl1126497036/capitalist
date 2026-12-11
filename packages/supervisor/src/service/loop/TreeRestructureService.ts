@@ -407,7 +407,7 @@ export class TreeRestructureService {
     input: RestructureInput,
     frozen: ReturnType<TreeRestructureService["freezeWorkers"]>,
   ): RestructureRunResult {
-    // 进程停掉后记录会从 claimed 退回 open，按最新状态重新规划一次。
+    // 进程终止后记录会从 claimed 退回 open，按最新状态重新规划一次。
     const plan = TreeRestructureRules.of().plan(root, input);
     if (!plan.ok) {
       return {ok: false, dry: false, plan, freeze: frozen, recordPath, error: "冻结后复核未通过"};

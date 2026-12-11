@@ -104,7 +104,7 @@ test("组内有 done：整组不进树，失败的残留被取消，代表为空
   assert.deepStrictEqual(live, [], "重建后没有待办");
 });
 
-test("子派单关联已完工的父派单：重建不连这条边，按根处理并记入注意事项", () => {
+test("子派单关联已完工的父派单：重建不连该边，按根处理并记入注意事项", () => {
   const root = sandbox();
   put(root, "P", {action: "做上游的活", status: "done", done_at: new Date(Date.now() - 60_000).toISOString()});
   put(root, "C", {action: "做下游的活", parent: "P", parent_reason: "要上游的产物"});

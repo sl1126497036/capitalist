@@ -99,7 +99,7 @@ test("⑦ 介入状态词覆盖标签与正文", () => {
 });
 
 test("⑧ 介入状态词压过结束码，无基行时也显示", () => {
-  /* 已结束的单上点开介入：气泡不能再报“异常”，否则看不出消息有没有被接手。 */
+  /* 在已结束的派单上点开介入：气泡不能再报“异常”，否则无法判断消息是否已被接手。 */
   const ended = state.stateRowBase(ctx({thread: {status: "exited", end: "failed", end_reason: "登录状态无效"}}));
   assert.equal(ended.text, "异常（登录状态无效）");
   assert.equal(state.stateRow(ended, "介入中").text, "介入中");

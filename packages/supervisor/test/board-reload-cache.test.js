@@ -36,7 +36,7 @@ test("清缓存只动看板两个目录", () => {
   assert.equal(cachedUnder(join(DIST, "model")).length, modelBefore, "model 不动：共享状态不能分裂");
   assert.equal(cachedUnder(join(DIST, "service", "loop")).length, loopBefore, "循环侧模块不动");
 
-  // 清完之后重新 require 取到的是新模块：单例必然换了一份。
+  // 清完之后重新 require 取到的是新模块：单例会换成新的实例。
   const after = require("../dist/api/board/BoardServer.js").BoardServer.of();
   assert.notEqual(after, before, "重新加载应得到新的看板实例");
 });
@@ -46,5 +46,5 @@ test("重复清理是幂等的", () => {
   const first = BoardModuleReloadService.of().clearBoardModuleCache();
   const second = BoardModuleReloadService.of().clearBoardModuleCache();
   assert.ok(first > 0);
-  assert.equal(second, 0, "已清空的缓存再清一次应当清不到东西");
+  assert.equal(second, 0, "已清空的缓存再次清理不应清到任何模块");
 });

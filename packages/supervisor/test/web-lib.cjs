@@ -19,7 +19,7 @@ async function ensure() {
   const {createServer} = req("vite");
   server = await createServer({
     root: WEB,
-    /* 只转译模块：不读 vite.config.js、不扫依赖，避免把 .html 入口当成依赖图。 */
+    /* 仅转译模块：不读取 vite.config.js、不扫描依赖，避免将 .html 入口当作依赖图。 */
     configFile: false,
     optimizeDeps: {noDiscovery: true},
     server: {middlewareMode: true},

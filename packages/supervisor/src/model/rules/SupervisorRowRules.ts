@@ -58,7 +58,7 @@ export class SupervisorRowRules {
         heartbeat_age_sec: age,
       };
     }
-    // 运行中、进程仍在、但心跳已超时：归为"心跳超时"而非"已停"。进程还在，
+    // 运行中、进程仍在、但心跳已超时：归为“心跳超时”而非“已停”。进程还在，
     // 按已停处理会误导使用者以为可以安全重启。
     if (age > SupervisorRecordModel.of().supervisorStaleSec(rec)) {
       return {

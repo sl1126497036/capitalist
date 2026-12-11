@@ -39,7 +39,7 @@ export class PreemptModel {
   /**
    * 读租约。
    *
-   * 结构不完整时按“无租约”处理：无法解析的租约若被当作有效，监工会一直以为
+   * 结构不完整时按“无租约”处理：无法解析的租约若被当作有效，监工会一直误判为
    * 已有立即执行在运行，从此不再插队，也不会恢复被让位的派单。
    */
   readPreemptLease(root: string): PreemptLease | null {

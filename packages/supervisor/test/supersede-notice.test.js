@@ -75,7 +75,7 @@ test("原派单会话里出现一条接替通知，指向接手的新派单", ()
   assert.equal(Date.parse(String(hit[0].at)), base + 10_000, "通知时刻取接手方的建单时刻");
 });
 
-test("新派单会话不出现这条通知：接替关系只挂在被接替的一侧", () => {
+test("新派单会话不出现该通知：接替关系仅挂在被接替的一侧", () => {
   const {root} = scenario([{id: "5-1"}]);
   const page = MessageStreamService.of().messages(root, "5-1", "", {limit: 400});
   assert.equal(notices(page.messages).length, 0);

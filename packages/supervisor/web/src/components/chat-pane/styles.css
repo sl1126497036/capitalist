@@ -91,8 +91,8 @@
   background: none;
   font-family: inherit;
   font-size: var(--f-card);
-  font-weight: 500;
-  line-height: 1.4;
+  font-weight: 600;
+  line-height: var(--h-chead);
   color: var(--t2);
   white-space: nowrap;
   overflow: hidden;
@@ -195,7 +195,7 @@
   gap: var(--s4);
   width: auto;
   min-width: var(--icon-box);
-  height: var(--icon-box);
+  height: var(--h-chead);
   padding: 0 var(--s5);
   border: 0;
   border-radius: var(--icon-radius);
@@ -207,8 +207,8 @@
 }
 
 .ptlabel {
-  font-size: var(--f-card);
-  line-height: 1.4;
+  font-size: var(--f-head);
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -422,18 +422,40 @@
 
 /* 派单入口位于标题后：用于标明该行对应的派单，不属于右侧的模型与用量组。 */
 .cmwrap.dispwrap {
-  margin-left: var(--s6);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  height: var(--h-chead);
+  margin-left: 0;
+}
+
+.dispwrap .ulabel {
+  font-size: var(--f-head);
+}
+
+.dispbtn {
+  gap: var(--s6);
+  margin-left: 0;
+  height: var(--h-chead);
+  font-size: var(--f-head);
+  line-height: 1;
+}
+
+.dispbtn.static {
+  cursor: default;
+}
+
+.dispbtn.static:hover {
+  color: var(--t6);
+  text-decoration: none;
 }
 
 /* 编号与状态分开着色：编号只是指认，状态词才要读。 */
 .dispnum {
   color: var(--t6);
-  font-family: var(--num);
 }
 
-/* 编号与状态词之间只留间距：分隔符在 13px 下看不见，形似多出一个空格。 */
 .dispstate {
-  margin-left: var(--s6);
   color: var(--t3);
 }
 

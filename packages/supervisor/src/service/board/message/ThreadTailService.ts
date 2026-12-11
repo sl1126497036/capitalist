@@ -69,7 +69,7 @@ export class ThreadTailService {
   }
 
   /**
-   * 建一条连接的推流器：`thread` 为空表示监工面板，改为盯事件文件。
+   * 建一条连接的推流器：`thread` 为空表示监工面板，改为轮询事件文件。
    * `shard` 与会话 id 一起定位投影范围；`send` 负责序列化与容错。
    */
   createThreadTailStream(root: string, thread: string, shard: string, send: TailSend): ThreadTailStream {

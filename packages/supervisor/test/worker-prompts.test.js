@@ -3,7 +3,7 @@
 /**
  * 提示词函数的单测：A 级（纯字符串）用字面量直测，B 级（读盘）用临时任务根。
  *
- * 文案本身由 `test/prompt-structure.test.js` 的块序用例与改造前的逐字核对守住，这里只测各段的边界与结构。
+ * 文案本身由 `test/prompt-structure.test.js` 的块序用例与改造前的逐字核对守住，此处仅测各段的边界与结构。
  */
 
 const test = require("node:test");

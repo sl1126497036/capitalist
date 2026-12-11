@@ -5,7 +5,7 @@
  *
  * 进程上报后等不到裁决、问题挂在用户身上时，本进程停下即可，但不能把并发名额让出去：
  * 让出去意味着“正在等一个人”的该格被其他任务占用，答复回来时反而要排队。
- * 另一头是答复到达后的动作：只投递不重开的话，派单要等 sweep 的十分钟才动。
+ * 另一端是答复到达后的动作：仅投递而不重开时，派单须等待 sweep 的十分钟才会推进。
  */
 
 const test = require("node:test");
@@ -28,7 +28,7 @@ function sandbox() {
   return root;
 }
 
-// 上报时刻远早于占用窗口：超出窗口后如果不挂问题，这一格就该还回队列。
+// 上报时刻远早于占用窗口：超出窗口后若未挂问题，该时间片应退回队列。
 function reported(root, id) {
   DispatchWriteModel.of().appendDispatch(root, {
     id,

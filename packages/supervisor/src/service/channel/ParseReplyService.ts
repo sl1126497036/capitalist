@@ -131,7 +131,7 @@ export interface ParsedReply {
   // 全部动作，按出现顺序保留；一条消息中的多件事各自单独成单，不合并。
   acts: ParsedAction[];
   /**
-   * 模型写的标题（`TITLE:` 行）。undefined 表示未写，建单时按正文摘要兜底。
+   * 模型写的标题（`TITLE:` 行）。undefined 表示未写，建单时按正文摘要回退。
    * 多动作时每单的标题在 `acts` 里，本处只保留单动作消息的那一份。
    */
   title?: string;
@@ -195,7 +195,7 @@ export class ParseReplyService {
    * 解析模型回复：动作行、树字段、附件与正文各归各位。
    *
    * 解析只做归属与切分，不做合法性判定：`TARGETS: all` 这类写法必须原样留到校验层，
-   * 在此处过滤会被当成“未写清单”而走单张路径。
+   * 在此处过滤会被视为“未写清单”而走单张路径。
    */
   parseReply(raw: string): ParsedReply {
     const st: ReplyState = {
@@ -264,7 +264,7 @@ export class ParseReplyService {
       const t = String(targetsM[1] ?? "").trim();
       /*
        * 原样拆分，不做归一：`all` 这类写法必须留到校验层判为不合法，
-       * 解析层若在这里过滤掉，非法清单会被当成“未写清单”而走单张路径。
+       * 解析层若在这里过滤掉，非法清单会被视为“未写清单”而走单张路径。
        */
       const picks = t.split(/[,，、;；\s]+/).map((x) => x.trim()).filter(Boolean);
       if (picks.length > 0) ParseReplyService.of().amendBagOf(st).targets = picks;

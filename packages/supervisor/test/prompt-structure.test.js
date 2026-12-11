@@ -92,12 +92,12 @@ test("核对现状块可以指定标题：修复派单传入对应序号", () =>
   assert.equal(GroundingPromptService.of().buildGroundingBlock(DISPATCH)[0], "【二、动手前先核对现状】", "默认值供业务派单使用");
 });
 
-test("派单抬头不写阶段号：工作进程只执行这条派单", () => {
+test("派单抬头不写阶段号：工作进程仅执行该派单", () => {
   const text = FirstPromptService.of().buildPrompt(ARGS);
   assert.ok(text.includes("派单 D-test1"), "抬头要保留派单编号");
   /*
    * 抬头曾写“派单 4-1（阶段 S0，标题 …）”。工作进程会将其复述回申报
-   * （“S0 盘点：…”），而工作进程只拿到自己这条派单，写阶段号既无执行含义，
+   * （“S0 盘点：…”），而工作进程仅拿到该派单，写阶段号既无执行含义，
    * 还会暗示还有其他阶段未提供。
    */
   const leaked = text.split("\n").filter((l) => /阶段\s*S\d/.test(l));

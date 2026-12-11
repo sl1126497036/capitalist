@@ -1,7 +1,7 @@
 /**
  * 收尾补派的判定：本批任务是否自然完成，以及缺口是直接补派还是先询问用户。
  *
- * 只看开关、进行中的派单的结局、本批是否已补派过；不读取磁盘，结论由 `WrapUpService` 落成指令或问题。
+ * 只看开关、进行中派单的结局、本批是否已补派过；不读取磁盘，结论由 `WrapUpService` 落成指令或问题。
  */
 
 import {DISPATCH_STATUS} from "../record/DispatchStatusModel";

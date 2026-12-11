@@ -70,7 +70,7 @@ export class CommandContext {
     return process.env.CAPITALIST_SESSION_ID ?? "";
   }
 
-  // 状态文件写冲突的统一文案：几个写入口重试后仍失败时报同一句话。
+  // 状态文件写冲突的统一文案：多个写入口重试后仍失败时给出同一提示。
   stateConflictText(): string {
     return Lang.of().t(
       "State write conflict; the retry failed too. Run the command again",

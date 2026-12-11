@@ -106,7 +106,7 @@ export class PathsModel {
   /**
    * 判断 child 是否落在 parent 之内（含相等）。用归一化比较，避免分隔符差异。
    *
-   * @returns parent 为空串时恒为 false（无可归属的边界，不能当成“全在内”）。
+   * @returns parent 为空串时恒为 false（无可归属的边界，不能视为“全在内”）。
    */
   isInside(child: string, parent: string): boolean {
     // 小写归一只在大小写不敏感的平台成立（Windows、macOS 默认 APFS）。Linux 上仅大小写

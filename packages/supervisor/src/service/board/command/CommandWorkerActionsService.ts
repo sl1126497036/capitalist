@@ -57,7 +57,7 @@ export class CommandWorkerActionsService {
       action,
       worker: wid,
       detail: r.stdout,
-      effective: "这个派单直接结束，不会自动重派",
+      effective: "当前派单直接结束，不会自动重派",
     };
   }
 
@@ -95,7 +95,7 @@ export class CommandWorkerActionsService {
     const liveWorker = CmdQuoteService.of().workerOfThread(root, thread, shard);
     const wantId = String(t?.dispatch || byWorker?.dispatch || thread || "");
     const d = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === wantId);
-    if (!d) throw new DomainError(FUNCTION_CODE.target_missing, "找不到这个派单：刷新后重试", {extra: {action, thread}});
+    if (!d) throw new DomainError(FUNCTION_CODE.target_missing, "找不到对应派单：刷新后重试", {extra: {action, thread}});
 
     let nextModel: string | null = null;
     if (model) {
@@ -127,10 +127,10 @@ export class CommandWorkerActionsService {
      * 三种文案分别对应会话仍在运行、派单已结束、派单进行中等待。
      */
     const effective = liveWorker
-      ? `${what}：当前这一轮仍用原模型，结束后这个派单的后续轮次使用新模型`
+      ? `${what}：当前这一轮仍用原模型，结束后当前派单的后续轮次使用新模型`
       : DispatchStatusModel.of().isTerminal(d.status)
-        ? `${what}：这个派单已结束，重开或追问时使用新模型`
-        : `${what}：这个派单下次启动时使用新模型`;
+        ? `${what}：当前派单已结束，重开或追问时使用新模型`
+        : `${what}：当前派单下次启动时使用新模型`;
     return {
       ok: true,
       action,

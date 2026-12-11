@@ -192,7 +192,7 @@ test("T5 state：无法读取状态时 stop(1)；读取成功即写入 ctx", asy
   assert.deepEqual(await phases.state.run(ctx), {kind: "next"});
   assert.ok(ctx.state && typeof ctx.state === "object");
 
-  /* 缺文件已不可读：`loadState` 会按守卫与契约重建；这里用既无 policy 也无 contract 的内容模拟真正读不出状态。
+  /* 缺文件已不可读：`loadState` 会按守卫与契约重建；此处用既无 policy 也无 contract 的内容模拟状态无法读出的情形。
      直接写盘须清除读缓存，否则读到的是本轮先前获取的结果。 */
   writeFileSync(TaskStateModel.of().pathOf(root), "{}", "utf8");
   D("kernel/util/JsonFileUtils.js").JsonFileUtils.of().forgetJson(TaskStateModel.of().pathOf(root));

@@ -754,7 +754,7 @@ export class InstallRunner {
    *
    * 只在显式要求时使用（`capitalist install --user`）。默认写入项目级：用户级写入会让这台
    * 机器上所有项目、所有会话的每次工具调用均会触发 hook 进程，Windows 上表现为反复弹出窗口。
-   * 需要换目录即生效时由用户显式选择。
+   * 若需在所有目录生效，须由用户显式选择。
    */
   installUserHooks(hostIds: readonly string[]): {
     ok: string[];

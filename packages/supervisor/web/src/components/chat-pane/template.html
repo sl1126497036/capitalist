@@ -27,10 +27,10 @@
         <button
           ref="dispBtnEl"
           class="cmeta cmbtn dispbtn"
+          :class="{ static: rows.length < 2 }"
           type="button"
-          :aria-expanded="dispOpen ? 'true' : 'false'"
-          :title="dispTip"
-          @click.stop="toggleDisp"
+          :aria-expanded="rows.length > 1 ? (dispOpen ? 'true' : 'false') : undefined"
+          @click.stop="rows.length > 1 && toggleDisp()"
         ><span class="dispnum">{{ curNo }}</span><span class="dispstate">{{ curWord }}</span></button>
         <div
           v-if="dispOpen"

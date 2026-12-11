@@ -7,7 +7,7 @@
  * 2. 标签表只有 `src/service/context/TermsService.ts` 一份，前端 `fmt.js` 直接读它。
  *    若再复制一份映射表，本测试会拦截（复制会导致漂移）。
  *
- * 空状态图标不放在这里（那是 .vue 的渲染规则），交付时用 SSR 探针验证。
+ * 空状态图标不放在此处（那是 .vue 的渲染规则），交付时用 SSR 探针验证。
  */
 
 const test = require("node:test");
@@ -37,13 +37,13 @@ test("术语表：每条事件 / 指令 / 状态都有中文，dispatch_retry �
 
   for (const [key, label] of Object.entries(EVENT_ZH)) {
     assert.match(label, CJK, `事件 ${key} 的标签没有中文`);
-    assert.doesNotMatch(label, /^[a-z_]+$/, `事件 ${key} 的标签还是英文枚举`);
+    assert.doesNotMatch(label, /^[a-z_]+$/, `事件 ${key} 的标签仍为英文枚举`);
   }
   for (const [key, label] of Object.entries(CMD_ZH)) {
     assert.match(label, CJK, `指令 ${key} 的名字没有中文`);
   }
 
-  /* 未知值不显示原始枚举：显示一次，界面上就多一行机器文本。 */
+  /* 未知值不显示原始枚举：一旦显示，界面上便多一行机器文本。 */
   assert.equal(TermsService.of().zhEvent("whatever_new_event"), "其他事件");
   assert.equal(TermsService.of().zhCommand("whatever_new_action"), "其他指令");
   assert.equal(TermsService.of().zhStatus("whatever_new_status"), "未知状态");

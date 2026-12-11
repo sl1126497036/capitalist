@@ -64,7 +64,7 @@ test("尾巴按整行累加：不把一行从中间切开", () => {
   assert.ok(!out.startsWith("b"), "不能出现半行");
 });
 
-test("单行就超预算：保留其末尾并标明截断", () => {
+test("单行即超预算：保留其末尾并标明截断", () => {
   const long = `{"type":"result","result":"${"x".repeat(5000)}"}`;
   const out = WorkerLogService.of().tailWithinChars([long], 300);
   assert.ok(out.startsWith("…（该行共"), "应标明该行已被截断");

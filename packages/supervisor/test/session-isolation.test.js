@@ -107,7 +107,7 @@ test("监工流里没有 worker 的过程消息：带 thread 的对话按进程�
 
   const msgs = supervisorMessages(root);
   const text = msgs.map((m) => m.text).join("\n");
-  assert.ok(text.includes("SUPERVISOR-ONLY"), "监工自己的对话必须留在监工流");
+  assert.ok(text.includes("SUPERVISOR-ONLY"), "监工自身的对话必须留在监工流");
   for (const shard of ["a", "b", "c"]) {
     assert.ok(!text.includes(`WORKER-ONLY-${shard}`), `worker ${shard} 的对话不得混入监工流`);
   }
@@ -118,13 +118,13 @@ test("监工流里没有 worker 的过程消息：带 thread 的对话按进程�
   }
 });
 
-test("三个 worker 会话各自只看到自己的日志", () => {
+test("三个 worker 会话各自仅看到自身的日志", () => {
   const root = sandbox();
   const made = threeWorkers(root);
   for (const w of made) {
     const r = MessageStreamService.of().messages(root, `s0/${w.shard}`, w.shard, {limit: 400});
     const text = r.messages.map((m) => m.text).join("\n");
-    assert.ok(text.includes(w.mark), `${w.shard} 应当看到自己的日志`);
+    assert.ok(text.includes(w.mark), `${w.shard} 应看到自身的日志`);
     for (const other of made) {
       if (other.shard === w.shard) continue;
       assert.ok(!text.includes(other.mark), `${w.shard} 看到了 ${other.shard} 的日志`);

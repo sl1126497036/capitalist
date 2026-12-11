@@ -3,7 +3,7 @@
 /**
  * `capitalist tree group` 冒烟：命令行是用户实际入口，校验与写盘均须贯通。
  *
- * 这里直接调用 `cmdTreeGroup` 并抓 stdout，不经过进程拉起：
+ * 此处直接调用 `cmdTreeGroup` 并抓取 stdout，不经过进程拉起：
  * 断言的是“命令给出的结论”与“台账里的事实”两件事是否一致。
  */
 
@@ -364,7 +364,7 @@ test("tree move：缺 --under 时拒绝，不做默认挂载", () => {
 
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 
-/** 直接写一条带 `after` 的派单：建单入口会把十个编号写成一条前置，这里按同一形态构造数据。 */
+/** 直接写一条带 `after` 的派单：建单入口会将十个编号写为一条前置，此处按相同形态构造数据。 */
 function putWithAfter(root, id, after, extra = {}) {
   DispatchWriteModel.of().appendDispatch(root, {
     id,
@@ -441,7 +441,7 @@ test("tree move：重复改挂到同一父节点时报告没有改动", () => {
     const r = runMove(root, ["move", "2-1"], {under: "1-1", reason: "再挂一次"});
     assert.strictEqual(r.code, 0, r.out);
     assert.match(r.out, /没有改动/);
-    assert.strictEqual(DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "2-1").parent_reason, "测试", "没有改动就不重写理由");
+    assert.strictEqual(DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "2-1").parent_reason, "测试", "无改动时不重写理由");
   } finally {
     dropRoot(root);
   }

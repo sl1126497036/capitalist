@@ -46,7 +46,7 @@ interface Ctx {
 export class HookDispatchGateway {
   private static instance: HookDispatchGateway | null = null;
 
-  /** 进程内单例。服务不持有状态，root 走参数，多个任务根共用一份。 */
+  /** 进程内单例。服务不持有状态，root 由参数传入，多个任务根共用一份。 */
   static of(): HookDispatchGateway {
     return (HookDispatchGateway.instance ??= new HookDispatchGateway());
   }
@@ -60,7 +60,7 @@ export class HookDispatchGateway {
   /**
    * 对话层不许执行的边界动作：换守卫。
    *
-   * 禁用动作只是权宜之计：根本问题是“用户未下令，任务根与守卫的绑定却变了”，那由建单入口的
+   * 禁用动作只是权宜之计：根本问题是“用户未下令，任务根与守卫的绑定却变了”，该问题由建单入口的
    * 判据解决，与对话层能运行什么命令无关。禁用过多会阻断用户口述的需求（登记、派单、结束、
    * 唤醒均是对话层该执行的），所以名单只留 `adopt`。`advance` 已随阶段机制移除，正则里仍
    * 保留该项，用于拦截按旧版本文案发出的旧命令。
@@ -454,7 +454,7 @@ export class HookDispatchGateway {
         this.recordEvent(ctx, event, {lock: "denied", mode, path: p, holder: who, ahead: r.ahead ?? 0});
         return hook.deny(
           [
-            `【文件锁】${p} 当前被 ${who} 持有${mode === "write" ? "写锁" : "读锁"}，等待 ${cfg.waitMs}ms 未获锁，前方有 ${r.ahead ?? 0} 个等待进程。`,
+            `【文件锁】${p} 当前被 ${who} 持有${mode === "write" ? "写锁" : "读锁"}，等待 ${cfg.waitMs} ms 未获锁，前方有 ${r.ahead ?? 0} 个等待进程。`,
             "",
             "不要无限等待，也不要反复重试同一个调用：",
             "  1) 先做与该文件无关的工作（修改其他文件、运行测试）；",
@@ -678,7 +678,7 @@ export class HookDispatchGateway {
        *
        * 前置判断排在“监工是否在线”之前。监工可能正在运行，但用户在同一个仓库里用自己的会话
        * 执行命令时，不应因边界检查而登记理由。理由是为工作进程保留记录的，人工操作没有
-       * 执行者读取这份理由。没有这项前置判断，仓库里常驻的 hook 会将每个会话当成受管进程，
+       * 执行者读取这份理由。没有这项前置判断，仓库里常驻的 hook 会将每个会话视为受管进程，
        * 未开启监工时仍登记理由，原因是残留的 supervisor.json 会被判为在线。
        */
       if (!process.env.CAPITALIST_WORKER_ID) return hook.passthrough();

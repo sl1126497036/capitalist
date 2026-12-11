@@ -96,7 +96,7 @@ export class DirectiveRefRules {
       const chain = scope.lineageOf?.(target) ?? "";
       if (chain && chain === String(scope.lineage ?? "")) return true;
       /*
-       * 批量记录只认精确目标与同链：目标对不上时不再按分片回退。
+       * 批量记录只认精确目标与同链：目标不匹配时不再按分片回退。
        * 回退机制本是给“目标派单已被重派替代”的单条追加保留的退路，批量照搬就会将一处追加投递给同分片所有派单。
        */
       if (String(r.batch_id ?? "").trim()) return false;

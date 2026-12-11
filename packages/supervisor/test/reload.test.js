@@ -258,7 +258,7 @@ test("恢复计划：已验证跳过，未验证必派复验，且不重复派",
 
   const second = ReloadCompareService.of().applyResumePlan(root, () => {
   });
-  assert.equal(second, 0, "已有进行中复验派单时不得重复派");
+  assert.equal(second, 0, "已存在进行中复验派单时不得重复派发");
 
   // 复验单结束后：条目转为已验证，不再派
   const rows2 = DispatchReadsModel.of().readDispatches(root).map((d) => (d.source === "reverify" ? {

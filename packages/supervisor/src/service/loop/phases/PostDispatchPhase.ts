@@ -23,9 +23,9 @@ export class PostDispatchPhase {
   run(ctx: TickContext): Promise<TickOutcome> | TickOutcome {
     const rt = ctx.rt;
     /*
-     * 进行中的派单由有到无时复核一次：队列已清空，用户需要知道各派单的结果。
-     * 只认自然结束的派单：用户取消与“清空”归档都不算做完，那是用户主动放弃这批派单；
-     * 将这两种情况当成做完会按旧要求再补一条派单，导致清理与新增反复发生。
+     * 进行中的派单由有到无时复核一次：队列已清空，需向用户说明各派单的结果。
+     * 只认自然结束的派单：用户取消与“清空”归档属于主动放弃，都不算做完；
+     * 若视为做完，会按旧要求再补一条派单，导致清理与新增反复发生。
      */
     const rows = DispatchReadsModel.of().readDispatches(rt.root);
     const live = LoopQueriesService.of().liveDispatches(rows).map((d) => String(d.id ?? ""));

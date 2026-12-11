@@ -1,5 +1,5 @@
 /** JSON 与 JSONL 保存：整份写入走临时文件加 rename。多个进程会同时写同一个任务根（每次工具调用一个 hook 进程、
- *  监工、CLI），写到一半的文件解析为非法 JSON，调用方会当成“文件缺失”静默丢弃状态。JSONL 只追加，无需此机制。 */
+ *  监工、CLI），写到一半的文件解析为非法 JSON，调用方会视为“文件缺失”而静默丢弃状态。JSONL 只追加，无需此机制。 */
 
 import {
   appendFileSync,
@@ -19,7 +19,7 @@ import {FsCacheUtils} from "./FsCacheUtils";
 const LIMITS = Object.freeze({
   // 一次启动最多清多少个历史残留。
   pruneMaxPerRun: 400,
-  // 小文件读缓存有效期：轮询间隔 2 秒，200ms 不会让界面看起来滞后。
+  // 小文件读缓存有效期：轮询间隔 2 秒，200 ms 不会让界面看起来滞后。
   readCacheTtlMs: 300,
 });
 // 本模块的可变状态。模块外不可见。

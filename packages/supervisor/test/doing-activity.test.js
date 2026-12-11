@@ -115,7 +115,7 @@ test("监工活动：按正在执行的动作出词，指令与待答申报依�
   assert.deepStrictEqual(ActivityService.of().supervisorActivityOf({action: ""}), {
     kind: "idle",
     action: ""
-  }, "没有动作就是空闲，不臆造动作");
+  }, "没有动作即为空闲，不臆造动作");
 });
 
 test("监工活动：队列清空后写总结单独成档，不被答复顶掉", () => {

@@ -448,7 +448,7 @@ export class BootService {
       if (!opts.once) LoopWorkerTerminateService.of().terminateWorkers(opts.root, detail);
     });
     DisposeService.of().registerDisposer("guard", () => {
-      // 正常退出时停掉守护：工作进程已回收，守护继续运行会重复回收并写冗余记录。
+      // 正常退出时终止守护：工作进程已回收，守护继续运行会重复回收并写冗余记录。
       if (!opts.once) WorkerGuardService.of().stopGuard(opts.root, process.pid);
     });
   }

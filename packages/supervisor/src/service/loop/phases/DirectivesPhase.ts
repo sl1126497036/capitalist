@@ -132,7 +132,7 @@ export class DirectivesPhase {
 
       /*
        * 撤回与建单可能发生在同一瞬间：执行前读到的是未撤回，执行后磁盘上已撤回。
-       * 此时发现撤回，则将刚建立的派单作废，答复也改为撤回——避免留下“已撤回但仍会执行”的派单。
+       * 此时发现撤回，则将刚建立的派单作废，答复也改为撤回，避免留下“已撤回但仍会执行”的派单。
        */
       if (res.ok && res.dispatch && DirectService.of().isDirectiveRevoked(args.root, d.id)) {
         DispatchWriteModel.of().cancelDispatch(args.root, String(res.dispatch), "用户撤回", "user");

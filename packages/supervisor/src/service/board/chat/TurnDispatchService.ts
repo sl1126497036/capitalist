@@ -268,7 +268,7 @@ export class TurnDispatchService {
     return {ok: true, id: String(w.rec?.id ?? ""), failNote: ""};
   }
 
-  // 按规划逐条写追加指令；同消息重发按 (批次, 目标, 去空白正文) 去重，不重复写入。
+  // 按规划逐条写追加指令；同消息重发按（批次、目标、去空白正文）去重，不重复写入。
   private writeAmendTargets(
     ctx: ActDispatchCtx, act: ParsedAction, chosen: string[], directiveArg: string,
     targets: readonly AmendPlanTarget[], batchSeq: number,
@@ -283,7 +283,7 @@ export class TurnDispatchService {
     for (const t of targets) {
       const label = AmendTargetRules.of().noLabel(t.no);
       const fullArg = `${label} ${directiveArg}`;
-      // 同一消息重发时按 (批次, 目标, 去空白正文) 对未消费记录去重，不重复写入。
+      // 同一消息重发时按（批次、目标、去空白正文）对未消费记录去重，不重复写入。
       const dup = DirectService.of().listSupervisorDirectives(ctx.root).some(
         (r) =>
           r.consumed !== true &&
@@ -424,7 +424,7 @@ export class TurnDispatchService {
     });
     /*
      * 写了范围原话却未写清单：不展开、不推断，整处拒绝并说明改法。
-     * 先于批量分支处理，否则会被当成单个追加写入队列（无目标，任何进程均无法领取）。
+     * 先于批量分支处理，否则会被视为单个追加写入队列（无目标，任何进程均无法领取）。
      * 同时看模型的原始动作：全局对话会将不带 `TARGETS` 的 amend 折成 dispatch，
      * 只看折算后的动作名会漏掉“范围写了、清单未写”的批量残稿，进而新建一个派单。
      */

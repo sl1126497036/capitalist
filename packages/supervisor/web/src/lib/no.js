@@ -116,7 +116,7 @@ export function dirOf(no) {
  * 消息编号显示：合法形态才补 `#`，其余返回空串。
  *
  * 界面任何位置显示消息编号均走本模块。调用方拿到空串就不显示编号；不得将哈希、过程块 id、
- * 派单号补个 `#` 当成消息号显示。
+ * 派单号补 `#` 后作为消息号显示。
  */
 export function msgNo(no) {
   return isMsgNo(no) ? noLabel(stripHash(no)) : "";

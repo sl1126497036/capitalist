@@ -49,7 +49,7 @@ export class WorkerFilesModel {
     appendFileSync(path, chunk);
   }
 
-  // 读整份文本；无法读取时返回空串，调用方按"无日志"处理。
+  // 读整份文本；无法读取时返回空串，调用方按“无日志”处理。
   read(path: string): string {
     try {
       return readFileSync(path, "utf8");

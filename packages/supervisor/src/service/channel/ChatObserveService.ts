@@ -52,7 +52,7 @@ export class ChatObserveService {
 
   /**
    * 从 stream-json 的 `assistant` 行取本次请求的上下文占用。`result.usage` 为会话累计值，不能当占用；
-   * `message.usage.input_tokens` 只记本次请求且含缓存命中。`_meta.contextUsed` 仅在 ACP 通道上报，headless 模式取末条有数值的 assistant 行；result 行在其后解析，有真数值时覆盖。
+   * `message.usage.input_tokens` 只记本次请求且含缓存命中。`_meta.contextUsed` 仅在 ACP 通道上报，headless 模式取末条有数值的 assistant 行；result 行在其后解析，有实际数值时覆盖。
    */
   contextUsedOfAssistantMessage(o: unknown): number | null {
     if (!o || typeof o !== "object") return null;

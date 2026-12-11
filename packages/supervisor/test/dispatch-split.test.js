@@ -11,7 +11,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const {spawn} = require("node:child_process");
 
-// 哑进程只用于占位，跑完必须收掉，否则每跑一次测试就多一个常驻 node。
+// 哑进程仅用于占位，测试结束必须清理，否则每跑一次测试就多一个常驻 node。
 const spawned = [];
 test.after(() => {
   for (const c of spawned) {

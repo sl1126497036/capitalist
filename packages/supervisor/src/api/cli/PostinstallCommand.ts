@@ -61,5 +61,5 @@ export class PostinstallCommand {
 
 
 PostinstallCommand.of().main().catch(() => {
-  // 包已装好，收尾失败不应让 npm install 报错
+  // 包已装好，收尾失败不应导致 npm install 失败
 });

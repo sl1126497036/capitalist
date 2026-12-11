@@ -104,7 +104,7 @@ export class RecordsCommand {
     const rule = CommandArgs.of().flagString(p, "rule");
     const note = CommandArgs.of().flagString(p, "note") ?? "";
     // 未显式指定会话时传 undefined，让消解覆盖所有会话的同类违规。
-    // 传空串会被当成“只匹配 session 为空的记录”，而 hook 写入的记录 session 均不为空。
+    // 传空串会被视为“只匹配 session 为空的记录”，而 hook 写入的记录 session 均不为空。
     const session = CommandContext.of().sessionId() || undefined;
 
     const n = ViolationLedgerModel.of().resolveViolations(root, {rule, session, note});

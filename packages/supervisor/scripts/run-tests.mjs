@@ -18,7 +18,7 @@
  * 子进程放在独立进程组里启动，超时或中断时整组结束：只结束 `node --test` 自身会留下其拉起的
  * 测试子进程，实测会出现占满一核且永不退出的孤儿进程。
  *
- * CI 上跳过负载检查与 CPU 熔断：构建机本身独占机器全速运行测试，占用高属正常。
+ * CI 上跳过负载检查与 CPU 熔断：构建机本身独占机器、全速运行测试，占用高属正常。
  */
 
 import {spawn, spawnSync} from "node:child_process";
@@ -35,7 +35,7 @@ const TOTAL_TIMEOUT_MS = Number(process.env.CAPITALIST_TEST_TIMEOUT_MS ?? 180_00
 /**
  * 连续无输出达到判定时长即视为挂起。
  *
- * 挂起时不产生任何 TAP 输出，依赖整体时限发现则为时已晚：挂起期间测试进程一直占满一核。
+ * 挂起时不产生任何 TAP 输出；若依赖整体时限来发现，则为时已晚：挂起期间测试进程一直占满一核。
  */
 const SILENCE_TIMEOUT_MS = Number(process.env.CAPITALIST_TEST_SILENCE_MS ?? 60_000);
 

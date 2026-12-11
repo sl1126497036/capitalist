@@ -65,7 +65,7 @@ export interface SendOpts {
 
 
 export interface ReadJsonOpts {
-  // 空体处理：object（默认，返回 {}）或 reject（抛 bad_request「请求体为空」）。
+  // 空体处理：object（默认，返回 {}）或 reject（抛 bad_request“请求体为空”）。
   empty?: "object" | "reject";
 }
 
@@ -73,7 +73,7 @@ export interface ReadJsonOpts {
 /**
  * 一条路由：协议层校验（方法、来源、请求体上限级别）均由分发前置按声明执行。
  *
- * 六字段与架构稿 6.3 一致；`exact` 恒为 true，保留字段是为了让「精确匹配」可被断言，
+ * 六字段与架构稿 6.3 一致；`exact` 恒为 true，保留字段是为了让“精确匹配”可被断言，
  * 不靠约定。处理器只做业务，不再自行校验来源、访问 key 或方法。
  */
 export type {RouteDef} from "./RouteDef";

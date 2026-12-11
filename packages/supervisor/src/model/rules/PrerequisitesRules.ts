@@ -58,7 +58,7 @@ export class PrerequisitesRules {
   }
 
   // 一条派生链的身份：同一件事的多次派单共用该身份。`lineage` 为空串时视同自身——
-  // 将空串当成公共链会让所有缺字段的旧派单并成一件事，完成数、前置判定与重派识别全部错位。
+  // 将空串视为公共链会让所有缺字段的旧派单并成一件事，完成数、前置判定与重派识别全部错位。
   lineageOf(d: Dispatch): string {
     return String(d.lineage || d.id);
   }

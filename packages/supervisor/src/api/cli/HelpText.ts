@@ -1,5 +1,5 @@
 /**
- * 帮助文本：`HELP` 覆盖全部子命令；`COMMAND_HELP` 只写生效时机特殊的几条（say / direct / takeover /
+ * 帮助文本：`HELP` 覆盖全部子命令；`COMMAND_HELP` 只列出生效时机特殊的命令（say / direct / takeover /
  *  release / stop-worker / cancel / reload）。
  */
 
@@ -47,7 +47,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: "init <目标>",
-        brief: ["新建任务根，已存在时报错"],
+        brief: ["新建任务根，已存在时返回错误"],
         opts: [
           {f: "--policy <名|路径>", d: ["守卫名或路径"]},
           {f: "--root <目录>", d: ["任务根目录"]},

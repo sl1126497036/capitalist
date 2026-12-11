@@ -138,7 +138,7 @@ export class DispatchWriteModel {
         // 暂停同时冻结计时：暂停期间退回重派，会让“暂停前在等裁决”的派单在恢复后变成待重派。
         if (DispatchReadsModel.of().dispatchPaused(d)) continue;
         const at = Date.parse(String(d.reported_at ?? ""));
-        // 无上报时刻的旧记录（本字段加上之前写入的）：按已超时处理，一次清理积压。
+        // 无上报时刻的旧记录（本字段是后加的）：按已超时处理，一次清理积压。
         const age = Number.isFinite(at) ? now - at : Number.POSITIVE_INFINITY;
         if (age < maxAgeMs) continue;
         if (awaiting.has(d.id)) continue;
@@ -156,7 +156,7 @@ export class DispatchWriteModel {
         /*
          * 不写 `note`：退回是这一轮的动作，写入后会跟着派单进入下一轮。
          * 重新领取并再次上报后，该说明会变成“待裁决（上报后长时间无人裁决，退回排队）”
-         * 这类自相矛盾的表述。退回留痕走事件（`dispatch_reported_stale`）与 `stale_sweeps`。
+         * 这类自相矛盾的表述。退回通过事件（`dispatch_reported_stale`）与 `stale_sweeps` 记录。
          */
         reopened.push({...d});
       }
@@ -223,7 +223,7 @@ export class DispatchWriteModel {
       } as Dispatch;
       /*
        * 结束的派单不再参与调度，暂停标记必须一并清除：保留会让看板将已结束的派单显示为暂停中，
-       * 恢复调度时还会被当成待恢复的派单再处理一次。全局暂停期间结束的派单同样走这里。
+       * 恢复调度时还会被视为待恢复的派单再处理一次。全局暂停期间结束的派单同样走这里。
        */
       delete next.paused_at;
       delete next.paused_by;

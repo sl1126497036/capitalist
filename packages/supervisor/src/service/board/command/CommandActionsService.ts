@@ -133,7 +133,7 @@ export class CommandActionsService {
     const target = t?.dispatch || thread || shard;
     const r = TakeoverService.of().promoteTask(root, target, {by: "user"});
     if (!r) {
-      throw new DomainError(FUNCTION_CODE.target_missing, `没有这个派单：${target}`, {extra: {action, thread}});
+      throw new DomainError(FUNCTION_CODE.target_missing, `派单不存在：${target}`, {extra: {action, thread}});
     }
     if (!r.ok) {
       throw new DomainError(FUNCTION_CODE.rule_rejected, r.reason, {extra: {action, thread, dispatch: target}});

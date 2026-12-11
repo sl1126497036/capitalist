@@ -1,5 +1,5 @@
 /** 看板运行时：起服务、按构建产物热重载、可被申报唤醒的空闲等待与关闭。启动段与 tick 的 boardReload 阶段共用这一份；
- *  `board_url` 的落盘由调用方写回，本模块只回报「新地址」，避免 `rec` 的写入散在两个模块。 */
+ *  `board_url` 的落盘由调用方写回，本模块只回报「新地址」，避免 `rec` 的写入分散在两个模块。 */
 
 import {existsSync} from "node:fs";
 import {join} from "node:path";
@@ -29,12 +29,12 @@ export interface BoardRuntimeArgs {
 export interface BoardRuntime {
   // `--no-board` 时为 false，本运行时不参与任何判定。
   readonly enabled: boolean;
-  // 当前在服务的看板；未起或已关闭为 null。
+  // 当前在服务的看板；未启动或已关闭时为 null。
   readonly serving: Served | null;
   // 当前看板是否在监听；`serving` 为空时为 false。
   readonly listening: boolean;
 
-  // 起看板；返回新地址，未起则为 null（调用方据此写 `board_url`）。
+  // 启动看板；返回新地址，未启动时为 null（调用方据此写 `board_url`）。
   start(): Promise<string | null>;
 
   // 产物版本稳定且间隔足够时换服务；返回新地址，未换则为 null。
@@ -49,7 +49,7 @@ export interface BoardRuntime {
 }
 
 
-// 运行时可变的看板状态。用持有对象装：赋值在闭包内，普通 let 会被流分析当成恒为 null。
+// 运行时可变的看板状态。用持有对象封装：赋值在闭包内，普通 let 会被流分析视为恒为 null。
 type BoardState = {
   serving: Served | null;
   // 当前正在服务的看板实现；重启失败时据此恢复旧版。
@@ -58,7 +58,7 @@ type BoardState = {
   stamp: string | null;
   // 启动那一刻 core 产物的内容指纹；热重载前比对指纹，变化则不能热重载。
   coreHashAtBoot: string | null;
-  // 待重启的产物版本与首次被看到的时刻；一次 build 横跨数秒，重启须待版本稳定并留足间隔。
+  // 待重启的产物版本与首次观测到的时刻；一次 build 横跨数秒，重启须待版本稳定并留足间隔。
   pendingStamp: string | null;
   pendingSince: number;
   lastReload: number;
@@ -82,8 +82,8 @@ export class BoardRuntimeService {
   }
 
   /**
-   * 加载看板产物并预检（清缓存 -> 重新 require -> 确认前端产物在位）；
-   * 预检在关旧服务之前，挡住无法运行的新产物。
+   * 加载看板产物并预检（清除缓存 → 重新 require → 确认前端产物在位）；
+   * 预检在关闭旧服务之前，拦截无法运行的新产物。
    */
   private async loadBoardModule(): Promise<{ ok: true; serve: ServeFn } | { ok: false; message: string }> {
     BoardModuleReloadService.of().clearBoardModuleCache();
@@ -139,7 +139,7 @@ export class BoardRuntimeService {
     });
     c.st.serving = served;
     c.st.serve = serve;
-    // board_serve 只记首次起服务；重启记独立的 board_reload（含旧端口、新端口、触发文件数）。
+    // board_serve 只记录首次启动；重启记录独立的 board_reload（含旧端口、新端口、触发文件数）。
     if (record) LedgerModel.of().recordEvent(c.root, "board_serve", {url: served.url, port: served.port, root: c.root});
     return served;
   }
@@ -154,7 +154,7 @@ export class BoardRuntimeService {
       const served = await BoardRuntimeService.of().serveBoardNow(c, loaded.serve, true);
       c.out(Lang.of().t(`[supervisor] host ${served.url}`, `[监工] 看板 ${served.url}`));
       c.st.stamp = BoardStampService.of().boardBuildStamp()?.stamp ?? null;
-      // 记下启动时的 core 指纹：热重载不换 core，core 变化须拦下热重载。
+      // 记录启动时的 core 指纹：热重载不更换 core，core 变化须拦截热重载。
       c.st.coreHashAtBoot = BoardStampService.of().coreContentHash();
       return served.url;
     } catch (err) {
@@ -180,7 +180,7 @@ export class BoardRuntimeService {
         "看板继续使用启动时加载的版本；重启监工后加载新版本。",
       ),
     );
-    // core 变化判断每轮调度都会命中，按 key 节流以免占满异常窗口；累计次数进 `repeat`。
+    // core 变化判断每轮调度都会命中，按 key 节流以免占满异常窗口；累计次数计入 `repeat`。
     LedgerModel.of().recordEventThrottled(
       c.root,
       "board_reload_blocked",
@@ -204,7 +204,7 @@ export class BoardRuntimeService {
     } catch (err) {
       const message = TextUtils.errText(err);
       c.st.stamp = stamp;
-      // 新产物起不来：将旧版按原端口恢复。旧实现仍在 st.serve 中，清缓存只影响下次 require。
+      // 新产物无法启动：按原端口恢复旧版。旧实现仍在 st.serve 中，清除缓存只影响下次 require。
       if (c.st.serve) {
         try {
           const served = await BoardRuntimeService.of().serveBoardNow(c, c.st.serve, false);
@@ -232,7 +232,7 @@ export class BoardRuntimeService {
     }
     const loaded = await BoardRuntimeService.of().loadBoardModule();
     if (!loaded.ok) {
-      // 新产物加载失败：旧 server 未动，继续服务；同名构建不重复刷新。
+      // 新产物加载失败：旧 server 未改动，继续服务；同名构建不重复刷新。
       c.st.stamp = next.stamp;
       c.detail(
         Lang.of().t(
@@ -245,7 +245,7 @@ export class BoardRuntimeService {
     return BoardRuntimeService.of().serveNewBuild(c, loaded.serve, next.stamp, next.files);
   }
 
-  // 看板随构建重启：产物版本变化后待稳定并留足间隔再换服务；看板未起时不参与判定。
+  // 看板随构建重启：产物版本变化后待稳定并留足间隔再换服务；看板未启动时不参与判定。
   private async reloadIfStale(c: BoardCtx, quietMs: number, minGapMs: number): Promise<string | null> {
     if (!c.st.serving) return null;
     const cur = BoardStampService.of().boardBuildStamp();

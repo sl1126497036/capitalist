@@ -56,7 +56,7 @@ test("两次单行改动都保留：后写者不会用旧快照覆盖先写者",
   assert.strictEqual(rows.find((d) => d.id === "D-b").note, "B 改过");
 });
 
-test("批量改动读的是锁内新快照：期间插入的新行不会被写没", () => {
+test("批量改动读取的是锁内新快照：期间插入的新行不会被覆盖", () => {
   const root = sandbox();
   put(root, "D-a");
 

@@ -1,5 +1,5 @@
 /** `amend`：会话内追加或更正，复用 `direct.jsonl` 通道——排队单启动时并入 action，执行中进程在下一个工具间隙收到。
- *  目标由 `target` 或正文编号指认，无目标即拒绝；收尾用 `--added` 说明改动，监工据此复审。 */
+ *  目标由 `target` 或正文编号指定，无目标即拒绝；收尾用 `--added` 说明改动，监工据此复审。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
@@ -186,7 +186,7 @@ export class AmendAction {
       atts: bound.atts,
       wanted: want,
       wanted_no: noM ? noM[1] : "",
-      // guessed 记录无目标时由推断选定，供复核识别。
+      // guessed：无目标时由推断选定，供复核识别。
       guessed: !want && !target.byNo,
       reopened,
       ...(batchId ? {batch_id: batchId, batch_seq: Number(d.batch_seq ?? 0)} : {}),

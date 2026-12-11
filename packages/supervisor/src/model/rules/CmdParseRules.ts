@@ -118,7 +118,7 @@ export class CmdParseRules {
    *
    * 识别三种写法：直接是 bin 别名、路径里带 `cli` 的 `CliEntry.js`、与本 hook 同包的
    * `dist/api/cli/CliEntry.js` 绝对路径。第三种的判据是真实路径比对，避免将任意项目的
-   * 同名入口当成登记入口。
+   * 同名入口视为登记入口。
    */
   private isProjectCli(script: string): boolean {
     const p = script.replace(/\\/g, "/");

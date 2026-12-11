@@ -162,7 +162,7 @@
           <button class="pickx" type="button" @click.stop="nextOpen = false">×</button>
         </div>
         <div class="picklist" role="listbox">
-          <div v-if="modelLoading" class="pickempty">{{ t("正在读宿主模型…") }}</div>
+          <div v-if="modelLoading" class="pickempty">{{ t("正在读取宿主模型…") }}</div>
           <template v-else>
             <button
               v-if="hostDefault && !models.includes(hostDefault)"

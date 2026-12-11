@@ -118,7 +118,7 @@ export class AnswerService {
     });
     /*
      * 上报后进程已退出（挂起等待答复）的派单，答复到达即重开，无需等待 sweep 的十分钟：
-     * 这条派单持续占用并发槽位，继续等待只会无谓占用并发名额。
+     * 这条派单持续占用并发槽位，继续等待只是空耗名额。
      */
     const hung = String(d.status ?? "") === DISPATCH_STATUS.reported && !AnswerService.of().workerAlive(root, d.id);
     const live = LIVE_STATUS.has(String(d.status ?? "")) && !hung;

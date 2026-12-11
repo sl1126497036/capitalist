@@ -15,7 +15,7 @@ const WEB_SRC = join(PKG, "web/src");
 /** 全局样式文件的包内相对路径，与断言信息里显示的一致。 */
 const GLOBAL_CSS = "web/src/styles/app.css";
 const SCROLLBAR_SIZE = "6px";
-/** Firefox 只支持 auto / thin / none，具体像素在这里没有表达方式。 */
+/** Firefox 仅支持 auto / thin / none，具体像素在此处无表达方式。 */
 const WIDTH_KEYWORDS = new Set(["auto", "thin", "none"]);
 
 function walk(dir) {

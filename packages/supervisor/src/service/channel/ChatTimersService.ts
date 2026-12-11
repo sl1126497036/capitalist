@@ -61,14 +61,14 @@ export class ChatTimersService {
         ChatTimersService.of().killQuietly(child);
         done({
           ok: false,
-          text: fallback() || `模型连续 ${Math.round(idleMs / 1000)}s 未响应，已中止：请重试`,
+          text: fallback() || `模型连续 ${Math.round(idleMs / 1000)} 秒未响应，已中止：请重试`,
         });
       }, idleMs);
     };
     touch();
     hardTimer = setTimeout(() => {
       ChatTimersService.of().killQuietly(child);
-      done({ok: false, text: fallback() || `模型整体耗时超过 ${Math.round(maxMs / 1000)}s 仍未结束`});
+      done({ok: false, text: fallback() || `模型整体耗时超过 ${Math.round(maxMs / 1000)} 秒仍未结束`});
     }, maxMs);
     return {touch, stop};
   }

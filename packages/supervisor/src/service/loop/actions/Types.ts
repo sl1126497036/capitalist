@@ -42,7 +42,7 @@ export interface DispatchEx extends Dispatch {
   required?: boolean;
   // 最近一次被用户消息唤醒的时间（ISO）。全局暂停期间每轮补标记时跳过该派单。
   wake_at?: string;
-  // 停滞检测强制结束的标记；表示已确认进程不再推进，不占重派退避窗口，失败计数与重派上限照常。
+  // 停滞检测强制结束的标记；表示已确认进程不再推进，不占重派退避窗口，失败计数与重派上限照常生效。
   forced?: boolean;
   /**
    * 立即执行标记：这条派单由 `dispatch --now` 建出，置顶与抢占已生效。
@@ -57,10 +57,10 @@ export interface DispatchEx extends Dispatch {
 // 传给启动器的一组参数。
 export interface WorkerSpawnOpts {
   model?: string | undefined;
-  // 推理强度；留空表示按宿主默认
+  // 推理强度；留空表示按宿主默认。
   effort?: string | undefined;
   cmd?: string | undefined;
-  // 是否为可见窗口模式
+  // 是否为可见窗口模式。
   visible?: boolean;
   // 宿主令牌，启动监工时传入；空表示回退读取登录态文件。
   token?: string | undefined;

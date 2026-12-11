@@ -10,7 +10,7 @@ import {archive, config as configLoc, ledger as ledgerLoc, reload as reloadLoc, 
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {PathsModel} from "./PathsModel";
 
-// 迁移报告。`changed` 为空即"无旧数据"，`--check` 据此判定。
+// 迁移报告。`changed` 为空即“无旧数据”，`--check` 据此判定。
 export interface MigrateReport {
   // 做过的改动，一条一句。
   changed: string[];
@@ -44,7 +44,7 @@ const STATE_FIELDS: ReadonlyArray<readonly [string, string]> = [
  * 已废弃的阶段字段。
  *
  * 阶段机制已移除，字段保留会让状态看起来还有阶段在生效；`stage_entered_at` 还会被
- * 简报当成"本轮起始时刻"。删除无语义损失：真正的起始时刻在 `created_at`。
+ * 简报视为“本轮起始时刻”。删除无语义损失：真正的起始时刻在 `created_at`。
  */
 const RETIRED_STATE_KEYS: readonly string[] = ["stage", "stage_entered_at", "stage_entered_at_ts"];
 /**
@@ -223,7 +223,7 @@ export class MigrationModel {
    * 单个 JSON 文件里的一个字段改名。
    *
    * `supervisor.json` 与重载快照各自只有这一个旧字段，处理方式相同，集中在一处：
-   * 分开写会让"新旧并存时以哪个为准"在两个函数里出现两份实现，日后只改一处就会产生分歧。
+   * 分开写会让“新旧并存时以哪个为准”在两个函数里出现两份实现，日后只改一处就会产生分歧。
    */
   renameJsonField(mig: MigrationLog, file: string, from: string, to: string, label: string): void {
     const raw = JsonFileUtils.of().readJson<Record<string, unknown> | null>(file, null);

@@ -4,11 +4,11 @@
  * 本测试固定以下两项容易退化的约束：
  *
  * 1. 不应出现英文代号。分片 id（`ux-chat`）是内部编号，左栏、会话头部、消息署名只显示
- *    中文名。新加一个分片却忘了写入映射表时，此处会报错，派单里那个 `title` 是中文，
- *    真到了老派单（没有 title 字段）就只剩映射表一条路。
+ *    中文名。新增分片却忘记写入映射表时，此处会报错，派单中的 `title` 为中文，
+ *    若遇旧派单（无 title 字段），便只剩映射表一条路径。
  * 2. 映射表只允许一份。前端 `web/src/lib/taskTitle.js` 直接从服务端
  *    `src/domain/dispatch/DispatchTitleRules.ts` 导入（与 `lib/fmt.js` 引 `context/TermsService.ts` 同一条路径），
- *    一旦有人在 web 侧重新复制一份映射表，键就会在下次改表时漂移，前端在某个分片上退回“未命名任务”。
+ *    一旦有人在 web 侧重新复制一份映射表，键便会在下次改表时漂移，前端在某个分片上退回“未命名任务”。
  */
 
 const test = require("node:test");
@@ -38,23 +38,23 @@ test("分片中文短名表：每一项都有汉字，且不超过 10 个字", (
 test("前端只有一份分片映射表，且取自服务端", () => {
   const src = readFileSync(WEB_TABLE, "utf8");
   /*
-   * 原先这里比对两张表是否同键同名。前端改为直接引用服务端模块后，第二份表已不存在，
+   * 原先此处比对两张表是否同键同名。前端改为直接引用服务端模块后，第二份表已不存在，
    * 比对失去对象；判据随之升级为“不得再有第二份”：只要有人在 web 侧重新复制一份映射表，
-   * 哪怕内容当时是对的，也会在下次改表时静默漂移，这条断言会立即拦截。
+   * 即使内容当时正确，也会在下次改表时静默漂移，该断言会立即拦截。
    */
   const copied = /export\s+const\s+SHARD_TITLES\s*=\s*Object\.freeze\(\{/.test(src);
   assert.strictEqual(copied, false, "web/src/lib/taskTitle.js 里又出现了独立的 SHARD_TITLES，请改为从服务端导入");
 
   /*
    * 前端只导入规则类一个符号：分片映射、摘要、取值顺序都经它取得。
-   * 一旦有人在 web 侧重新导入映射表或另写一份表，这条断言会立即拦截。
+   * 一旦有人在 web 侧重新导入映射表或另写一份表，该断言会立即拦截。
    */
   const imported = src.match(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/);
   assert.ok(imported, "web/src/lib/taskTitle.js 未从服务端导入标题规则");
   assert.match(imported[1], /\bDispatchTitleRules\b/, `导入的符号不是标题规则类：${imported[1]}`);
   assert.match(imported[2], /domain\/dispatch\/DispatchTitleRules(\.ts)?$/, `导入来源不是服务端的标题规则模块：${imported[2]}`);
 
-  /* 路径写错不会在 node 侧报错，只会让前端打包时才发现；这里直接在文件系统上验证。 */
+  /* 路径写错不会在 node 侧报错，只会在前端打包时才暴露；此处直接在文件系统上验证。 */
   const abs = resolve(dirname(WEB_TABLE), imported[2]);
   assert.ok(existsSync(abs), `导入路径不存在：${abs}`);
 
@@ -70,7 +70,7 @@ test("前端摘要算法取自服务端，不在 web 侧另写一份", () => {
    * 前端曾复制过一整份 `summarizeTitle` / `cjkCount` / `shardTitle`。服务端后来修复
    * “删数字”的缺陷（`校验第 1 张单` → `校验第张单`），前端副本未同步更新，同一个任务
    * 在左栏与看板显示成两个标题。判据因此是双向的：必须导入服务端实现，且不得自带
-   * 摘要所需的汉字正则。本地复写无论怎么写都绕不开最后这条。
+   * 摘要所需的汉字正则。本地复写无论怎么写都绕不开最后一项。
    */
   const imported = src.match(/import\s*\{[^}]*\bDispatchTitleRules\b[^}]*\}\s*from\s*"([^"]+)"/);
   assert.ok(imported, "web/src/lib/taskTitle.js 未从服务端导入摘要规则类");
@@ -105,7 +105,7 @@ test("正文摘要取首个含中文的句读段，不按字数截断短标题",
   const long = DispatchTitleRules.of().summarizeTitle("这一句话特别长需要被截断到十个汉字以内才行");
   assert.strictEqual(long, "这一句话特别长需要被截断到十个汉字以内才行");
   assert.ok(CJK.test(long), long);
-  // 线上实例：任务卡标题被截成“撤掉看板聊天区的未建”，这里要求整句落库。
+  // 线上实例：任务卡标题被截成“撤掉看板聊天区的未建”，此处要求整句落库。
   assert.strictEqual(DispatchTitleRules.of().summarizeTitle("撤掉看板聊天区的未建单标记按钮，含模板与样式"), "撤掉看板聊天区的未建单标记按钮");
   assert.strictEqual(DispatchTitleRules.of().titleOf({
     shard: "",
@@ -142,7 +142,7 @@ test("顿号不是句读边界，路径与并列项原样保留", () => {
   const listed = DispatchTitleRules.of().summarizeTitle(
     "3. 盘点 packages/supervisor/test、packages/supervisor/scripts、.github 下所有含中文的文件（测试用例名等），按技能规范核对",
   );
-  /* 路径与顿号都在标题里，只是整体超过落盘上限时截断，仍能看出处理对象。 */
+  /* 路径与顿号均在标题中，仅当整体超过落盘上限时截断，仍能看出处理对象。 */
   assert.ok(listed.startsWith("盘点 packages/supervisor/test、packages/supervisor/scripts"), listed);
   assert.ok(listed.endsWith("…"), "超长标题截断并留省略号，不静默变短");
 
@@ -314,7 +314,7 @@ test("重派新建派单：沿用原派单标题，不重新起名", () => {
     shard: "core"
   });
 
-  /* 重派只换做法，标题沿用原单：一次重派就换名字，左栏同一件事会显示成两件。 */
+  /* 重派仅换做法，标题沿用原单：一次重派便更换名称，左栏同一事项会显示为两件。 */
   const second = NewDispatchModel.of().deriveDispatch(first, {id: "1-2", action: "再做一次核心层的事"});
   assert.strictEqual(second.title, "核心层整改");
   assert.strictEqual(second.lineage, first.lineage, "重派落在同一条派生链上");

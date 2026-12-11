@@ -251,7 +251,7 @@ test("⑫ 监工发给工作进程的派单与答复靠右，对用户的回话�
   assert.equal(chatRows.bubblePlacement("supervisorsay"), "start");
 });
 
-test("⑬ 转发给工作进程的话按收件方排列，前缀在进程面板里隐去", () => {
+test("⑬ 转发给工作进程的发言按收件方排列，前缀在进程面板里隐去", () => {
   const relay = () => msg({thread: "88-P1", kind: "say", text: "已转告工作进程：未有按语境改为无或没有"});
 
   const work = chatView.viewOf([relay()], {supervisor: false});
@@ -270,7 +270,7 @@ test("⑬ 转发给工作进程的话按收件方排列，前缀在进程面板�
 /**
  * 操作按钮的判据：引用看身份，复制看类别。
  *
- * 派单记录与派单卡在界面上的身份就是派单号（`#98`），拿它引用能落到具体的单；
+ * 派单记录与派单卡在界面上以派单号（`#98`）标识，据此引用可定位到具体派单；
  * 日志分块只有 `任务号-proc-时间戳-段-块键`，引用出去会在提示词里落一个体系外编号，因此不给引用。
  * 工作进程的正文一段接一段，每段都挂复制图标会把日志切成碎片，因此不提供复制。
  */
@@ -303,7 +303,7 @@ test("⑭ 身份一处算定：消息与播报可引用，工作进程的过程�
   assert.equal(reply.quotable, false, "事件投影出来的回复没有消息编号，不给引用");
   assert.equal(reply.quoteRef, "", "取不回来的串不能当引用目标");
   assert.equal(reply.copyable, false, "不能引用的地方也不给复制");
-  assert.equal(reply.proc, false, "监工的话不属于过程输出");
+  assert.equal(reply.proc, false, "监工发言不属于过程输出");
 
   const wrk = byId.get("98-proc-1796000000000-say-1");
   assert.equal(wrk.proc, true, "工作进程的逐段输出是过程，不是消息");

@@ -6,7 +6,7 @@
  * 要验证的是三件事，与“谁建立谁”直接相关：
  *   1. 派单是抢占式的，两个 worker 不会领取同一张派单；
  *   2. 每个 worker 一条独立记录，心跳互不影响（多 worker 并行的前提）；
- *   3. `capitalist supervise` 会自己建根，并拉起一个 pid 与监工不同的独立进程。
+ *   3. `capitalist supervise` 会自行建根，并拉起一个 pid 与监工不同的独立进程。
  *
  * 第 3 条用假 worker 脚本代替真实模型会话：测的是进程编排，不是模型行为。
  */
@@ -168,7 +168,7 @@ test("每个调度节拍回收所有 claimed 僵尸派单，不只最后一张",
   assert.equal(WorkersModel.of().loadWorker(root, "W-dead").status, "exited");
 });
 
-test("worker prompt 只给这条派单的边界，并禁止代监工推进", () => {
+test("worker prompt 仅给出该派单的边界，并禁止代监工推进", () => {
   const prompt = FirstPromptService.of().buildPrompt({
     root: "/tmp/x",
     target: "重构计费服务",
@@ -203,7 +203,7 @@ test("续跑提示词同样带上下文约束与生效要求", () => {
   assert.match(p, /怎么算做完/);
 });
 
-test("capitalist supervise 自己建根，并拉起 pid 不同的独立进程", async () => {
+test("capitalist supervise 自行建根，并拉起 pid 不同的独立进程", async () => {
   const base = mkdtempSync(join(tmpdir(), "capitalist-sv-run-"));
   const fakeLog = join(base, "fake.log");
   const fake = join(base, "fake-worker.js");
@@ -233,7 +233,7 @@ process.stdin.on("end", () => {
   /*
    * 用异步 spawn + 主动等待，不用 spawnSync：Windows 上同步子进程会连带清理其拉起的
    * 后代，`--once` 又只跑一拍就退，假 worker 常常还没执行就被一并终止。异步拉起后
-   * 等其落盘再收尾，验证的仍是“监工自己建根并拉出独立进程”。
+   * 等其落盘再收尾，验证的仍是“监工自行建根并拉出独立进程”。
    */
   const child = spawn(
     process.execPath,
@@ -244,7 +244,7 @@ process.stdin.on("end", () => {
 
   const rootDeadline = Date.now() + 10_000;
   while (!existsSync(join(base, ".capitalist", "runtime", "state.json")) && Date.now() < rootDeadline) await sleep(50);
-  assert.ok(existsSync(join(base, ".capitalist", "runtime", "state.json")), "监工应当自己建任务根");
+  assert.ok(existsSync(join(base, ".capitalist", "runtime", "state.json")), "监工应自行建任务根");
 
   /*
    * 监工启动只建根，不自行写派单（首个任务由用户下发）。要验证“拉起独立进程”，
@@ -274,13 +274,13 @@ process.stdin.on("end", () => {
   );
   assert.ok(workers[0].pid > 0, "worker 必须有独立 pid");
   assert.notEqual(workers[0].pid, process.pid, "worker 不能是本进程");
-  assert.ok(existsSync(workers[0].log), "worker 输出应落到自己的日志");
+  assert.ok(existsSync(workers[0].log), "worker 输出应落到自身的日志");
 
   const dispatches = DispatchReadsModel.of().readDispatches(base);
   assert.equal(dispatches.length, 1);
   /*
    * 假 worker 写完即退出，监工仍在运行时会立刻将其判为 failed，这说明它确实被启动过。
-   * 这里验证的是绑定关系：派单上有 worker 与 claimed_at，且指向刚建的那条进程记录。
+   * 此处验证的是绑定关系：派单上有 worker 与 claimed_at，且指向刚建的该进程记录。
    */
   assert.equal(dispatches[0].worker, workers[0].id, "派单应绑定到刚拉起的 worker");
   assert.ok(String(dispatches[0].claimed_at ?? "").trim() !== "", "派单应记录认领时间");
@@ -429,7 +429,7 @@ test("已报完成等确认（review）的分片不再新建派单", () => {
   });
 
   const open = DispatchReadsModel.of().readDispatches(root).filter((d) => d.status === "open");
-  assert.equal(open.length, 0, "review 是进行中状态：确认前再派一张派单等于把同一件事做两遍");
+  assert.equal(open.length, 0, "review 为进行中状态：确认前再派一张派单等同于将同一事项做两遍");
 });
 
 test("复验派单的正文不被守卫刷新覆盖（否则复验退化成重做）", () => {
@@ -451,14 +451,14 @@ test("复验派单的正文不被守卫刷新覆盖（否则复验退化成重�
   });
 
   const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "D-ver");
-  assert.equal(d.action, action, "复验派单带着自己的核对规则，不应被换成裸分片文字");
+  assert.equal(d.action, action, "复验派单携带自身的核对规则，不应被换为裸分片文字");
 });
 
 /**
  * 一个确实仍存活的 pid。
  *
  * 判活已经改成“心跳新鲜 + pid 仍在”：构造一个不存在的编号（早期写的 process.pid + 1000）
- * 现在会被正确判成“已停”，单实例用例就无法覆盖该分支。这里实际启动一个占位进程，使其存活至
+ * 现会被正确判为“已停”，单实例用例便无法覆盖该分支。此处实际启动一个占位进程，使其存活至
  * 测试进程退出。
  */
 let livePidCache = 0;

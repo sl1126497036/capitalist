@@ -28,7 +28,7 @@ test("标题行样式：动作按钮不缩，前置元素依次让位", () => {
     return css.slice(i, css.indexOf("}", i));
   };
 
-  /* 按钮：不缩，宽度不够时不参与压缩，它们属于“必须保留”的一组。 */
+  /* 按钮：不缩，宽度不足时不参与压缩，属于必须保留的一组。 */
   assert.match(block(".stopbtn"), /flex:\s*0 0 auto/);
 
   /* 用量格的 shrink 权重远高于其他可缩项，压缩时优先显示为省略号。 */
@@ -36,7 +36,7 @@ test("标题行样式：动作按钮不缩，前置元素依次让位", () => {
   const weight = Number((usage.match(/flex-shrink:\s*(\d+)/) || [])[1]);
   assert.ok(weight >= 100, `用量串必须先让位，实际 flex-shrink=${weight}`);
 
-  /* 模型名与验收项文字：可缩，不再把行尾按钮顶出去。 */
+  /* 模型名与验收项文字：可缩，不再挤占行尾按钮的位置。 */
   for (const sel of [".chat.mode-worker > .chead > .cmwrap", ".chat.mode-worker > .chead > .ptoggle"]) {
     const rule = block(sel);
     assert.match(rule, /flex:\s*0 1 auto/, `${sel} 必须允许收缩`);

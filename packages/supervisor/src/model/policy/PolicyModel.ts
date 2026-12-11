@@ -368,7 +368,8 @@ export class PolicyModel {
   /**
    * 按优先级产出守卫文件路径：本包自带的在前，随后是按传入顺序的调用方目录（宿主的 `skills/`，由 `HostPaths` 解析），
    * 用户安装的领域守卫因此不会因同名而遮蔽自带守卫。搜索目录由调用方传入，本模块不查询：宿主配置目录名属于宿主层信息。
-   * @param searchDirs 额外的搜索目录。@returns 守卫文件绝对路径；同一文件可能在两组目录各出现一次，调用方需自行去重。
+   * @param searchDirs 额外的搜索目录。
+   * @returns 守卫文件绝对路径；同一文件可能在两组目录各出现一次，调用方需自行去重。
    */
   * iterPolicies(searchDirs: readonly string[] = []): Generator<string> {
     const pkg = this.packagePoliciesDir();

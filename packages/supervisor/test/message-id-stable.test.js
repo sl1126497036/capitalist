@@ -105,7 +105,7 @@ test("输出块与思考块连续两次重建的 id 完全一致", () => {
     "两次重建的 id 必须一致，否则前端会把同一块反复追加成新气泡",
   );
   assert.ok(outputs(first.messages).length >= 2, "日志里的多块输出都要出现");
-  assert.equal(thinks(first.messages).length, 1, "思考块按插话切块，这里只有一块");
+  assert.equal(thinks(first.messages).length, 1, "思考块按插话切块，此处仅有一块");
 });
 
 test("日志追加新内容后，旧块的 id 不变", () => {
@@ -114,7 +114,7 @@ test("日志追加新内容后，旧块的 id 不变", () => {
   writeFileSync(log, [text("▸ 读取三"), text("又一段")].join("\n") + "\n", {flag: "a"});
   const after = outputs(MessageStreamService.of().messages(root, TID, SHARD, {limit: 400}).messages).map((m) => m.id);
   for (const id of before) {
-    assert.ok(after.includes(id), `旧块 ${id} 不能因为日志增长而换号`);
+    assert.ok(after.includes(id), `旧块 ${id} 不得因日志增长而换号`);
   }
 });
 

@@ -27,7 +27,7 @@ export class AttachmentsRules {
     return (AttachmentsRules.instance ??= new AttachmentsRules());
   }
 
-  // 一张图算附件：路径要像文件，避免将“[附件] 已收到”这类话当成路径。
+  // 一张图算附件：路径要像文件，避免将“[附件] 已收到”这类话视为路径。
   private looksLikePath(p: string): boolean {
     return HAS_DIR.test(p) && HAS_EXT.test(p);
   }
@@ -35,7 +35,7 @@ export class AttachmentsRules {
   /**
    * 一段话里提到的所有附件路径（去重，保留出现顺序）。
    *
-   * 行首形式与行内形式均认；不含目录分隔符和扩展名的串不作为路径，避免将正文里的“[附件] 见上”当成文件名写进工作进程提示词。
+   * 行首形式与行内形式均认；不含目录分隔符和扩展名的串不作为路径，避免将正文里的“[附件] 见上”作为文件名写进工作进程提示词。
    */
   attachmentsIn(text: string): string[] {
     const src = String(text ?? "");

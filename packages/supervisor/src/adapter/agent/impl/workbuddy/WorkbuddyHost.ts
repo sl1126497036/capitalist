@@ -59,7 +59,7 @@ const impl: HostImpl = {
     /*
      * `ACC_PRODUCT_CONFIG_PATH` 是宿主启动子进程时带下来的产品身份，子进程读到后即按桌面端
      * 身份认证。桌面端凭证与桌面进程绑定、不能转交，子进程只会收到 Authentication required。
-     * 剔除后 CLI 回到自身身份，用 CodeBuddy 的独立凭证认证。重新登录不能解决这个问题。
+     * 剔除后 CLI 回到自身身份，用 CodeBuddy 的独立凭证认证。重新登录不能解决认证失败。
      */
     envDropPrefixes: ["SERVER__", "ACC_PRODUCT_CONFIG"],
     envDropNames: ["WORKBUDDY_SESSION_ID", ...TENCENT_SESSION_ENV_DROP_NAMES],

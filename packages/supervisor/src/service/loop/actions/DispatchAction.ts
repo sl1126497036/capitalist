@@ -1,4 +1,4 @@
-/** `dispatch`：立即落一个 urgent 派单（`fillSlots` 当轮即派发）。shard 留空——临时派单自占一条并发线、不并入既有会话。
+/** `dispatch`：立即创建一个 urgent 派单（`fillSlots` 当轮即派发）。shard 留空——临时派单单独占用一条并发线，不并入既有会话。
  *  顺序与原分支一致：暂停检查 → 去重 → 解析树字段 → 合并 → 取号 → 组装 → 落盘 → 插入/置顶 → 记事件 → 答复。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
@@ -60,7 +60,7 @@ type TreeRefs = {
 export class DispatchAction {
   private static instance: DispatchAction | null = null;
 
-  /** 进程内单例。服务不持有状态，root 走参数，多个任务根共用一份。 */
+  /** 进程内单例。服务不持有状态，root 由参数传入，多个任务根共用一份。 */
   static of(): DispatchAction {
     return (DispatchAction.instance ??= new DispatchAction());
   }
@@ -290,7 +290,7 @@ export class DispatchAction {
     return {
       ok: true,
       reason: "",
-      // 答复须写明并入的目标派单编号，取自 thread-no.json，与守卫同源；批次标签单独写。
+      // 答复须写明并入的目标派单编号，取自 thread-no.json，与守卫同源；批次标签单独注明。
       detail: [RECEIPTS.dispatch.merged(LoopIdsService.of().dispatchNoLabel(root, same.id), p.tag, merged.length), mergedNow?.note ?? ""]
         .filter(Boolean)
         .join(RECEIPT_JOIN.bit),
@@ -341,7 +341,7 @@ export class DispatchAction {
     id: string,
     claim: { ownAtts: string[]; srcMsgs: string[]; actionText: string },
   ): { adhoc: ReturnType<NewDispatchModel["composeDispatch"]>; adhocModel: string | undefined } {
-    // 验收判据随派单落盘：判定层按本派单规则判报告，工作进程据此自检。
+    // 验收判据随派单落盘：判定层按本派单规则判定报告，工作进程据此自检。
     const accDecl = String((d as SupervisorDirective).acceptance ?? "").trim();
     // 后续动作随派单落盘：派单通过后据此决定是否先复核，不落盘则重启后丢失。
     const nextDecl = String((d as SupervisorDirective).next ?? "").trim();

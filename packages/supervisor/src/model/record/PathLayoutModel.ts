@@ -150,7 +150,7 @@ const brain = {
  * 上下文重载产物。
  *
  * 旧版文件名是 `contract-seen.json`，由 `MigrateService` 在启动时改名；
- * 不改名会让重载将同一份守卫当成新变更重新处理一次。
+ * 不改名会让重载将同一份守卫视为新变更重新处理一次。
  */
 const reload = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "reload"),

@@ -22,21 +22,21 @@ export class LoopWorkerTerminateService {
         ActionLogService.of().detail(`[监工] 可见窗口工作进程 ${w.id} 保留运行（pid ${w.pid}），需要时手动关闭`);
         continue;
       }
-      // 先软后强并确认退出，避免残留进程。
+      // 先软终止再强制终止，并确认退出，避免残留进程。
       const how = killWorkerPid(w.pid);
       if (how === "unconfirmed") {
         ActionLogService.of().detail(`[监工] 工作进程 ${w.id}（pid ${w.pid}）终止后仍未确认退出，可能有残留进程`);
       }
       WorkersModel.of().saveWorker(root, {...w, status: WORKER_STATUS.exited});
-      ActionLogService.of().detail(`[监工] 已停工作进程 ${w.id}（pid ${w.pid}）`);
+      ActionLogService.of().detail(`[监工] 已停止工作进程 ${w.id}（pid ${w.pid}）`);
     }
   }
 
   /**
-   * 停止存活工作进程（`only` 给定时只停这些派单上的）。只停进程，不改派单：派单状态由 `pauseLiveDispatches` 统一改写，
+   * 停止存活工作进程（`only` 给定时只停止这些派单上的进程）。只停止进程，不修改派单：派单状态由 `pauseLiveDispatches` 统一改写，
    * 两处均改会让“运行中退回排队”的 note 与 `paused_from` 出现两种规则。
    *
-   * 两处调用：暂停每轮补停，启动接管时清理上次退出留下的进程。可见窗口模式不予关闭；
+   * 两处调用：暂停时每轮补充停止，启动接管时清理上次退出留下的进程。可见窗口模式不关闭；
    * 无 running/starting 进程时直接返回。
    */
   stopLiveWorkers(root: string, out: (s: string) => void, only?: ReadonlySet<string>): void {

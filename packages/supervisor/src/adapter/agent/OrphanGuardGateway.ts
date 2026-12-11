@@ -30,7 +30,7 @@ export class OrphanGuardGateway {
   /**
    * pid 是否还活着。
    *
-   * 与 `core/supervisor.pidAlive` 的差别只在 `EPERM`：那表示进程在、只是无权限发送信号
+   * 与 `core/supervisor.pidAlive` 的差别只在 `EPERM`：该错误表示进程在、只是无权限发送信号
    * （Linux 上跨用户、Windows 上受保护进程）。对自检来说进程仍在就应继续运行。
    */
   supervisorPidAlive(pid: number): boolean {

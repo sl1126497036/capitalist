@@ -3,7 +3,7 @@ import type {WorkerSession} from "../../ContractGateway";
 /**
  * CodeBuddy 的命令行参数片段。
  *
- * 拆出来只为让 impl 描述本身只读得像一份清单：这里回答“哪些开关要加、什么条件下不加”。
+ * 拆出来只为让 impl 描述本身读起来像一份清单：这里回答“哪些开关要加、什么条件下不加”。
  */
 export class CodebuddyArgvRules {
   private static instance: CodebuddyArgvRules | null = null;

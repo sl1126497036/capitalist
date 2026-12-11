@@ -105,7 +105,7 @@ test("⑧ 最新一条正文才是打字目标，工具与思考让位", () => {
   assert.strictEqual(rows.typeTextRow([...seq, out])?.ref, "p");
 });
 
-test("⑨ 监工说的话都算正文：答复、裁决、受理提示与派单", () => {
+test("⑨ 监工发言均算正文：答复、裁决、受理提示与派单", () => {
   const say = {c: "supervisorsay", ref: "s", text: "监工对用户说的话", m: {kind: "say"}};
   const verdict = {c: "supervisorcmd", ref: "vd", text: "裁决", m: {kind: "verdict"}};
   const triage = {c: "supervisorcmd", ref: "tr", text: "回执", m: {event: "mq_triage"}};

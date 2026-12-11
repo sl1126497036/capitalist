@@ -17,7 +17,7 @@ const {MigrateService} = require("../dist/service/bootstrap/MigrateService.js");
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 
 /*
- * 迁移默认会读用户级纳管配置。测试必须将其指向临时位置：否则运行一次测试就会修改
+ * 迁移默认读取用户级纳管配置。测试须将其指向临时位置，否则运行一次测试便会修改
  * 开发机上的真实 `~/.capitalist/capitalist-watch.json`。
  */
 process.env.CAPITALIST_WATCH_CFG = join(tmpdir(), `cap-migrate-watch-${process.pid}.json`);

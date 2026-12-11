@@ -3,7 +3,7 @@
  *  挂起有两层，代价不同：
  *  - 同一任务：不写入任何状态，仅依靠调度判定“该任务存在未答问题”便不再创建新派单。用户答复后，
  *    记录中无残留标记，下一轮自然恢复。第一层覆盖多数场景，也无需清理。
- *  - 其他任务：监工判定答复会影响其他任务时，使用 `pause-tasks` 显式暂停。这类暂停必须记录——
+ *  - 其他任务：监工判定答复会影响其他任务时，使用 `pause-tasks` 显式暂停。这类暂停必须记录：
  *    暂停的派单须能被答复解除，因此将 `paused_reason` 设为 `asked:<问题 id>`，答复时按前缀逐条恢复。
  *
  *  两层均不涉及 `pause.json`：那是调度暂停，会停止整个循环，与“等待答复”并不相同。
@@ -41,7 +41,7 @@ export class AskHoldService {
     return TasksModel.of().taskNoOfDispatchId(String(dispatch ?? ""));
   }
 
-  /** 存在未结派单的任务号，`DO: pause-tasks all` 的范围。已收尾的任务不包含在内：暂停已收尾任务无可暂停的对象。 */
+  /** 存在未结派单的任务号，`DO: pause-tasks all` 的范围。已收尾的任务不包含在内：这类任务没有可暂停的对象。 */
   openTaskNos(root: string): number[] {
     const nos = new Set<number>();
     for (const d of DispatchReadsModel.of().readDispatches(root)) {

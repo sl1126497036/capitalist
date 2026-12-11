@@ -38,7 +38,7 @@ export class FoldItems {
     return (FoldItems.instance ??= new FoldItems());
   }
 
-  // 申报中表示"停滞/受阻/风险"的类别。
+  // 申报中表示“停滞/受阻/风险”的类别。
   private static readonly BLOCKER_KINDS = new Set(["stuck", "blocked", "blocker", "risk", "quality", "question", "interrupted"]);
 
   within(at: string, from: string, to: string): boolean {

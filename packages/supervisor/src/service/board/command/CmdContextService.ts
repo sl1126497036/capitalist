@@ -66,14 +66,14 @@ export class CmdContextService {
    * 批量追加的候选表：全部任务一行一条，按任务号升序，不截断、不按状态重排。
    *
    * 与【任务编号表】分开：任务编号表限 24 行、按状态优先级排序，只服务对话展示；
-   * 范围表述若基于任务编号表枚举，会漏掉截断以外的派单，将“看到的”当成“全部”。
+   * 范围表述若基于任务编号表枚举，会漏掉截断以外的派单，将“看到的”视为“全部”。
    * 本表给出分类标签（分片名）与进行中 / 已结束，监工按本表筛出编号清单并在 `WHY` 里写依据。
    */
   amendCandidateLines(root: string): string[] {
     const cands = AmendTargetRules.of().amendCandidatesOf(DispatchReadsModel.of().readDispatches(root));
     if (cands.length === 0) return [];
     const lines = cands.map((c) => {
-      const state = c.liveIds.length > 0 ? `进行中(${c.status})` : `已结束(${c.settledStatus})`;
+      const state = c.liveIds.length > 0 ? `进行中（${c.status}）` : `已结束（${c.settledStatus}）`;
       const multi = c.liveIds.length > 1 ? `（${c.liveIds.length} 张进行中，点名会被判为歧义）` : "";
       const label = c.label ? ` [${c.label}]` : "";
       return `  ${AmendTargetRules.of().noLabel(c.no)}${label} ${state}${c.title ? ` ${c.title}` : ""}${multi}`;

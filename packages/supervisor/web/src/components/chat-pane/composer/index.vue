@@ -204,7 +204,7 @@ function openSupervisor() {
 
 const placeholder = computed(() => {
   if (props.readonly) return tr("没有可发送的进程：先在左栏选择");
-  if (props.waiting) return tr("该派单正在等待答复：请在上方答复，答复后自动继续");
+  if (props.waiting) return tr("该派单正在等待答复：请在上方提交答复，提交后自动继续");
   if (!isSupervisor.value) {
     const st = String(props.thread?.status || "");
     /*

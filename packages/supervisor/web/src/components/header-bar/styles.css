@@ -97,7 +97,7 @@
   flex: 0 0 auto;
 }
 
-/* 头部左右张望并带回停，读作监工在扫视。 */
+/* 图标左右张望后归位，读作监工在扫视。 */
 @keyframes aico-look {
   0%, 40% {
     transform: rotate(0deg);

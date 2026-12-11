@@ -45,7 +45,7 @@ test("判定结论未落定前，落盘游标停在原处", () => {
 
   const seg = MqService.of().openCursorSegment(root, first.nextOffset, 2);
   MqService.of().settleCursorSegment(seg);
-  assert.strictEqual(cursorOf(root), 0, "段里还有一条未出结论，游标不得越过");
+  assert.strictEqual(cursorOf(root), 0, "段中仍有一条未出结论，游标不得越过");
   MqService.of().settleCursorSegment(seg);
   assert.strictEqual(cursorOf(root), first.nextOffset, "最后一条结论落地即提交");
 });
@@ -57,7 +57,7 @@ test("后段先完成也不越过前段：游标按段首顺序推进", () => {
   const b = MqService.of().openCursorSegment(root, read.nextOffset, 1);
 
   MqService.of().settleCursorSegment(b);
-  assert.strictEqual(cursorOf(root), 0, "前段还在判定，游标不能跳到后段");
+  assert.strictEqual(cursorOf(root), 0, "前段仍在判定，游标不得跳至后段");
 
   MqService.of().settleCursorSegment(a);
   assert.strictEqual(cursorOf(root), b.offset, "前段落地后，两段一起越过");

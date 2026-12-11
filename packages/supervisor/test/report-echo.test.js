@@ -76,7 +76,7 @@ function reportRecords(r, note, mqKind = "done") {
 const ofEvent = (messages, event) => messages.filter((m) => m.event === event);
 
 /*
- * 带申报编号的回报：上报时先入队拿到消息号，台账里的 `dispatch_reported` 带上它。
+ * 带申报编号的回报：上报时先入队拿到消息号，台账中的 `dispatch_reported` 携带该编号。
  * 投影按身份对账，不比对正文。
  */
 test("回报带申报编号：正文与申报不同也按身份去重", () => {

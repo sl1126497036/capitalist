@@ -20,7 +20,7 @@ import {ThreadContext, ThreadMessageOptions, ThreadMessageProjection, batchKeyOf
 export class MessageStreamService {
   private static instance: MessageStreamService | null = null;
 
-  /** 进程内单例。服务不持有状态，root 走参数，多个任务根共用一份。 */
+  /** 进程内单例。服务不持有状态，root 由参数传入，多个任务根共用一份。 */
   static of(): MessageStreamService {
     return (MessageStreamService.instance ??= new MessageStreamService());
   }
@@ -77,7 +77,7 @@ export class MessageStreamService {
 
     /*
      * 批次动作：监工指令卡上写着每条指令做什么，早期插话记录没有该字段。
-     * 按批次回查一遍，投影才能为这类插话标出「追加」等动作，而不用从正文反推。
+     * 按批次回查一遍，投影才能为这类插话标出“追加”等动作，而不用从正文反推。
      */
     const batchActions = new Map<string, string>();
     for (const r of DirectService.of().listSupervisorDirectives(root)) {

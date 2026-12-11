@@ -117,7 +117,7 @@ test("嵌套不同锁键：直接拒绝，避免死锁", () => {
   );
 });
 
-test("跨进程并发取号：六个进程拿到六个不同任务号", () => {
+test("跨进程并发取号：六个进程取得六个不同任务号", () => {
   const root = sandbox("concurrent");
   const script = join(root, "issue.cjs");
   writeFileSync(
@@ -148,7 +148,7 @@ test("进程号：同任务不同派单递增，派单失败释放后复用", ()
     return id;
   });
   assert.strictEqual(first, "1-P1");
-  assert.strictEqual(second, "1-P2", "同任务第二条派单应拿到下一个进程号");
+  assert.strictEqual(second, "1-P2", "同任务第二条派单应取得下一个进程号");
 
   /* 拉起失败：释放后下次仍用同一个号（派单失败时进程号不 +1）。 */
   openDispatch(root, "1-3", "第三次");

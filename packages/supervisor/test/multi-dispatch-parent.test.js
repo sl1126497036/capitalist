@@ -8,7 +8,7 @@
  *   1. 树字段是整条消息共用的，`acts.length > 1` 时一律丢弃 → 写了 `PARENT` 也不生效；
  *   2. 即便不丢弃，两张单的编号在建单前均不存在，`PARENT: #01` 无法指向“同批第一张单”。
  *
- * 这里断言的是“按动作归属”与“`@N` 的解析结果”，不测试 loop 的消费循环：
+ * 此处断言“按动作归属”与“`@N` 的解析结果”，不覆盖 loop 的消费循环：
  * loop 里那段用同一对函数（`dispatchOfSeq` + `checkTreeEdge`），单独运行循环要拉起
  * 整个监工，代价远大于收益。
  */
@@ -230,7 +230,7 @@ test("依赖串接：第 2 个派单在第 1 个派单完成前不可运行，�
     });
     DirectService.of().markSupervisorDirective(root, first.rec.id, {ok: true, reason: "", detail: "", dispatch: "1-1"});
 
-    /* 第 2 条带 `PARENT: @1`，loop 会把它解析成 1-1 再建单。这里按同样结果建单。 */
+    /* 第 2 条带 `PARENT: @1`，loop 会将其解析为 1-1 再建单。此处按相同结果建单。 */
     const parent = SeqRefService.of().dispatchOfSeq(root, "M3", 1);
     assert.ok(parent);
     NewDispatchModel.of().commitDispatch(

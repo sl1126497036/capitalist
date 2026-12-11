@@ -8,7 +8,7 @@
  * 内容一致时不写：从公开仓库安装时两份文件同源，重复写入既无效果，也会在
  * 文件被其他进程占用时中断构建。
  *
- * 请勿直接修改包内副本，否则下次构建会将其覆盖。
+ * 请勿直接修改包内副本，否则下次构建会覆盖该副本。
  */
 import {copyFileSync, existsSync, mkdirSync, readFileSync} from "node:fs";
 import {dirname, join} from "node:path";

@@ -19,7 +19,7 @@ function row(status, reportedAgo) {
   return r;
 }
 
-test("刚上报、还在等裁决的单占一个槽", () => {
+test("刚上报、仍在等待裁决的派单占一个槽", () => {
   assert.strictEqual(SlotPlanningService.of().awaitingVerdict([row("reported", 5_000)]), 1);
 });
 

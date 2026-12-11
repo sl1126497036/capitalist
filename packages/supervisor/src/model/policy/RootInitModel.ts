@@ -1,5 +1,5 @@
 /** 任务根创建，CLI 与自动纳管共用。未指定领域守卫时回落 `minimal` 并记录 `policy_fallback`。
- *  调用方必须展示 `policy_fallback`：使用通用红线是合法状态，但不要把通用红线当成「已有领域判据」。 */
+ *  调用方必须展示 `policy_fallback`：使用通用红线是合法状态，但不要将通用红线视为「已有领域判据」。 */
 
 import {existsSync, mkdirSync} from "node:fs";
 import {join} from "node:path";

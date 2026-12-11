@@ -191,7 +191,7 @@ test("同样的 exited 按结束码拆成 done / queue / review / bad", () => {
   assertShape(counts);
 });
 
-test("待裁决不算排队：卡片写待裁决，排队计数就不能把它算进去", () => {
+test("待裁决不计入排队：卡片写待裁决，排队计数不得将其计入", () => {
   const root = sandbox();
   try {
     seed(root);

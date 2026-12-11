@@ -72,7 +72,7 @@ test("申报按 reports.jsonl 原文整篇下发，事件记录的 400 字截断
     evidence: "EVIDENCE-证据原文",
     needs: "none",
   });
-  /* 生产侧记录事件时只保留前 400 字，这里按相同方式模拟，验证面板不受该截断影响。 */
+  /* 生产侧记录事件时仅保留前 400 字，此处按相同方式模拟，验证面板不受该截断影响。 */
   LedgerModel.of().recordEvent(root, "mq_message", {
     id: msg.id,
     from: worker,

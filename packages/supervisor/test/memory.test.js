@@ -44,7 +44,7 @@ test("收录范围不只有卡点：默认按习惯/环境收，无关键词也�
   const bare = MemoryModel.of().addMemory(root, "！！");
   assert.ok(bare, "提不出关键词也应保存");
   assert.equal(bare.kind, "habit");
-  assert.deepEqual(bare.keys, [], "提不出关键词时 keys 为空，只是不参与自动注入");
+  assert.deepEqual(bare.keys, [], "无法提取关键词时 keys 为空，仅不参与自动注入");
 
   const listed = MemoryModel.of().memorySnapshot(root);
   assert.equal(listed.stats.count, 2, "写入后能在快照（面板列表）里正常列出");

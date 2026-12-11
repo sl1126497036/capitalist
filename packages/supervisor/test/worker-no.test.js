@@ -30,7 +30,7 @@ test("新进程 id 是纯数字，且自增不重复", () => {
 test("跳过已被占用的号，不复用记录里已存在的进程", () => {
   const root = sandbox();
   const first = WorkerRegistryService.of().newWorkerId(root);
-  /* 构造一个“这个名字已写入台账”的情形。 */
+  /* 构造“该名称已写入台账”的情形。 */
   WorkersModel.of().saveWorker(root, {
     id: String(Number(first) + 1),
     host: "codebuddy",

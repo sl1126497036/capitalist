@@ -61,7 +61,7 @@ test("宿主的会话文件已存在时：继续续接，不换代", () => {
   assert.strictEqual(SessionLaneService.of().readLane(root, BASE).gen, 0, "不换代");
 });
 
-test("有用量数值的会话不因文件缺失被换掉", () => {
+test("有用量数值的会话不因文件缺失而被替换", () => {
   const {root} = setup();
   const first = SessionLaneService.of().pickLane(root, DISPATCH);
   SessionLaneService.of().recordLaneUsage(root, first.id, {context_used: 1000, context_window: 300_000});

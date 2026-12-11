@@ -60,7 +60,7 @@ export class RedoAction {
     if (!hit) return ActionResultService.of().reject(RECEIPTS.redo.reject.noSettled(no));
     const next = ReopenDispatchService.of().reopenSettledDispatch(root, String(hit.id), "用户要求重派");
     if (!next) {
-      // 与 amend 共用同一入口：进行中、取号锁被占用均走这条，不猜状态。
+      // 与 amend 共用同一入口：进行中、取号锁被占用均走这条，不推测状态。
       return ActionResultService.of().reject(RECEIPTS.redo.reject.reopenFailed);
     }
     LedgerModel.of().recordEvent(root, "dispatch_reopened", {

@@ -1,4 +1,4 @@
-/** core 产物指纹：能否热重载，据此判断。 */
+/** core 产物指纹：据此判断能否热重载。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -17,7 +17,7 @@ test("对真实 dist/model/ 返回稳定的 sha1 指纹", () => {
 test("指纹包含文件名：同内容不同文件名也要区分开", () => {
   /*
    * 若只哈希内容，将 a.js 的内容移入 b.js（并删除 a.js）会得到相同指纹，
-   * 而模块图已经变了。这里通过“指纹非空且稳定”间接约束实现必须把名字算进去，
+   * 而模块图已经变了。这里通过“指纹非空且稳定”间接约束实现必须将文件名计入，
    * 具体实现见 coreContentHash 中 h.update(n) 一行。
    */
   const h = BoardStampService.of().coreContentHash();

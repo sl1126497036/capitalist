@@ -326,7 +326,7 @@ test("K-07 缺 id 与 shard：各动作的提示语保持原样", () => {
 
 test("K-07 给了 shard：不再命中必填校验", () => {
   const root = sandbox("k07-shard");
-  /* 该环境下 takeover 可能被后续步骤拒绝；这里只核对未进入“id 或 shard 必填”分支。 */
+  /* 该环境下 takeover 可能被后续步骤拒绝；此处仅核对未进入“id 或 shard 必填”分支。 */
   let failure = null;
   try {
     CommandRouterService.of().runCommand(root, {action: "takeover", shard: "s1"});
@@ -339,7 +339,7 @@ test("K-07 给了 shard：不再命中必填校验", () => {
 /* ---------- K-16 线程分档 ---------- */
 
 test("K-16 各状态逐一归桶，未知与原型键归入 bad", () => {
-  /* 旧记录的 closed / superseded 在读入层已归一为 canceled，这里仅识别一套写法。 */
+  /* 旧记录的 closed / superseded 在读入层已归一为 canceled，此处仅识别一套写法。 */
   const cases = {
     running: "run", starting: "run", claimed: "run",
     queued: "queue", open: "queue", suspended: "queue",

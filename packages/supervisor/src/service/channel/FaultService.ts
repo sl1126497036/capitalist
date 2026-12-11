@@ -52,7 +52,7 @@ export const RATE_BUSY_TEXT = "通道繁忙，稍后会自动重试";
  * 会命中 token 计数与耗时，将正常退出误判成额度耗尽。中文同理，只认“额度已耗尽”这类短语。
  *
  * “使用量已超出频率限制”是宿主拒绝说明的固定措辞，本身不带“额度”二字，因此单独列出；
- * 只按正文判断时缺这一条，真实的 429 说明会被当成模型回答。
+ * 只按正文判断时缺这一条，真实的 429 说明会被视为模型回答。
  */
 const QUOTA_HINT =
   /(quota|insufficient[_\s-]?(funds|balance|credit)|credits?[_\s-]?(exhausted|exceeded)|balance[_\s-]?(low|insufficient|exhausted)|payment[_\s-]?required|(额度|积分|余额|配额)[^\n。，,；;]{0,8}(用尽|用完|不足|耗尽|超出|不够)|欠费|使用量[^\n。，,；;]{0,10}(?:超出|超限|已达上限|超过上限)|(?:http|status|code|error|response)[^\n]{0,24}\b(?:402|429)\b|\b(?:402|429)\b[^\n]{0,24}(?:too many requests|rate[_\s-]?limit|quota|余额|额度))/i;
@@ -62,7 +62,7 @@ const QUOTA_HINT =
  * 上游拒绝说明的协议特征。
  *
  * 正文作用域额外要求这一条：真实的 429 拒绝说明由宿主原样转述，带状态码或英文协议词；模型答复里的
- * “额度耗尽”不带这些。缺少这条规则，任何提到额度的问答均会被当成拒绝。
+ * “额度耗尽”不带这些。缺少这条规则，任何提到额度的问答均会被视为拒绝。
  */
 const PROTOCOL_QUOTA_HINT =
   /\b(?:402|429)\b|insufficient[_\s-]?quota|quota[_\s-]?(?:exceeded|exhausted)|payment[_\s-]?required/i;

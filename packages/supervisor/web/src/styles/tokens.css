@@ -132,6 +132,7 @@
   --f-brand: 40px;
   --f-sub: 12px;
   --f-card: 13px;
+  --f-head: 12px;
   --f-num: 24px;
   --f-meta: 11px;
   --f-tiny: 10px;
@@ -165,6 +166,7 @@
   --s20: 20px;
 
   --h-header: 88px;
+  --h-chead: 22px;
   --h-metrics: 140px;
   --h-row: 48px;
   --h-search: 32px;

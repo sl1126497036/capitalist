@@ -34,7 +34,7 @@ import {OutputUtils} from "../../../kernel/util/OutputUtils";
 export class ProcCommand {
   private static instance: ProcCommand | null = null;
 
-  /** 进程内单例。服务不持有状态，root 走参数，多个任务根共用一份。 */
+  /** 进程内单例。服务不持有状态，root 由参数传入，多个任务根共用一份。 */
   static of(): ProcCommand {
     return (ProcCommand.instance ??= new ProcCommand());
   }
@@ -252,7 +252,7 @@ export class ProcCommand {
   /**
    * 收工闸：尚未给出结论的插话不得结束。
    *
-   * 收工闸拦截的是“未回报”，而非“未执行”；挡回一次后应让工作进程一次性补齐，因此直接给出拼好的命令行。
+   * 收工闸拦截的是“未回报”，而非“未执行”；挡回一次后应让工作进程一次性补齐，因此直接给出完整的命令行。
    * 若只列原文不列命令，模型会自行改写格式，再次被拦截，反复几次会形成新的卡点。
    */
 
@@ -421,7 +421,7 @@ export class ProcCommand {
     if (verdict === "accepted") {
       /*
        * 验收也要给理由：等裁决期间监工对申报的答复只能随裁决交回（进程阻塞等待，不领指令），
-       * 只写「已验收」会让工作进程读不到答复。
+       * 只写“已验收”会让工作进程读不到答复。
        */
       OutputUtils.write(Lang.of().t(`Accepted. Dispatch closed.\n${this.verdictReason(root, id)}\n`, `监工已验收，本派单已结。\n${this.verdictReason(root, id)}\n`));
       return 0;
@@ -524,7 +524,7 @@ export class ProcCommand {
 
     /*
      * 等多久由宿主给命令留的时间决定：超时上限约 300s，留 240s 收尾。
-     * 宿主允许更长的等待时用 `CAPITALIST_REPORT_WAIT_MS` 调；上限压到 30 分钟，避免忘记结束的命令长时间占用终端。
+     * 宿主允许更长等待时可通过 `CAPITALIST_REPORT_WAIT_MS` 调整；上限压到 30 分钟，避免忘记结束的命令长时间占用终端。
      */
     const waitMs = Math.min(Number(process.env.CAPITALIST_REPORT_WAIT_MS) || 240_000, 30 * 60_000);
     return this.printVerdict(root, id, await this.awaitVerdict(root, id, waitMs));
@@ -687,7 +687,7 @@ export class ProcCommand {
    * 中断指定工作进程。
    *
    * 中断按用户取消处理：终止进程并将派单置为 canceled（操作者记 user），两步均在
-   * WorkerControlService.stopWorker 中完成。只标 worker 不结派单会留下 claimed 占位记录，
+   * WorkerControlService.stopWorker 中完成。只标记工作进程而不结束派单会留下 claimed 占位记录，
    * 监工误判仍有人执行，界面持续显示进行中。
    */
 

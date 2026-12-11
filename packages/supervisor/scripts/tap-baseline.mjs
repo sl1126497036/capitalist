@@ -6,7 +6,7 @@
 
 import {relative} from "node:path";
 
-/** TAP 的失败行取名，并在随后的 YAML 块里用 `location` 反查所属文件。 */
+/** 从 TAP 的失败行读取用例名，并在随后的 YAML 块里用 `location` 反查所属文件。 */
 export function parseTapFailures(tap, pkgRoot) {
   const rows = [];
   let cur = null;

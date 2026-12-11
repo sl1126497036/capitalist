@@ -169,7 +169,7 @@ test("看板：运行中的派单暂停后显示暂停中，不再显示待重�
   worker(root, "W-run", "D-run", "running");
 
   PauseService.of().pauseAll(root, "board", "测试");
-  /* 暂停动作会停止进程；这里补充进程已退出的记录，复现界面看到的状态组合。 */
+  /* 暂停动作会停止进程；此处补充进程已退出的记录，复现界面所见的状态组合。 */
   WorkersModel.of().saveWorker(root, {...WorkersModel.of().loadWorker(root, "W-run"), status: "exited"});
 
   const t = ThreadsService.of().buildThreads(root).find((x) => x.dispatch === "D-run");
@@ -281,7 +281,7 @@ test("已暂停但派单都已结束时，重复暂停如实报告仍在暂停�
   DispatchWriteModel.of().cancelDispatch(root, "D-a", "用户取消");
 
   const again = PauseService.of().pauseAll(root, "board", "测试");
-  assert.strictEqual(again.phase, "again", "文件还在就不能报告为未暂停");
+  assert.strictEqual(again.phase, "again", "文件仍存在便不得报告为未暂停");
   assert.ok(PauseModel.of().readPause(root));
 });
 
@@ -302,7 +302,7 @@ test("会话面板的暂停不随门闩清理解除：没有 pause.json 也保�
   put(root, "D-a", {});
 
   assert.strictEqual(PauseService.of().pauseDispatch(root, "D-a", "user", "用户在会话面板暂停").ok, true);
-  /* 单任务暂停不写 pause.json：主循环每轮的兜底清理必须跳过这条标记。 */
+  /* 单任务暂停不写 pause.json：主循环每轮的兜底清理必须跳过该标记。 */
   assert.strictEqual(PauseService.of().resumeDanglingMarks(root, "supervisor"), 0);
 
   const d = rowOf(root, "D-a");

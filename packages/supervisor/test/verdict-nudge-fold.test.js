@@ -78,7 +78,7 @@ test("上报等裁决时：答复不出队，挂在派单上随裁决交回", ()
   assert.ok(!d.pending_reply, "答复用过即清，避免下一次裁决重复交付");
 });
 
-test("派单在执行中：答复照旧走插话队列", () => {
+test("派单在执行中：答复照常走插话队列", () => {
   const root = sandbox();
   put(root, "N-2", "claimed");
   apply(root, "N-2", "nudge");

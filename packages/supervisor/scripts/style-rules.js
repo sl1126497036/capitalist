@@ -172,7 +172,7 @@ function scanSource(srcDir, pkgDir) {
         }
       }
 
-      // 蛇形局部变量、向函数对象挂属性
+      // 蛇形局部变量、向函数对象设置属性
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
         const name = n.name.text;
         const upperConst = /^[A-Z][A-Z0-9_]*$/.test(name);

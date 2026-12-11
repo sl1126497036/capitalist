@@ -1,5 +1,5 @@
-// 撤回标记回填：将“已撤回”标注到用户那条消息上。撤回按消息号发起，而指令行的编号可能是
-// 监工转发时另起的（`S2W`），气泡挂在用户那条（`msg_id`）上；只标指令行，界面看不到。
+// 撤回标记回填：将“已撤回”标注到对应的用户消息上。撤回按消息号发起，而指令行的编号可能是
+// 监工转发时另起的（`S2W`），气泡挂在用户消息（`msg_id`）上；只标指令行，界面看不到。
 
 import {DirectService, type SupervisorDirective} from "../../channel/DirectService";
 import type {Dispatch} from "../../../model/record/DispatchReadsModel";

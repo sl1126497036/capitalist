@@ -17,7 +17,7 @@ const {MessageStreamService} = require("../dist/service/board/message/MessageStr
 /*
  * 唤醒经 `capitalist update` 子进程，而 CLI 对带 `CAPITALIST_WORKER_ID` 的进程只放行汇报类命令
  * （进程边界，见 api/cli/CliEntry.ts）。测试宿主如果本身运行在 worker 环境中（比如从某个
- * 工作进程会话里起测试），子进程会继承这个变量并拒绝 update，这里是测试环境，
+ * 工作进程会话里起测试），子进程会继承该变量并拒绝 update，此处为测试环境，
  * 并非真实 worker，因此将其移除。
  */
 delete process.env.CAPITALIST_WORKER_ID;

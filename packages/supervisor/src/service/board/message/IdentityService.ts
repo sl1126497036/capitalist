@@ -73,8 +73,8 @@ export class IdentityService {
   }
 
   /**
-   * 过程号发号器：投影每轮重算，同一条记录必须拿到同一个号，否则刷新一次就当成新块重新显示。
-   * 序号只由「任务号 + 毫秒」的出现次序决定，不使用内容指纹。
+   * 过程号发号器：投影每轮重算，同一条记录必须拿到同一个号，否则刷新一次就会作为新块重新显示。
+   * 序号只由“任务号 + 毫秒”的出现次序决定，不使用内容指纹。
    */
   procNoScope(): ProcNoScope {
     const used = new Map<string, number>();
@@ -89,7 +89,7 @@ export class IdentityService {
 
   /**
    * 块号：`过程号-段-块键`。块键是该过程记录里同类段的出现序，从 1 起。
-   * 不能用内容指纹当块键：记录一增长指纹就变，同一块会被当成新块重新显示。
+   * 不能用内容指纹当块键：记录一增长指纹就变，同一块会被视为新块重新显示。
    */
   blockId(procNo: string, seg: ProcSegment, n: number): string {
     const k = Math.max(1, Math.trunc(Number(n) || 1));

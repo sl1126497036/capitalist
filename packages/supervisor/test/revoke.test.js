@@ -1,7 +1,7 @@
 /**
  * 撤回的两种落点与两条门槛。
  *
- * 一条派单类指令要么还在队列里（监工尚未读取），要么已经建了单：前者结案不再执行，
+ * 派单类指令要么仍在队列中（监工尚未读取），要么已建单：前者结案后不再执行，
  * 后者作废建出的派单。门槛两条：只撤派单（暂停、恢复这类控制指令不在其列），
  * 派单收尾之后不再可撤。用例同时固定“记录不删、只加标记”。
  */
@@ -110,7 +110,7 @@ test("revoke：控制类指令不可撤回", () => {
 
 test("revoke：没有指令的消息不可撤回", () => {
   const root = sandbox();
-  // 消息刚发出、对话轮次仍在执行：此刻没有任何指令，也就没有可撤回的对象。
+  // 消息刚发出、对话轮次仍在执行：此刻无任何指令，因此不存在可撤回的对象。
   assert.throws(
     () => CommandRouterService.of().runCommand(root, {action: "revoke", id: "S0-U2S-1796475900000"}),
     (e) => e.code === "rule_rejected",
@@ -155,7 +155,7 @@ test("revoke：入口只给派单类消息，派单收尾后一并移除", () =>
   assert.equal(msgs[1].revocable, true, "执行中的派单可撤回");
   assert.equal(msgs[2].revocable, undefined, "暂停这类控制指令不提供撤回");
   assert.equal(msgs[3].revocable, undefined, "纯对话没有可撤回的派单");
-  assert.equal(msgs[4].revocable, undefined, "监工自己的话不可撤回");
+  assert.equal(msgs[4].revocable, undefined, "监工自身的话不可撤回");
 
   // 派单完成：入口关闭，只剩“已派单”的事实。
   DispatchWriteModel.of().settle(root, "1-3", "done", {note: "做完了", by: "user"});

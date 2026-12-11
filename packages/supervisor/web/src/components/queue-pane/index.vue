@@ -610,7 +610,6 @@ const supervisorMeta = computed(() => {
   if (review > 0) bits.push(tr("待裁决 {n}", {n: review}));
   const used = supervisorUsage.value;
   if (used) bits.push(tr("累计 {v}", {v: used}));
-  else if (s.usage && s.usage.unreported_runs > 0) bits.push(tr("累计：未上报"));
   if (!s.online) bits.push(tr("已停"));
   return bits.join(" ");
 });

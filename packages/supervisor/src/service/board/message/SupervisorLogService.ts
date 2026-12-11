@@ -71,7 +71,7 @@ const CAPITALIST_DECISION_EVENTS: readonly string[] = Object.freeze([
   "retry_respawned", // 裁决换一种做法：新建了哪个派单、放弃了哪个派单。
   "dispatch_failure_diagnosed",
   "dispatch_cascade_diagnosed",
-  "supervisor_followup", // 补救到顶仍不成：交由用户裁决。
+  "supervisor_followup", // 补救后仍未成功：交由用户裁决。
   "supervisor_recover", // 被拒指令换做法重试：需让用户知悉监工正在尝试其他做法。
 ]);
 const CAPITALIST_CONCLUSION_EVENTS: readonly string[] = Object.freeze(["supervisor_done"]);
@@ -185,7 +185,7 @@ export class SupervisorLogService {
       sev === MQ_SEVERITY.critical ? "严重" : "",
       needs === MQ_NEEDS.decision ? "等裁决" : needs === MQ_NEEDS.intervention ? "等干预" : "",
     ].filter(Boolean);
-    // 没有可列项时用类型名称兜底，避免卡片正文为空。
+    // 没有可列项时以类型名称作为回退，避免卡片正文为空。
     return parts.length ? parts.join(" - ") : label;
   }
 
@@ -330,7 +330,7 @@ export class SupervisorLogService {
     const out = new Map<string, string>();
     for (const e of rows) {
       if (String(e.event ?? e.kind ?? "") !== "supervisor_reply") continue;
-      // 带 thread 的是工作进程会话里的对话，归那个会话。
+      // 带 thread 的是工作进程会话里的对话，归入对应会话。
       if (String(e.thread ?? "")) continue;
       if ((e as { acted?: unknown }).acted !== true) continue;
       const dir = String((e as { directive?: unknown }).directive ?? "").trim();
@@ -622,7 +622,7 @@ export class SupervisorLogService {
     return MqModel.of().receiptState(e, ctx.triagedMsgs.has(String(e.id ?? "")));
   }
 
-  // 带会话号的记录归位到那个进程的会话，不进监工流。
+  // 带会话号的记录归入对应进程的会话，不进监工流。
   private pushDirectiveMessages(msgs: ThreadMessage[], rows: SupervisorDirective[], ctx: LogCtx): void {
     for (const r of rows) {
       if (!ctx.fresh(r.at)) continue;

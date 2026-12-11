@@ -1,5 +1,5 @@
 /**
- * 停滞观测：按日志增量判断是否还在推进，判为打转则收尾或强制结束。
+ * 停滞观测：按日志增量判断是否还在推进，判为停滞则收尾或强制结束。
  */
 
 import {DispatchPatchModel} from "../../model/dispatch/DispatchPatchModel";
@@ -187,7 +187,7 @@ export class StallService {
     try {
       if (!existsSync(file)) return none;
       const size = statSync(file).size;
-      // 样本不足时直接放行：几十行的日志重复几次不代表打转。
+      // 样本不足时直接放行：几十行的日志重复几次不代表停滞。
       if (size < 4096) return none;
       // 只读末尾 256KB：日志可能数百 MB，全量读取会阻塞调度轮次。
       const recent = TailUtils.of().tailLines(file, 300, 256 * 1024);

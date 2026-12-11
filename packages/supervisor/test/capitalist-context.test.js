@@ -78,7 +78,7 @@ test("重载换代后旧数值不再触发，也不会显示成当前占用", ()
   SupervisorContextService.of().recordSupervisorContext(root, {used: 280_000, window: 300_000, model: "model-a"});
   assert.equal(SupervisorContextService.of().shouldAutoReload(root).hit, true);
 
-  // 模拟 beginReload：会话代次 +1（gen 0 -> 1），旧读数仍躺在文件里
+  // 模拟 beginReload：会话代次 +1（gen 0 -> 1），旧读数仍残留在文件中
   mkdirSync(join(root, ".capitalist", "reload"), {recursive: true});
   writeFileSync(
     join(root, ".capitalist", "reload", "session.json"),

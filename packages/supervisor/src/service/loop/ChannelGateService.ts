@@ -1,7 +1,7 @@
 /**
  * 通道闸的状态迁移。
  *
- * `down` 什么时候写、同一原因要不要续期、什么时候清，是调度判断；文件读写在 Model。
+ * `down` 的写入时机、同一原因是否续期、清除时机属于调度判断；文件读写由 Model 负责。
  */
 
 import {ChannelModel} from "../../model/message/ChannelModel";

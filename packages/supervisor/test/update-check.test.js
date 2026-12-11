@@ -49,7 +49,7 @@ test("缓存命中：同版本且标为落后时给出升级提示", () => {
   assert.match(hint, /npm i -g capitalist/);
 });
 
-test("缓存不适用：本地版本变了就不再沿用旧结论", () => {
+test("缓存不适用：本地版本变更后便不再沿用旧结论", () => {
   const file = sandbox();
   writeFileSync(
     file,

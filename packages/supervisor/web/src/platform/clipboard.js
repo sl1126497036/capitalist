@@ -1,6 +1,6 @@
 /**
  * 剪贴板适配：纯文本（含旧版回退）与富文本 + 位图。`navigator.clipboard` 与
- * `document.execCommand` 只在本文件使用，上层只得到"成功 / 失败"两种结果。
+ * `document.execCommand` 只在本文件使用，上层只得到“成功 / 失败”两种结果。
  */
 
 // 纯文本：优先使用异步剪贴板，不可用时回退到隐藏 textarea + execCommand。

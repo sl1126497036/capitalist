@@ -198,7 +198,7 @@ export interface ForestNodeView {
 export class ForestBuilder {
   private static instance: ForestBuilder | null = null;
 
-  /** 进程内单例。服务不持有状态，root 走参数，多个任务根共用一份。 */
+  /** 进程内单例。服务不持有状态，root 由参数传入，多个任务根共用一份。 */
   static of(): ForestBuilder {
     return (ForestBuilder.instance ??= new ForestBuilder());
   }

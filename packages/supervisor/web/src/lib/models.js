@@ -18,7 +18,7 @@ export async function loadModels(force = false) {
   if (inflight) return inflight;
   inflight = (async () => {
     try {
-      // 读失败要说明原因：不判 `r.ok` 时 500 会被当成“没有模型”。
+      // 读失败要说明原因：不判 `r.ok` 时 500 会被视为“没有模型”。
       const d = await apiGet(`./api/models${force ? "?fresh=1" : ""}`, {quiet: false});
       cache = {
         models: Array.isArray(d.models) ? d.models.map(String) : [],

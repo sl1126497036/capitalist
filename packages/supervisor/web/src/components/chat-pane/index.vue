@@ -216,7 +216,7 @@ const {
   pickModel,
 } = useModelPick(props, {notify});
 
-const {dispOpen, dispPos, dispBtnEl, rows, curNo, curWord, dispTip, toggleDisp} = useDispatchChip(props);
+const {dispOpen, dispPos, dispBtnEl, rows, curNo, curWord, toggleDisp} = useDispatchChip(props);
 
 const {ctxPick, threadScope, localWinFor, openCtxWindow, chooseCtxWindow} = useCtxWindow(props, {emit});
 const {usageBriefCells, supervisorUsageCells} = useUsageCells(props, {isSupervisor, threadScope, localWinFor});
@@ -280,7 +280,7 @@ watch(
  * 取消可用范围：运行、排队、暂停均可取消，取消同时结束进程。
  * 已完成（服务端分桶 `done`）的任务不再显示取消与手动完成：两者的动作都是将派单定为终态，
  * 对已有结局的任务只会得到“任务已结束”。判定用分桶而不是状态名——进程已退出的完成件状态仍是
- * `exited`，按状态判断会把已收尾任务误当成未收尾。
+ * `exited`，按状态判断会将已收尾任务误判为未收尾。
  */
 const CANCELABLE = new Set(["running", "starting", "claimed", "queued", "open", "paused", "exited"]);
 const completedSel = computed(() => bucketOf(props.thread) === "done");

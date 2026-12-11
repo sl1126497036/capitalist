@@ -36,7 +36,7 @@ export class FirstPromptService {
      * 附件按本派单 `atts` 字段重建，不按数量裁剪。判据只有 `atts` 字段：
      *   · 为数组（含空数组）-> 移除正文里的附件行，只按字段补回；空数组表示本派单明确不带图；
      *   · 缺失（旧派单）-> 原样保留正文，不清除旧派单的图。
-     * 发车时 `BootService` 已重建一次，这里再处理旧记录 action 里残留的正文路径。
+     * 派发时 `BootService` 已重建一次，这里再处理旧记录 action 里残留的正文路径。
      */
     const actionText = String(d.action ?? "");
     const ownAtts = Array.isArray(d.atts) ? d.atts.map((p) => String(p ?? "").trim()).filter(Boolean) : null;
@@ -47,7 +47,7 @@ export class FirstPromptService {
     const attPayload = {
       text: ownAtts === null ? actionText : AttachmentsRules.of().bindAttachments(actionText, ownAtts).text,
     };
-    // 卡点段只在发车时拼入提示词，不写入 action（见 `retry_context` 字段说明）；放在正文之后、执行要求之前。
+    // 卡点段只在派发时拼入提示词，不写入 action（见 `retry_context` 字段说明）；放在正文之后、执行要求之前。
     const retryCtx = BlockerPromptService.of().retryContextOf(d);
     /*
      * 提示词分七块，顺序即工作进程的执行顺序：一、做什么；二、动手前核对；三、边界；四、怎么算做完；五、改完要生效；六、受阻申报；七、完成/失败。
@@ -74,7 +74,7 @@ export class FirstPromptService {
       // 上一轮结论先于卡点：先了解已完成内容，再查看未完成内容。
       ...(carry.length ? ["", "【上一轮已完成的部分】", ...carry] : []),
       ...(hist.length ? ["", ...hist] : []),
-      // 卡点段只在发车时拼入提示词，不写入 action；放在正文之后、其余约束之前。
+      // 卡点段只在派发时拼入提示词，不写入 action；放在正文之后、其余约束之前。
       ...(retryCtx ? ["", retryCtx] : []),
       // 本次验收（重派时才有）：属于“该派单要做什么”的一部分，不另起一块。
       ...(accept.length ? ["", ...accept.slice(1)] : []),

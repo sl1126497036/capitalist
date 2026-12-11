@@ -15,7 +15,7 @@ export class AcceptPromptService {
 
   /**
    * 重派时的“本次验收”段，按上次未通过的项动态生成；卡点段走独立字段 `retry_context`，二者均不写入 action，以免改动会话指纹、中断续接。
-   * 卡点在重派建单时生成整段存入 `retry_context`，发车时由 `buildPrompt` / `buildResumePrompt` 拼入提示词（见 `retryContextOf`）。
+   * 卡点在重派建单时生成整段存入 `retry_context`，派发时由 `buildPrompt` / `buildResumePrompt` 拼入提示词（见 `retryContextOf`）。
    */
   buildAcceptBlock(d: Dispatch): string[] {
     const accept = String((d as { retry_accept?: string }).retry_accept ?? "").trim();

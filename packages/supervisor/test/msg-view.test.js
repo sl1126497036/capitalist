@@ -33,7 +33,7 @@ test("整条都是复述：同样不下发", () => {
   assert.equal(out, "");
 });
 
-test("动作未落成：叙述是唯一说明，照旧显示", () => {
+test("动作未落成：叙述是唯一说明，照常显示", () => {
   const out = MsgViewService.of().supervisorReplyView({reply: "这个动作需要确认", applied: "未执行：动作不在白名单内"});
   assert.equal(out, "这个动作需要确认（未执行：动作不在白名单内）");
 });
@@ -48,7 +48,7 @@ function scratch() {
   return root;
 }
 
-test("一次派单只有一条结构记录，补充说明并入这条结构记录；实时与重建一致", () => {
+test("一次派单仅有一条结构记录，补充说明并入该结构记录；实时与重建一致", () => {
   const root = scratch();
   try {
     const w = DirectService.of().appendSupervisorDirective(root, {
@@ -116,12 +116,12 @@ test("一次派单只有一条结构记录，补充说明并入这条结构记�
   }
 });
 
-// 整段没有换行的正文最常见：不能逐块推送就没有逐字效果，只剩收尾时整段显示。
+// 整段无换行的正文最常见：无法逐块推送便无逐字效果，仅在收尾时整段显示。
 test("实时推送：无换行的正文在收尾前分块推送", () => {
   const {MessageRenderService} = require("../dist/service/board/message/MessageRenderService.js");
   const frames = [];
   const stream = MessageRenderService.of().replyStream((f) => frames.push(f));
-  // 掩码层还留 12 个字符的尾巴，正文要够长才看得出逐块推送。
+  // 掩码层保留 12 个字符的尾部，正文需足够长才能看出逐块推送效果。
   const pieces = ["先把输入框下方", "的滚动提示文案", "改成水平居中，", "与上方手柄对齐，", "顺手记进样式变量。"];
   let seen = "";
   const grew = [];

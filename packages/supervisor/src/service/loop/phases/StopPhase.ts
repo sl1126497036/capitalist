@@ -1,4 +1,4 @@
-/** T4：停止请求。有进行中任务时排空式停止——先停止派发，等待进行中的派单结束后再退出；`--force` 立即退出。
+/** T4：停止请求。有进行中任务时排空式停止：先停止派发，等待进行中的派单结束后再退出；`--force` 立即退出。
  *  排空分支不返回结局，本轮继续执行，下一轮再判断。 */
 
 import {SUPERVISOR_STATUS, SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";

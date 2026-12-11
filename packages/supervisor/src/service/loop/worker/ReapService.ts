@@ -1,5 +1,5 @@
 /**
- * 回收与卡点处置：清理已结束派单的进程、判定打转与卡点、刷新会话占用。
+ * 回收与卡点处置：清理已结束派单的进程、判定停滞与卡点、刷新会话占用。
  */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
@@ -91,7 +91,7 @@ export class ReapService {
     );
   }
 
-  // 工作进程日志距最后一次输出多少秒。读不到日志（未建、已删）按无穷大处理。
+  // 返回工作进程日志距最后一次输出的秒数；读取不到日志（未建、已删）时按无穷大处理。
   logIdleSec(log: string, nowMs = Date.now()): number {
     return WorkerLivenessUsecase.of().logIdleSec(log, nowMs);
   }
@@ -156,7 +156,7 @@ export class ReapService {
     return next;
   }
 
-  // 同类干预两次仍不推进：原地重复一类先经模型复查，避免将重复执行误判为死循环；确认停滞后停进程并重开派单。
+  // 同类干预两次仍不推进：原地重复一类先经模型复查，避免将重复执行误判为死循环；确认停滞后终止进程并重开派单。
   private async killStuckWorker(input: {
     root: string;
     w: WorkerRecord;
@@ -203,7 +203,7 @@ export class ReapService {
       heartbeat_age_sec: live.heartbeat_age_sec,
       log_idle_sec: live.log_idle_sec,
     });
-    ActionLogService.of().detail(`[监工] 工作进程 ${w.id} 判定停滞（${ev.label}，指导 ${prev.attempts} 次未生效），停进程并重开派单 ${d.id}`);
+    ActionLogService.of().detail(`[监工] 工作进程 ${w.id} 判定停滞（${ev.label}，指导 ${prev.attempts} 次未生效），终止进程并重开派单 ${d.id}`);
     return "killed";
   }
 
@@ -391,7 +391,7 @@ export class ReapService {
     }
   }
 
-  // 宿主可能未按 `--model` 执行而改用内部别名并轮转，故收尾时扫一次日志 model 字段，命中禁用名单则留事件。
+  // 宿主可能未按 `--model` 执行而改用内部别名并轮转，故收尾时扫描一次日志的 model 字段，命中禁用名单则记录事件。
   private checkDeniedModels(root: string, w: WorkerRecord): void {
     try {
       const hostOfRoot = String(SupervisorRecordModel.of().loadSupervisor(root)?.worker_host ?? "");
@@ -401,7 +401,7 @@ export class ReapService {
         worker: w.id,
         dispatch: w.dispatch,
         used: bad,
-        note: "宿主未按 --model 执行，实际用到了禁用名单里的模型",
+        note: "宿主未按 --model 执行，实际使用了禁用名单中的模型",
       });
       ActionLogService.of().detail(`[监工] 工作进程 ${w.id} 实际使用了禁用模型：${bad.join("、")}`);
     } catch {
@@ -411,7 +411,6 @@ export class ReapService {
 
   // 结束进程并落终态：先结束进程并确认退出，再写记录，最后核对模型与记事件。
   private finishDeadWorker(root: string, w: WorkerRecord, gone: boolean): void {
-    // 先结束进程并确认退出，再落终态。
     ReapService.of().killJudgedWorker(root, w, !gone, ActionLogService.of().detail);
 
     const status = gone ? WORKER_STATUS.exited : WORKER_STATUS.failed;
@@ -447,7 +446,7 @@ export class ReapService {
 
   /**
    * 单个运行中进程：判定卡点 → 终止进程 → 落终态。
-   * 进程已死时同步走完；仍存活却疑似卡点的才异步等判定。无论是否存活均要判卡点：原地重复的进程两个信号均正常。
+   * 进程已退出时同步走完；仍存活却疑似卡点的才异步等待判定。无论是否存活均要判卡点：原地重复的进程两个信号均正常。
    */
   private reapWorker(
     root: string,
@@ -456,7 +455,7 @@ export class ReapService {
     stuckSec: number,
     nowSec: number,
   ): Promise<void> | void {
-    // 可见窗口模式不写心跳，pid 属于启动该进程的 cmd.exe、开窗后即退出，故结束只认进程写回的 report。
+    // 可见窗口模式不写心跳，pid 属于启动该进程的 cmd.exe、开窗后即退出，故收尾只以进程写回的 report 为准。
     if (w.mode === "visible") return;
     const gone = w.pid > 0 && !ProcessStore.of().pidAlive(w.pid);
     const stale = !WorkerLivenessUsecase.of().aliveById(root, w.id, {heartbeatSec: timeoutSec, logStallSec: stuckSec});
@@ -477,7 +476,7 @@ export class ReapService {
     });
   }
 
-  // 认领中的派单若工作进程已不在：给出结论并将该派单收尾；空串表示该派单仍需继续执行。
+  // 认领中的派单若工作进程已退出：给出结论并将该派单收尾；空串表示该派单仍需继续执行。
   private orphanReasonOf(
     root: string,
     d: Dispatch,

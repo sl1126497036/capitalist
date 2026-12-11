@@ -138,7 +138,7 @@ export class WrapUpService {
         LedgerModel.of().recordEvent(root, "wrapup_gap_queued", {batch, directives: ids, count: ids.length, why});
         return {verdict: "gap", target: ids[0]!, count: ids.length};
       }
-      // 指令写不进去时退回人工确认：缺口仍在，不能当成已完成。
+      // 指令写不进去时退回人工确认：缺口仍在，不能视为已完成。
       LedgerModel.of().recordEvent(root, "wrapup_gap_unfilled", {batch, why, reason: "补派指令写入失败"});
     }
     return WrapUpService.of().askRound(root, items, why, {

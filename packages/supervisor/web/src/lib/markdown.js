@@ -172,7 +172,7 @@ function inlineText(nodes) {
 /**
  * 首个块的可读文字：去除 Markdown 标记，供仅能容纳一行文字的位置使用（引用条等）。
  *
- * 标题的 `#`、粗体的 `**`、行内代码的反引号都写在源码里，直接截第一行会被当成正文带出去。
+ * 标题的 `#`、粗体的 `**`、行内代码的反引号都写在源码里，直接截第一行会被视为正文带出去。
  */
 export function plainLine(text) {
   const block = parseMarkdown(text)[0];

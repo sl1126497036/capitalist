@@ -369,7 +369,7 @@ export class ChatTurnService {
       if (quota) QuotaService.of().markQuotaExhausted(root, r.text);
       /*
        * 通道拒绝要写入一条回复：只写 applied 时内容仅进状态行，
-       * 本轮结束后状态行随即被完成文案覆盖，用户看到的是“发了未回”。
+       * 本轮结束后状态行随即被完成文案覆盖，用户看到的是“已发送但无回复”。
        */
       const hurt = quota ? r.text : `对话通道不可用：${r.text}${SettingsService.of().chatAuthHint(root)}`;
       finish({

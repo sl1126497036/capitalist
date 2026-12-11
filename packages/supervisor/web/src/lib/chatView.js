@@ -283,7 +283,7 @@ export function viewOf(messages, ctx = {}) {
       /*
        * 引用与复制只给能落地的身份：消息编号可以回查原文，派单号可以落到具体派单。
        * 过程号（第二段 `proc`）两者都不是，引用出去只会得到一个查不到的字符串，因此不认——
-       * 既拦已经归类为过程的行，也拦下被当成 `no` 落下来的过程号。
+       * 既拦已经归类为过程的行，也拦下被视为 `no` 落下来的过程号。
        */
       const target = refableOf(m) ? String(m.id ?? "").trim() : String(m.no ?? "").trim();
       const refId = proc || isProcNo(target) ? "" : target;

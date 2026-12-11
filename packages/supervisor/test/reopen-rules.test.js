@@ -5,9 +5,9 @@
  *
  * 两条规则必须分开：
  * 1. 用户要求重开：任何状态都能重开，包括在途的、已完成的、用户结束后又改变主意的。
- * 2. 监工自己判定重派：只对失败的单；用户手动结束的派单不得被自动拉回队列。
+ * 2. 监工自行判定重派：仅针对失败的派单；用户手动结束的派单不得被自动拉回队列。
  *
- * 这里覆盖第 1 条与编号定位；第 2 条由 loop 的救援分支保证（只放行 failed）。
+ * 此处覆盖第 1 条与编号定位；第 2 条由 loop 的救援分支保证（仅放行 failed）。
  */
 
 const test = require("node:test");
@@ -59,7 +59,7 @@ test("用户要求重开：用户手动结束（closed）也能恢复至队列",
   assert.strictEqual(next.status, "open");
 });
 
-test("用户要求重开：进行中的派单同样能恢复至队列", () => {
+test("用户要求重开：进行中的派单亦可恢复至队列", () => {
   /* 在途由调用方先停止进程，这里只验证状态可恢复。 */
   const root = scenario("claimed");
   const next = DispatchWriteModel.of().requeueDispatch(root, LINEAGE, "用户要求重开");
@@ -67,7 +67,7 @@ test("用户要求重开：进行中的派单同样能恢复至队列", () => {
   assert.strictEqual(next.status, "open");
 });
 
-test("只看进行中派单时，已结束的派单不会被误认为当前目标", () => {
+test("仅看进行中派单时，已结束的派单不会被误认为当前目标", () => {
   const root = scenario("closed");
   assert.strictEqual(
     ThreadNoService.of().dispatchOfThreadNo(root, 1, DispatchReadsModel.of().readDispatches(root)),

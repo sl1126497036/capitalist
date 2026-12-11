@@ -8,7 +8,7 @@ const {join} = require("node:path");
 const {spawn} = require("node:child_process");
 
 /*
- * 哑进程只用于占位，测试跑完必须收掉：unref 只是不拖住事件循环，
+ * 哑进程仅用于占位，测试结束必须清理：unref 只是不阻止事件循环退出，
  * 进程本身会持续运行，反复执行会留下多个常驻 node 实例。
  */
 const spawned = [];
@@ -227,7 +227,7 @@ test("普通失败写根因诊断：异常退出、无产出、额度中断都�
   }
 });
 
-test("诊断不出原因：登记待裁决并标阻塞，等待人工处理", () => {
+test("诊断未能定位原因：登记待裁决并标记阻塞，等待人工处理", () => {
   const root = sandbox();
   scene(root, {log: "一些没头没尾的输出\n第二个 worker 崩了"});
 

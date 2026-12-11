@@ -25,7 +25,7 @@ export class WorkerCommand {
   /**
    * 按“当前宿主的族”探测可用的工作进程宿主。监工运行在宿主进程内，工作进程必须与宿主同族：同族共用客户端登录态，跨族会使用
    * 另一个产品线的账号。无法判定当前宿主时（纯命令行环境）才回退到按 `detectPriority` 选取——此时无宿主登录态可用，仅依据 CLI
-   * 是否存在判定。桌面端外壳类宿主不声明 `detectPriority`、无可靠的非交互入口，探测会得到无响应的进程，桌面端外壳类宿主由同族 CLI 承担。
+   * 是否存在判定。桌面端外壳类宿主不声明 `detectPriority`、无可靠的非交互入口，探测会得到无响应的进程，改由同族 CLI 承担。
    */
   detectWorkerHost(): WorkerHost | null {
     const current = HostDetectGateway.of().currentHost();

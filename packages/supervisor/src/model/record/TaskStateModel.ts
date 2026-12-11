@@ -10,7 +10,7 @@ import {runtime} from "./PathLayoutModel";
 import type {Mode, TaskState} from "../../kernel/Types";
 
 // `runtime/state.json` 的读写入口。不带缓存：hook 与 CLI 并行起进程改同一份文件，
-// 缓存只会读到旧值；唯一的进程内记忆是"是否已尝试迁移"，避免目录只读时反复重试。
+// 缓存只会读到旧值；唯一的进程内记忆是“是否已尝试迁移”，避免目录只读时反复重试。
 export class TaskStateModel {
   private static instance: TaskStateModel | null = null;
 
@@ -43,7 +43,7 @@ export class TaskStateModel {
     return again && typeof again === "object" && again.policy ? again : null;
   }
 
-  // 迁移是静默的（无人传入 `--check`，也无人查看启动输出），失败会在之后表现为"守卫无法读取"，
+  // 迁移是静默的（无人传入 `--check`，也无人查看启动输出），失败会在之后表现为“守卫无法读取”，
   // 因此留一条事件记录，供 `capitalist feed` 与日志页查原因。
   private migrate(root: string): void {
     const errors = MigrationModel.of().migrateStateFile(root);

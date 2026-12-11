@@ -176,8 +176,8 @@ export class NewDispatchModel {
       at: String(input.at ?? "") || new Date().toISOString(),
       /*
        * 正文行首的列表序号在创建派单时去掉：一条消息拆分为多个派单时，模型会将“第几条”写进每个派单正文，
-       * 而派单分头交给各自的进程，上下文互相隔离。只拿到 `2.` 的进程会以为前面还有一条
-       * 未交给该进程。放在这里而不是各调用点，是因为创建派单的路径有多条（对话、命令行、重派、重开）。
+       * 而派单分头交给各自的进程，上下文互相隔离。只拿到 `2.` 的进程会误以为前序派单
+       * 尚未交给本进程。放在这里而不是各调用点，是因为创建派单的路径有多条（对话、命令行、重派、重开）。
        */
       action: TextUtils.stripLeadOrdinal(String(input.action ?? "")),
       status: input.status ?? DISPATCH_STATUS.open,

@@ -1,4 +1,4 @@
-/** `instruct`：声明但仍无实现的动作——在 `CAPITALIST_ACTIONS` 中已声明名称、尚无实现，当前按「未知动作」拒绝。
+/** `instruct`：已声明名称但尚无实现的动作——当前按「未知动作」拒绝。
  *  保留该条目而不恢复旧契约；留在注册表中，使「声明过的动作均有处理器」成为可检查的不变量。 */
 
 import type {SupervisorResult} from "../../channel/DirectService";

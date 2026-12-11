@@ -21,7 +21,7 @@ export class RepairPromptService {
   buildRepairPrompt(opts: PromptInput, role: "fix" | "diagnose"): string {
     const d = opts.dispatch;
     const readonly = role === "diagnose";
-    // 卡点只取正文：`action` 尾部可能附有业务单的追加段，原样并入【一、卡点】会将卡点变成一整段需求，因此尾部单独列出并标明身份。
+    // 卡点只取正文：`action` 尾部可能附有业务单的追加段，原样并入【一、卡点】会将卡点变成一整段需求，因此尾部单独列出并注明来源。
     const rawAction = String(d.action ?? "");
     const tailText = TailPromptService.of().actionTail(rawAction);
     const baseAction = (tailText ? rawAction.slice(0, rawAction.length - tailText.length) : rawAction).trim();

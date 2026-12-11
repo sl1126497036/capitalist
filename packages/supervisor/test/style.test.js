@@ -3,7 +3,7 @@
  *
  * 判据与采集脚本共用 `scripts/style-rules.js`，存量命中登记在
  * `style.baseline.json`，只减不增；基线之外的新命中判失败。
- * 文件行数上限由 `structure.test.js` 守卫，不在这里重复。
+ * 文件行数上限由 `structure.test.js` 守卫，此处不重复。
  */
 
 const test = require("node:test");

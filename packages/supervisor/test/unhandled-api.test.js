@@ -83,7 +83,7 @@ test("接口：列出 -> 建单（原话预填、只带本条附件）-> 出列�
     assert.strictEqual(created.status, 200);
     const made = await created.json();
     assert.strictEqual(made.ok, true);
-    assert.strictEqual(made.items.length, 0, "补建单后这条要出列");
+    assert.strictEqual(made.items.length, 0, "补建单后该单应出列");
 
     const dirs = DirectService.of().listSupervisorDirectives(root);
     const dir = dirs.find((d) => d.id === made.directive);
