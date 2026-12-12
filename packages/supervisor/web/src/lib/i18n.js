@@ -744,8 +744,8 @@ const EN = {
   "点此展开": "· click to expand",
   "个旧任务": "old tasks",
   "个旧任务（结束超过 3 小时）": "old tasks (finished over 3 hours ago)",
-  "还没有任务单；监工派单后，任务单将显示在列表中。":
-    "No dispatches yet; dispatches appear in the list once the supervisor dispatches.",
+  "没有任务单数据":
+    "No dispatches yet",
   "没有符合当前筛选或搜索的进程；可调整筛选或清除搜索。":
     "No process matches the current filter or search; adjust the filter or clear the search.",
 
