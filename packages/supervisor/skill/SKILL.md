@@ -125,7 +125,7 @@ capitalist supervise "<目标>" --agent <宿主>
     │ 读守卫
     ▼
 守卫 policy.json            ← 红线、本机边界、判据来源
-    │ 读任务树（台账里的 parent / after）
+    │ 读任务树（记录里的 parent / after）
     │ 派单（.capitalist/inbox/dispatch.jsonl）
     ▼
 工作进程 A / B / C         ← 各自独立 pid、会话与上下文，上下文互相隔离
@@ -163,7 +163,7 @@ capitalist mode plan                                         # 切换为 plan �
 | `capitalist wake` / `capitalist resume`                                        | 派单的执行与恢复由用户在监工面板确认后操作         |
 | `capitalist report`                                             | 派单上报由工作进程执行                             |
 | `capitalist worker <进程号>`                                    | 只读查询单个工作进程的动作时间线                   |
-| 直接修改 `.capitalist/`                                         | 台账是判定输入，由命令写入                         |
+| 直接修改 `.capitalist/`                                         | 记录是判定输入，由命令写入                         |
 | 代工作进程修改代码或文档                                        | 改动记入工作进程的上下文                           |
 
 追加需求时先执行 `capitalist workers` 确认该派单是否有工作进程在执行。无工作进程时，启动新监工或将需求纳入下一张派单。
@@ -193,14 +193,14 @@ capitalist mode plan                                         # 切换为 plan �
 
 ## 6. 任务树
 
-派单台账是一组多节点结构：一张派单最多关联一个父节点‘父节点可以是一组任务，同组任务可并行；父节点完成后子派单才可启动；父节点相同即兄弟；没有父节点的派单自成一棵树。
+派单记录是一组多节点结构：一张派单最多关联一个父节点‘父节点可以是一组任务，同组任务可并行；父节点完成后子派单才可启动；父节点相同即兄弟；没有父节点的派单自成一棵树。
 
 ```bash
 capitalist tree                  # 输出树结构与节点状态
 capitalist tree next             # 下一轮将派出的单（等待前置的不计）
-capitalist tree rebuild          # 输出重建计划，不写台账
+capitalist tree rebuild          # 输出重建计划，不写记录
 capitalist tree rebuild --apply  # 写入重建结果
-capitalist tree restructure      # 输出重构计划，不冻结、不写台账
+capitalist tree restructure      # 输出重构计划，不冻结、不写记录
 capitalist tree restructure --apply [--plan <计划.json>] [--reason <原因>]
 ```
 
@@ -208,11 +208,11 @@ capitalist tree restructure --apply [--plan <计划.json>] [--reason <原因>]
 
 - 按正文归组。正文相同的派单为同一事项的多次尝试，保留一张待办，其余置为 `closed` 并注明“并入代表单 X”。
 - 组内存在完工记录时整组不进入树：完工派单保留，失败派单置为 `closed` 并注明“同一件事已完成于 X”。
-- 树边只取台账中已有的 `parent` / `after`。父节点已完工的边不重建，子派单按根节点处理，输出中列明。
-- 不删除台账行，不改写历史状态。关闭的派单状态为 `closed`，历史记录保留。
+- 树边只取记录中已有的 `parent` / `after`。父节点已完工的边不重建，子派单按根节点处理，输出中列明。
+- 不删除记录行，不改写历史状态。关闭的派单状态为 `closed`，历史记录保留。
 - 幂等。第二次 `--apply` 输出“没有需要改的行”。
 
-监工启动后在首个 tick 前检查台账：未完工派单（`open` / `claimed` / `review`；`reported` 不计入）超过一张且均无父节点时执行一次重建，输出“已重建
+监工启动后在首个 tick 前检查记录：未完工派单（`open` / `claimed` / `review`；`reported` 不计入）超过一张且均无父节点时执行一次重建，输出“已重建
 N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时不触发。
 
 重构（`tree restructure`）是另一件事：树本身不对时，把并行的多棵树合成一棵。一次完整操作固定四步，可重复执行：
@@ -223,7 +223,7 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 3. 改挂与合并：`--plan` 用 `rehang` / `group` / `mergeRootsUnder` 按真实前置重设父节点；仍有多个未完工根时收进一个组（组内并行，组即唯一根）。
 4. 核对后放行：核对前后对照、已收尾结论未变、冻结期无新进程后解冻。
 
-拒绝的四类非法父关系各给出原因，计划不通过时不冻结、不动台账：父已收尾（完成 / 关闭 / 判定失败不再重试）、成环、同组父不一致、目标缺失或组已解散。已收尾（
+拒绝的四类非法父关系各给出原因，计划不通过时不冻结、不动记录：父已收尾（完成 / 关闭 / 判定失败不再重试）、成环、同组父不一致、目标缺失或组已解散。已收尾（
 `done` / `closed`）的结论与已验收产物不改。一次执行写一行 `ledger/restructure.jsonl`：冻结与放行时刻、前后对照、状态更正 /
 被取代 / 改挂 / 并入清单与核对结果。
 

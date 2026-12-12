@@ -133,7 +133,7 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 |-------------------------------------------------|-----------------------------------------|
 | `state.json`                                    | 目标、守卫、任务树进度、下一步动作      |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | 派单队列 / 待裁决问题                   |
-| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | 事件台账 / 任务池 / 待复核项            |
+| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | 事件记录 / 任务池 / 待复核项            |
 | `violations.jsonl` / `justify.jsonl`            | 红线命中 / 已登记的越界理由             |
 | `supervisor.json` / `workers/`                  | 监工心跳与看板地址 / 工作进程记录与日志 |
 | `sessions.json` / `reload/`                     | 会话登记 / 快照、压缩上下文与恢复计划   |
@@ -202,19 +202,19 @@ agent 会话。
 
 ```
 packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
-  src/kernel/           无依赖的小工具：文本、时间、基础类型
+  src/kernel/           零内部依赖的基础工具：文本、时间、基础类型
   src/domain/           业务概念：一个概念一个目录，文件位置决定职责
-    dispatch/           派单标题的取值链
+    dispatch/           派单标题取值规则
     ask/                问题归属判定
-    worker/             进程原语与判活的取数
-    tree/               任务树的归并与组投影
+    worker/             进程状态存取与存活判定
+    tree/               任务树归并规则与分组视图
   src/model/            数据与规则：记录、派单、守卫、消息、平台接口
-    record/             落盘协议、任务根状态、台账、路径、文件锁
-    dispatch/           派单队列、树重建、收件箱、预占
+    record/             存储格式、任务状态、记录读写、目录路径、文件锁
+    dispatch/           派单队列、树重建、收件箱、插队
     policy/             守卫加载、红线检查、任务根创建
     guard/              权限、配额、上下文窗口、本机边界
     message/            消息、附件、通道状态
-    platform/           HTTP、启动器通道、自动纳管
+    platform/           HTTP、启动器通道、按规则自动建根
   src/adapter/          宿主差异：接口、注册表与分派；install/ 安装器
   src/api/              入口：cli/ 命令行，board/ 看板路由与 SSE
   src/service/          业务编排
@@ -224,7 +224,7 @@ packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
     usage/              用量、成本、任务编号与标题
     context/            重载上下文、项目记忆、术语
     channel/            模型调用、指令通道、子进程令牌
-    worker/             工作进程日志、卡点、收尾
+    worker/             工作进程日志、停滞识别、收尾
   policies/             内置守卫：minimal
 skill/                  agent 手册（安装到各宿主的 skills 目录）
 ```

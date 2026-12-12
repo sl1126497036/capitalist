@@ -133,7 +133,7 @@ hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 descript
 | `.root/`                                        | 任务根标记与全局索引                    |
 | `runtime/`                                      | 运行时热状态：`state.json`（目标、守卫、任务树进度、下一步动作）、`supervisor.json`（监工心跳与看板地址）、`pause.json` 等 |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | 派单队列 / 待裁决问题                   |
-| `ledger/`                                       | 追加式台账：`events.jsonl`（事件）、`tasks.jsonl`（任务池）、`review.jsonl`（待复核项）、`violations.jsonl`（红线命中）、`justify.jsonl`（越界理由）、`sessions.json`（会话登记） |
+| `ledger/`                                       | 追加写入的记录：`events.jsonl`（事件）、`tasks.jsonl`（任务池）、`review.jsonl`（待复核项）、`violations.jsonl`（红线命中）、`justify.jsonl`（越界理由）、`sessions.json`（会话登记） |
 | `workers/`                                      | 工作进程记录与日志                      |
 | `reload/`                                       | 快照、压缩上下文与恢复计划              |
 
@@ -202,20 +202,20 @@ agent 会话。
 
 ```
 packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
-  src/kernel/           无依赖的基础工具：文本、时间、JSON、HTTP
+  src/kernel/           零内部依赖的基础工具：文本、时间、JSON、HTTP 等
   src/domain/           业务概念：一个概念一个目录，文件位置决定职责
-    dispatch/           派单标题的生成规则
-    ask/                提问归属会话的判定
-    worker/             工作进程的操作原语与存活判定
-    tree/               任务树的归组与组视图投影
+    dispatch/           派单标题取值规则
+    ask/                问题归属派单或分片的判定
+    worker/             工作进程状态存取与存活判定
+    tree/               任务树归并规则与分组视图
   src/model/            数据与规则：记录、派单、守卫、消息、平台接口
-    record/             落盘格式、任务根状态、台账、路径、文件锁
-    dispatch/           派单队列、树重建、指令追加与投递、接管、预占
+    record/             存储格式、任务状态、记录读写、目录路径、文件锁
+    dispatch/           派单队列、树重建、指令追加与投递、接管、插队
     policy/             守卫加载、红线检查、任务根创建
     rules/              跨域判定规则：前置依赖、权限、本机边界、指令引用
     guard/              权限、配额、上下文窗口、本机边界
     message/            消息、附件、通道状态
-    platform/           HTTP、工作进程启动通道、自动纳管
+    platform/           HTTP、工作进程启动通道、按规则自动建根
     context/            重载与恢复计划的路径
     usage/              模型用量日志扫描
   src/adapter/          宿主与看板差异：接口、注册表与分派；install/ 安装器
@@ -223,14 +223,14 @@ packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
   src/service/          业务编排
     board/              看板：thread / message / chat / command / view 五个子域
     loop/               监工调度：阶段、动作、失败处理、进程终止与回收
-    judge/              申报裁决、会话换代与续接、模型策略
-    worker/             工作进程拉起与终止、日志、卡点、收尾
+    judge/              申报裁决、会话更替与续接、模型策略
+    worker/             工作进程拉起与终止、日志、停滞识别、收尾
     usage/              用量、成本、任务编号与标题
     context/            重载上下文、项目记忆、术语
     channel/            模型调用、指令通道、子进程令牌
     guard/              守卫判定
     bootstrap/          数据迁移与任务根创建
-    platform/           自动纳管
+    platform/           按规则自动建根
   policies/             内置守卫：minimal
 skill/                  agent 手册（安装到各宿主的 skills 目录）
 web/                    看板前端源码（构建产物进 dist/board-web）
