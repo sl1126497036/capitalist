@@ -156,7 +156,7 @@ export class SupervisorPolicyService {
       "  · `.capitalist/ledger/tasks.jsonl`：各任务的 detail（原始要求）和 note（上报或结束时的说明）；",
       "  · `.capitalist/inbox/dispatch.jsonl`：派单正文、附件、状态和时间；",
       "  · `.capitalist/workers/" + "*" + "/output.log`：进程输出；`.capitalist/ledger/events.jsonl`：事件记录；",
-      "  · 可用命令：`capitalist tasks`（任务要求与状态）、`capitalist worker <进程号>`（进程执行记录）、",
+      "  · 可用命令：`capitalist tasks`（任务要求与状态）、`capitalist workers <进程号>`（进程执行记录）、",
       "    `capitalist status`（全局运行、排队和异常状态）。查询任务未启动原因时，先执行上述命令。",
       "  · 任务根可能包含代码、资产清单、数据集、报告、笔记或脚本。判断对象时不得预设项目类型，",
       "    应依据实际内容识别对象，例如站点与接口、文件与组件、数据表与字段。",

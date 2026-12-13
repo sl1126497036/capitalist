@@ -45,6 +45,7 @@ export const COMMANDS: Record<string, CommandHandler> = {
   correct: (p) => RecordsCommand.of().cmdCorrect(p),
   sessions: (p) => RecordsCommand.of().cmdSessions(p),
   history: (p) => HistoryCommand.of().cmdHistory(p),
+  // `worker <id>` 是 `workers <id>` 的旧名，保留仅用于兼容既有脚本与手册。
   worker: (p) => RecordsCommand.of().cmdWorker(p),
   retire: (p) => RecordsCommand.of().cmdRetire(p),
   status: (p) => StatusCommand.of().cmdStatus(p),
@@ -52,7 +53,6 @@ export const COMMANDS: Record<string, CommandHandler> = {
   brief: (p) => StatusCommand.of().cmdBrief(p),
   mode: (p) => StatusCommand.of().cmdMode(p),
   gate: (p) => PrecheckCommand.of().cmdGate(p),
-  fire: (p) => DispatchRecordCommand.of().cmdFire(p),
   "local-check": (p) => PrecheckCommand.of().cmdLocalCheck(p),
   justify: (p) => PrecheckCommand.of().cmdJustify(p),
   hosts: (p) => StatusCommand.of().cmdHosts(p),

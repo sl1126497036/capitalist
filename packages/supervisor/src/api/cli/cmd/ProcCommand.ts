@@ -29,6 +29,7 @@ import {RestartIntentRules} from "../../../model/rules/RestartIntentRules";
 import {Lang} from "../../../kernel/Lang";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
+import {RecordsCommand} from "./RecordsCommand";
 import {OutputUtils} from "../../../kernel/util/OutputUtils";
 
 export class ProcCommand {
@@ -648,6 +649,9 @@ export class ProcCommand {
    */
 
   cmdWorkers(p: Parsed): number {
+    // 带进程号时输出该进程的详情与动作时间线；详情实现在 RecordsCommand，本方法只做入口分流。
+    if (String(p.positional[0] ?? "").trim()) return RecordsCommand.of().cmdWorker(p);
+
     const root = CommandContext.of().rootOrDie(p);
     const rows = WorkersModel.of().listWorkers(root);
 

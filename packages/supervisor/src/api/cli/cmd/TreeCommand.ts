@@ -187,10 +187,10 @@ export class TreeCommand {
     }
 
     process.stdout.write(
-      "用法：capitalist tree [list] | capitalist tree rebuild [--apply] | capitalist tree next\n" +
+      "用法：capitalist tree [list] [--all] | capitalist tree rebuild [--apply] | capitalist tree next\n" +
       "      capitalist tree restructure [--apply] [--plan <计划.json>] [--reason <原因>]\n" +
-      "      capitalist tree group [ls] | new <标题> <派单...> | add|rm <#G> <派单...> | attach <#G> <父> | close <#G>\n" +
-      "      capitalist tree move <派单...> --under <父|#G> [--reason X] | capitalist tree detach <派单...>\n",
+      "      capitalist tree group ls | new <标题> <派单...> | add|rm <#G> <派单...> | attach <#G> <父|none> | cancel <#G>\n" +
+      "      capitalist tree move <派单...> --under <父|#G|none> [--reason X]（none 与旧写法 detach 同义：摘出为根）\n",
     );
     return 2;
   }

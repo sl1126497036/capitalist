@@ -9,13 +9,13 @@
  * 进程内由事件触发调用，必须快速返回且不能抛异常；本文件是交互式命令，出错必须说明原因。
  */
 
-import {TextUtils} from "../../kernel/util/TextUtils";
 import {PermissionRules} from "../../model/rules/PermissionRules";
 import {CommandArgs} from "./CommandArgs";
 import {COMMAND_HELP, HELP, VERSION} from "./HelpText";
 import {Lang} from "../../kernel/Lang";
 import {OutputUtils} from "../../kernel/util/OutputUtils";
 import {COMMANDS} from "./CommandTable";
+import {RemovedCommand} from "./cmd/RemovedCommand";
 
 export class CliMain {
   private static instance: CliMain | null = null;
@@ -71,6 +71,8 @@ export class CliMain {
     // 显式语言开关对所有命令生效；未给定时保持各命令原有默认，安装器在自身入口另按系统语言判定。
     const lang = CommandArgs.of().flagString(p, "lang");
     if (lang !== undefined) Lang.of().select(lang);
+    // 已移除的命令：旧脚本按原样调用时给出替代写法，不进入“未知命令 + 整屏帮助”分支。
+    if (p.cmd === "fire") return RemovedCommand.of().cmdFireRemoved();
     if (!p.cmd) {
       OutputUtils.write(HELP);
       return 0;

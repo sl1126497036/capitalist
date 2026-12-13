@@ -62,6 +62,26 @@ test("未知命令：给出可读提示与退出码 1", () => {
   assert.equal(projectVersion(r.stderr).split("\n")[0], GOLDEN.unknownCommand, "首行指出未知命令");
 });
 
+test("tasks 旧开关：指出子命令写法，不静默忽略，退出码 1", () => {
+  const root = mkdtempSync(join(tmpdir(), "capitalist-cli-"));
+  try {
+    const r = runCli(["tasks", "--backfill", "--root", root], PKG);
+    assert.equal(r.code, 1, "旧开关按失败退出");
+    assert.match(r.stderr, /capitalist tasks backfill/, "给出可复制的替代命令");
+    assert.ok(!r.stderr.includes("未知命令"), "不停留在未知命令上");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("已移除的 fire：给出替代写法与退出码 1，不落成一屏帮助", () => {
+  const r = runCli(["fire", "--req", "x"], PKG);
+  assert.equal(r.code, 1, "未执行，按失败退出");
+  assert.match(r.stderr, /capitalist fire/, "点明是哪条命令");
+  assert.match(r.stderr, /capitalist gate/, "给出替代命令");
+  assert.ok(!r.stderr.includes("未知命令"), "不按未知命令处理");
+});
+
 test("未建根时的 status：说明缺哪个文件，退出码 1", () => {
   const root = mkdtempSync(join(tmpdir(), "capitalist-cli-"));
   try {

@@ -144,7 +144,7 @@ export class CmdContextService {
       "",
       "【运行中的进程】一行一个：编号、会话、余量、本派单任务内容、当前进度。判断“这句话该不该发给对应进程”：",
       "  会话＝是不是同类任务；余量＝是否容纳得下；要做什么＝与当前消息是不是同一件事；做到哪＝还差多少。",
-      "  这几样不够判断时不推断：`capitalist worker <进程号>` 查看对应进程的动作时间线，仍不足时读取 `.capitalist/workers/<进程号>.log`。",
+      "  这几样不够判断时不推断：`capitalist workers <进程号>` 查看对应进程的动作时间线，仍不足时读取 `.capitalist/workers/<进程号>.log`。",
       ...rows,
     ];
   }

@@ -53,7 +53,6 @@ const ledger = {
   workerReserve: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "worker-reserve.jsonl"),
   credits: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "credits.json"),
   ledger: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "ledger.jsonl"),
-  authz: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "authz.jsonl"),
   justify: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "justify.jsonl"),
   // 任务树重构记录：每次冻结到放行一条，前后对照与两份清单均记录在其中。
   restructure: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "restructure.jsonl"),
@@ -97,7 +96,6 @@ const meta = {
   preempt: (root: string) => join(PathsModel.of().supervisorDir(root), "meta", "preempt.json"),
   takeover: (root: string) => join(PathsModel.of().supervisorDir(root), "meta", "takeover.json"),
   workerNo: (root: string) => join(PathsModel.of().supervisorDir(root), "meta", "worker-no.json"),
-  lastFire: (root: string) => join(PathsModel.of().supervisorDir(root), "meta", "last-fire.txt"),
 };
 // 工作进程：每个工作进程一个目录，一个工作进程的全部产物归入该目录。索引位于 `.root/index.jsonl`。
 const workers = {

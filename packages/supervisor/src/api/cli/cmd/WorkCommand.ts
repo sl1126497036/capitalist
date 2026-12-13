@@ -149,38 +149,20 @@ export class WorkCommand {
     return 0;
   }
 
-  // 任务池：已派、已验收、剩余项数。
+  // 任务池：汇总与清单；backfill / merge 是一次性维护动作，各自只输出对应结果。
   cmdTasks(p: Parsed): number {
     const root = CommandContext.of().rootOrDie(p);
-    // 回填：将已经存在的派单记录投影成任务项。
-    if (CommandArgs.of().flagBool(p, "backfill")) {
-      const ds = DispatchReadsModel.of().readDispatches(root);
-      for (const d of ds) {
-        TasksModel.of().ensureTaskForDispatch(root, d);
-        TasksModel.of().syncTaskForDispatch(root, d);
-      }
-      OutputUtils.write(Lang.of().t(`Backfilled the task pool from ${ds.length} dispatch record(s)\n`, `已按 ${ds.length} 条历史派单回填任务池\n`));
+    // 旧写法已改为子命令：不静默忽略，直接给出可复制的命令。
+    if (CommandArgs.of().flagBool(p, "backfill") || CommandArgs.of().flagBool(p, "merge")) {
+      const sub = CommandArgs.of().flagBool(p, "backfill") ? "backfill" : "merge";
+      OutputUtils.die(Lang.of().t(
+        `Flags --backfill / --merge are retired; use \`capitalist tasks ${sub}\` instead\n`,
+        `--backfill / --merge 已停用，改为子命令：capitalist tasks ${sub}\n`));
     }
-    // 同义归并：将“同一件事被反复追加”产生的重复项合并为一条。
-    if (CommandArgs.of().flagBool(p, "merge")) {
-      const groups = TaskMergeRules.of().planMerges(root);
-      const total = groups.reduce((n, g) => n + g.drop.length, 0);
-      if (groups.length === 0) {
-        OutputUtils.write(Lang.of().t("No duplicate entries found\n", "没有发现同义重复项\n"));
-        return 0;
-      }
-      OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及重复项 ${total} 项\n`));
-      for (const g of groups.slice(0, 25)) {
-        OutputUtils.write(Lang.of().t(`  ${g.keep} <- ${g.drop.length} item(s): ${g.title.slice(0, 56)}\n`, `  ${g.keep} ← ${g.drop.length} 项：${g.title.slice(0, 56)}\n`));
-      }
-      if (groups.length > 25) OutputUtils.write(Lang.of().t(`  …and ${groups.length - 25} more group(s)\n`, `  …另有 ${groups.length - 25} 组\n`));
-      if (!CommandArgs.of().flagBool(p, "apply")) {
-        OutputUtils.write(Lang.of().t("\nPreview only. Add --apply to confirm (merged items become void, not deleted; traceable)\n", "\n仅为预览。确认后使用 --apply 执行（归并项转为已关闭，不删除，可追溯）。\n"));
-        return 0;
-      }
-      const n = TasksModel.of().applyMerges(root, groups);
-      OutputUtils.write(Lang.of().t(`Merged: ${groups.length} group(s), ${n} item(s) closed (merged_into points to the kept one)\n`, `已归并：${groups.length} 组，${n} 项转为已关闭（merged_into 指向代表项）\n`));
-    }
+    const action = String(p.positional[0] ?? "").trim();
+    if (action === "backfill") return WorkCommand.of().cmdTasksBackfill(root);
+    if (action === "merge") return WorkCommand.of().cmdTasksMerge(root, CommandArgs.of().flagBool(p, "apply"));
+
     const s = TasksModel.of().taskSummary(root);
     const rows = TasksModel.of().readTasks(root);
     if (CommandArgs.of().flagBool(p, "json")) {
@@ -219,6 +201,39 @@ export class WorkCommand {
       }
       if (list.length > 40) OutputUtils.write(Lang.of().t(`  …and ${list.length - 40} more\n`, `  …另有 ${list.length - 40} 项\n`));
     }
+    return 0;
+  }
+
+  // 回填：将已经存在的派单记录投影成任务项，可重复执行。
+  private cmdTasksBackfill(root: string): number {
+    const ds = DispatchReadsModel.of().readDispatches(root);
+    for (const d of ds) {
+      TasksModel.of().ensureTaskForDispatch(root, d);
+      TasksModel.of().syncTaskForDispatch(root, d);
+    }
+    OutputUtils.write(Lang.of().t(`Backfilled the task pool from ${ds.length} dispatch record(s)\n`, `已按 ${ds.length} 条历史派单回填任务池\n`));
+    return 0;
+  }
+
+  // 同义归并：将“同一件事被反复追加”产生的重复项合并为一条；默认只预览。
+  private cmdTasksMerge(root: string, apply: boolean): number {
+    const groups = TaskMergeRules.of().planMerges(root);
+    const total = groups.reduce((n, g) => n + g.drop.length, 0);
+    if (groups.length === 0) {
+      OutputUtils.write(Lang.of().t("No duplicate entries found\n", "没有发现同义重复项\n"));
+      return 0;
+    }
+    OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及重复项 ${total} 项\n`));
+    for (const g of groups.slice(0, 25)) {
+      OutputUtils.write(Lang.of().t(`  ${g.keep} <- ${g.drop.length} item(s): ${g.title.slice(0, 56)}\n`, `  ${g.keep} ← ${g.drop.length} 项：${g.title.slice(0, 56)}\n`));
+    }
+    if (groups.length > 25) OutputUtils.write(Lang.of().t(`  …and ${groups.length - 25} more group(s)\n`, `  …另有 ${groups.length - 25} 组\n`));
+    if (!apply) {
+      OutputUtils.write(Lang.of().t("\nPreview only. Add --apply to confirm (merged items become void, not deleted; traceable)\n", "\n仅为预览。确认后使用 --apply 执行（归并项转为已关闭，不删除，可追溯）。\n"));
+      return 0;
+    }
+    const n = TasksModel.of().applyMerges(root, groups);
+    OutputUtils.write(Lang.of().t(`Merged: ${groups.length} group(s), ${n} item(s) closed (merged_into points to the kept one)\n`, `已归并：${groups.length} 组，${n} 项转为已关闭（merged_into 指向代表项）\n`));
     return 0;
   }
 }

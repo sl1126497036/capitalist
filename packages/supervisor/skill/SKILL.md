@@ -162,7 +162,7 @@ capitalist mode plan                                         # 切换为 plan �
 | `capitalist adopt`                                              | 更换守卫由用户执行（`capitalist adopt --policy <名 |路径>`） |
 | `capitalist wake` / `capitalist resume`                                        | 派单的执行与恢复由用户在监工面板确认后操作         |
 | `capitalist report`                                             | 派单上报由工作进程执行                             |
-| `capitalist worker <进程号>`                                    | 只读查询单个工作进程的动作时间线                   |
+| `capitalist workers <进程号>`                                    | 只读查询单个工作进程的动作时间线                   |
 | 直接修改 `.capitalist/`                                         | 记录是判定输入，由命令写入                         |
 | 代工作进程修改代码或文档                                        | 改动记入工作进程的上下文                           |
 
@@ -234,7 +234,7 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 | 启动监工     | `capitalist supervise "<目标>" --policy <守卫名> --agent <宿主> [--workers N]`                                             |
 | 停止监工     | `capitalist supervise-stop`                                                                                                |
 | 唤醒暂停单   | 由用户在监工面板“已暂停”下逐单唤醒（本会话不执行 `capitalist wake`）                                                       |
-| 工作进程     | `capitalist workers [--json]`                                                                                              |
+| 工作进程     | `capitalist workers [<进程号>] [--json]`                                                                                              |
 | 状态         | `capitalist status [--json]` / `capitalist brief`                                                                          |
 | 会话重载     | `capitalist reload`（`--status` 只读核对进度）                                                                             |
 | 待裁决       | `capitalist inbox` / `capitalist answer <id> "<指导>"`                                                                     |
@@ -324,7 +324,7 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 本会话不调用：`setup`、`rotate-worker`、`handoff`、`daemon`、`alerts`、`verdicts`、`ctx status`、`notes`、`scan-reply`、
 `violations`、`pack`、`role`。
 
-`capitalist worker <进程号>` 已实现，输出该工作进程的身份、统计与最近 15 条动作，只读；本会话不调用，归属见第 4 节。
+`capitalist workers <进程号>` 已实现，输出该工作进程的身份、统计与最近 15 条动作，只读；本会话不调用，归属见第 4 节。
 
 | 原用途                                   | 对应操作                                                              |
 |------------------------------------------|-----------------------------------------------------------------------|

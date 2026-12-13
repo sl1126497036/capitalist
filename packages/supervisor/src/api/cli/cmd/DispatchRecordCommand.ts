@@ -1,40 +1,15 @@
-import {RecordsCommand} from "./RecordsCommand";
 import {CommandContext} from "./CommandContext";
-import {ReviewLedgerModel} from "../../../model/record/ReviewLedgerModel";
+import {existsSync, readFileSync} from "node:fs";
+import {join} from "node:path";
 import {ViolationLedgerModel} from "../../../model/record/ViolationLedgerModel";
-import {SessionLedgerModel} from "../../../model/record/SessionLedgerModel";
-import {existsSync, readFileSync, writeFileSync} from "node:fs";
-import {basename, join} from "node:path";
-import {ParseUtils} from "../../../kernel/util/ParseUtils";
-import {TextUtils} from "../../../kernel/util/TextUtils";
-import {PolicyGateRules} from "../../../model/rules/PolicyGateRules";
-import {PolicyModel, type Policy} from "../../../model/policy/PolicyModel";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
-import {LedgerModel, type ReviewRecord} from "../../../model/record/LedgerModel";
-import {FoldService} from "../../../service/context/FoldService";
 import {MQ_NEEDS, MQ_SEVERITY, MqModel} from "../../../model/dispatch/MqModel";
 import {BoardClientGateway} from "../../../adapter/board/BoardClientGateway";
-import {AnswerService} from "../../../service/loop/AnswerService";
 import {PathsModel} from "../../../model/record/PathsModel";
-import {
-  inbox as inboxLoc,
-  config as configLoc,
-  ledger as ledgerLoc,
-  meta as metaLoc
-} from "../../../model/record/PathLayoutModel";
-import {SleepUtils} from "../../../kernel/util/SleepUtils";
+import {ledger as ledgerLoc} from "../../../model/record/PathLayoutModel";
 import {WorkersModel} from "../../../model/record/WorkersModel";
-import {WorkerLogService} from "../../../service/worker/WorkerLogService";
-import {HostPaths} from "../../../adapter/agent/HostPaths";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
-import type {RedlineHit, TaskState} from "../../../kernel/Types";
 import {CommandArgs, type Parsed} from "../CommandArgs";
-
-interface CmdCtx {
-  root: string;
-  state: TaskState;
-  policy: Policy;
-}
 
 const EVIDENCE_FIELDS = ["baseline", "probe", "diff", "repro"] as const;
 
@@ -258,107 +233,12 @@ export class DispatchRecordCommand {
     return 0;
   }
 
-  // 发送请求前的最后一道闸。
-  cmdFire(p: Parsed): number {
-    const reqFile = CommandArgs.of().flagString(p, "req");
-    if (!reqFile) {
-      throw new Error('用法：capitalist fire --req <请求文件> [--authorized "<用户授权原话>"] [--gap 秒]');
-    }
-    if (!existsSync(reqFile)) throw new Error(`未找到请求文件：${reqFile}。`);
-
-    const text = readFileSync(reqFile, "utf8");
-    const {root, policy} = CommandContext.of().ctxOrDie(p);
-    const res = PolicyGateRules.of().evaluate(policy, text);
-    const hits = res.hits.filter((h) => !h.defer);
-
-    if (res.decision === "BLOCK") {
-      for (const h of hits) {
-        ViolationLedgerModel.of().recordViolation(root, {
-          rule: h.id,
-          label: h.label,
-          fix: policy.redlines.find((r) => r.id === h.id)?.fix ?? "",
-          evidence: text,
-          decision: "BLOCK",
-          session: CommandContext.of().sessionId(),
-        });
-      }
-      DispatchRecordCommand.of().reportHits(hits);
-      process.stdout.write("不予发送。\n");
-      return 3;
-    }
-
-    if (res.decision === "NEED_USER") {
-      const authorized = CommandArgs.of().flagString(p, "authorized");
-      if (!authorized) {
-        for (const h of hits) {
-          ViolationLedgerModel.of().recordViolation(root, {
-            rule: h.id,
-            label: h.label,
-            fix: policy.redlines.find((r) => r.id === h.id)?.fix ?? "",
-            evidence: text,
-            decision: "NEED_USER",
-            session: CommandContext.of().sessionId(),
-          });
-        }
-        DispatchRecordCommand.of().reportHits(hits);
-        process.stdout.write('\n未提供用户授权原话，不予发送。授权后请使用 --authorized "<原话>"\n');
-        return 2;
-      }
-
-      JsonFileUtils.of().appendJsonl(ledgerLoc.authz(root), {
-        at: new Date().toISOString(),
-        at_ts: Date.now() / 1000,
-        req: basename(reqFile),
-        user_words: authorized,
-        hit_ids: hits.map((h) => h.id),
-      });
-      for (const h of hits) {
-        ReviewLedgerModel.of().recordReview(root, {
-          rule: h.id,
-          label: `越界放行：${h.label}`,
-          why: "操作原本需要报备，现已获得用户授权。请核对授权范围与实际动作是否一致，避免“批准 A、执行 B”。",
-          evidence: `${text} ｜ 授权原话：${authorized}`,
-          decision: "AUTHORIZED",
-          session: CommandContext.of().sessionId(),
-        });
-      }
-      process.stdout.write(`已记录用户授权：${authorized}\n`);
-    }
-
-    if (res.decision !== "PASS") DispatchRecordCommand.of().reportHits(hits);
-
-    // 限速：连续请求之间保留间隔，避免目标服务过载。未到间隔时等待，不发送请求。
-    const gap = ParseUtils.asNumber(CommandArgs.of().flagString(p, "gap")) ?? 0;
-    const lastFile = metaLoc.lastFire(root);
-    if (gap > 0 && existsSync(lastFile)) {
-      const last = Number(readFileSync(lastFile, "utf8").trim());
-      if (Number.isFinite(last) && last > 0) {
-        const delta = Date.now() / 1000 - last;
-        if (delta < gap) {
-          const wait = Math.ceil((gap - delta) * 10) / 10;
-          process.stdout.write(`限速：等待 ${wait}s\n`);
-          SleepUtils.of().sleepSync(wait * 1000);
-        }
-      }
-    }
-    writeFileSync(lastFile, String(Date.now() / 1000), "utf8");
-
-    process.stdout.write(`已发送：${basename(reqFile)}\n`);
-    return 0;
-  }
-
   // 读取 worker 记录，读取失败时返回 null（`notify` 不应因记录缺失而失败）。
   private loadWorkerSafe(root: string, id: string): { shard?: string; dispatch?: string } | null {
     try {
       return WorkersModel.of().loadWorker(root, id) ?? null;
     } catch {
       return null;
-    }
-  }
-
-  private reportHits(hits: readonly RedlineHit[]): void {
-    for (const h of hits) {
-      process.stdout.write(`[${h.level}] ${h.id} ${h.label}\n   命中：…${h.snippet}…\n`);
     }
   }
 

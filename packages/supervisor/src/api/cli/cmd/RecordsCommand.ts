@@ -123,18 +123,20 @@ export class RecordsCommand {
   }
 
   /**
-   * 指定工作进程的动作时间线。
+   * 指定工作进程的动作时间线，入口是 `capitalist workers <进程号>`（旧名 `worker` 保留兼容）。
    *
    * 供监工作为“上下文索引”使用：对话层只看到一行摘要（所属会话 / 剩余上下文 / 已执行的动作），
    * 无法判定事项是否执行过时，用本命令查看明细，不推断，也不新建派单。
    *
    * 输出三部分：身份（所属派单、会话与状态）-> 统计（修改过哪些文件、执行过几次构建与测试）
    * -> 时间线（最近 15 条动作，正序）。全部来自 worker 的日志与记录，不做推断。
+   *
+   * 仅需任务根：进程记录与任务状态、守卫无关，归档后的任务根也应可查。
    */
   cmdWorker(p: Parsed): number {
-    const {root} = CommandContext.of().ctxOrDie(p);
+    const root = CommandContext.of().rootOrDie(p);
     const id = String(p.positional[0] ?? "").trim();
-    if (!id) throw new Error("用法：capitalist worker <进程号>（进程号见看板任务卡或 capitalist status）");
+    if (!id) throw new Error("用法：capitalist workers <进程号>（进程号见看板任务卡或 capitalist status）");
     const w = WorkersModel.of().loadWorker(root, id);
     if (!w) throw new Error(`未找到进程：${id}。`);
 
