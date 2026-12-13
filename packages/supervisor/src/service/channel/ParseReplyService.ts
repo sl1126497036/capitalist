@@ -10,6 +10,7 @@ import {
   INSERT_MODE_LINE,
   PARENT_LINE,
   PARENT_REASON_LINE,
+  RERUN_LINE,
   REVOKE_LINE,
   SCOPE_LINE,
   STATUS_LINE,
@@ -38,6 +39,11 @@ const DO_LINE = /^\s*DO:\s*([a-zA-Z-]+)\s*([\s\S]*)$/;
  * 统一词表会改变解析结果，须单独评估。
  */
 const NONE_OR_NO = /^(?:none|no|无|-|—)$/i;
+
+
+// `RERUN:` 行的取值：只认明确的是/否，其余视为未判断。
+const RERUN_YES = ["yes", "true", "y", "是", "要", "需要"] as const;
+const RERUN_NO = ["no", "false", "n", "否", "不", "不需要"] as const;
 
 const NONE_ONLY = /^(?:none|无|-|—)$/i;
 
@@ -96,6 +102,9 @@ export interface AmendBatchBag {
   scope?: string;
   // 每个目标的命中依据原话。
   why?: string;
+  // 用户是否要求已结束的派单重新运行。模型读原话后作答（`RERUN:` 行）；未写表示未判断，
+  // 调用方按“未要求”处理——已结束的派单被误重开会拉起一个本不该存在的进程。
+  rerun?: boolean;
 }
 
 
@@ -257,7 +266,7 @@ export class ParseReplyService {
     st.acts.push(block);
   }
 
-  // 批量追加的四行（TARGETS / STATUS / SCOPE / WHY）；不匹配返回 false，交下一段判定。
+  // 批量追加的五项（TARGETS / STATUS / SCOPE / WHY / RERUN）；不匹配返回 false，转入下一段判定。
   private takeAmendLine(st: ReplyState, line: string): boolean {
     const targetsM = TARGETS_LINE.exec(line);
     if (targetsM) {
@@ -286,6 +295,14 @@ export class ParseReplyService {
     if (whyM) {
       const t = String(whyM[1] ?? "").trim();
       if (t) ParseReplyService.of().amendBagOf(st).why = t;
+      return true;
+    }
+    const rerunM = RERUN_LINE.exec(line);
+    if (rerunM) {
+      const t = String(rerunM[1] ?? "").trim().toLowerCase();
+      // 只认是/否：无法识别时按未判断处理，转入“未要求”的默认路径。
+      if ((RERUN_YES as readonly string[]).includes(t)) ParseReplyService.of().amendBagOf(st).rerun = true;
+      else if ((RERUN_NO as readonly string[]).includes(t)) ParseReplyService.of().amendBagOf(st).rerun = false;
       return true;
     }
     return false;

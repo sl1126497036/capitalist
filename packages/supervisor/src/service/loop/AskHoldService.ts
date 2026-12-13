@@ -9,7 +9,8 @@
  *  两层均不涉及 `pause.json`：那是调度暂停，会停止整个循环，与“等待答复”并不相同。
  */
 
-import {InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
+import {INBOX_STATUS, InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
+import {AskAnswerRules} from "../../domain/ask/AskAnswerRules";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
 import {DispatchStatusModel} from "../../model/record/DispatchStatusModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
@@ -61,11 +62,18 @@ export class AskHoldService {
    */
   blockedTaskNos(root: string): Set<number> {
     const nos = new Set<number>();
-    const asks = InboxModel.of().openInboxAsks(root);
-    if (asks.length === 0) return nos;
+    const rows = InboxModel.of().readInbox(root).rows;
+    const asks = rows.filter((q) => q.type === "ask" && q.status === INBOX_STATUS.open);
+    /*
+     * 已作答、结论尚未落地的答复也挂起该任务：结论出来之前放开，派单会被重新拉起，
+     * 答复会进入一个本不该存在的进程。
+     */
+    const waiting = new Set(AskAnswerRules.of().pendingOf(rows).map((a) => a.qid));
+    if (asks.length === 0 && waiting.size === 0) return nos;
     const open = new Set(asks.map((q) => String(q.id)));
-    for (const q of asks) {
-      const own = AskHoldService.of().taskNoOf(q.dispatch);
+    const asksById = new Map(rows.filter((r) => r.type === "ask").map((r) => [String(r.id), r]));
+    for (const id of [...open, ...waiting]) {
+      const own = AskHoldService.of().taskNoOf(asksById.get(id)?.dispatch);
       if (own > 0) nos.add(own);
     }
     for (const d of DispatchReadsModel.of().readDispatches(root)) {

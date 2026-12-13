@@ -18,6 +18,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
 const {CmdQuoteService} = require("../dist/service/board/command/CmdQuoteService.js");
+const {REOPEN_GRANT} = require("../dist/domain/dispatch/ReopenRules.js");
 
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-requeue-"));
@@ -41,10 +42,10 @@ test("requeue：状态与唤醒时刻同一次写清，并清理终止字段", (
   const root = sandbox();
   put(root, "D-done", {status: "done", done_at: "2026-11-01T00:00:00.000Z", closed_by: "user"});
 
-  const r = DispatchWriteModel.of().requeueDispatch(root, "D-done", "用户重新派发");
-  assert.ok(r);
-  assert.strictEqual(r.status, "open");
-  assert.ok(r.wake_at, "wake_at 必须同时落盘，否则中间态会被补暂停标记");
+  const r = DispatchWriteModel.of().requeueDispatch(root, "D-done", REOPEN_GRANT.user, "用户重新派发");
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.strictEqual(r.dispatch.status, "open");
+  assert.ok(r.dispatch.wake_at, "wake_at 必须同时落盘，否则中间态会被补暂停标记");
 
   const row = DispatchReadsModel.of().readDispatches(root)[0];
   assert.strictEqual(row.status, "open");
@@ -56,8 +57,8 @@ test("requeue：状态与唤醒时刻同一次写清，并清理终止字段", (
 test("requeue：已在排队的派单不重排、不覆盖 wake_at", () => {
   const root = sandbox();
   put(root, "D-open", {status: "open"});
-  const r = DispatchWriteModel.of().requeueDispatch(root, "D-open", "重复唤醒");
-  assert.ok(r);
+  const r = DispatchWriteModel.of().requeueDispatch(root, "D-open", REOPEN_GRANT.user, "重复唤醒");
+  assert.ok(r.ok, JSON.stringify(r));
   assert.strictEqual(DispatchReadsModel.of().readDispatches(root)[0].wake_at, undefined, "排队中的派单不应凭空多出唤醒时刻");
 });
 

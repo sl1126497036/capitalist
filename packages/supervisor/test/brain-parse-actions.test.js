@@ -84,6 +84,56 @@ test("未声明的动作：连同其续行一起丢弃，不并入上一个动�
   assert.strictEqual(parsed.actions[0].arg, "正式派单的第一行。\n1. 第一条。");
 });
 
+test("问句与选项：只收集在声明了 askable 的动作上", () => {
+  const raw = [
+    "DO escalate 缺生产库只读凭据，任务停在这里",
+    "QUESTION 这条要怎么办？",
+    "OPTION 我补一份只读凭据",
+    "OPTION 放弃这条派单",
+    "OPTION 先跳过，改做别的",
+    "TITLE 等决定",
+    "WHY 缺凭据，任何做法都会卡在同一处",
+  ].join("\n");
+
+  const parsed = BrainService.of().parseActions(raw, ["escalate"], ["escalate"]);
+  assert.ok(parsed);
+  const first = parsed.actions[0];
+  assert.strictEqual(first.name, "escalate");
+  assert.strictEqual(first.ask.question, "这条要怎么办？");
+  assert.deepStrictEqual(first.ask.options, ["我补一份只读凭据", "放弃这条派单", "先跳过，改做别的"]);
+  assert.doesNotMatch(first.arg, /QUESTION|OPTION|TITLE|WHY/, "标记行不混入参数");
+  assert.strictEqual(first.title, "等决定");
+});
+
+test("未声明 askable 的动作：问句与选项不收集", () => {
+  const raw = ["DO continue 继续执行", "QUESTION 这条要怎么办？", "OPTION 补凭据", "WHY 无需干预"].join("\n");
+  const parsed = BrainService.of().parseActions(raw, ["continue"], ["escalate"]);
+  assert.ok(parsed);
+  assert.strictEqual(parsed.actions[0].ask, undefined, "非裁决类动作不带问句");
+});
+
+test("只给选项不给问句：用参数首行顶替，选项不脱离问句存在", () => {
+  const raw = ["DO escalate 缺凭据", "OPTION 补凭据", "OPTION 放弃", "WHY 缺凭据"].join("\n");
+  const parsed = BrainService.of().parseActions(raw, ["escalate"], ["escalate"]);
+  assert.strictEqual(parsed.actions[0].ask.question, "缺凭据");
+});
+
+test("选项去重并封顶四条", () => {
+  const raw = [
+    "DO escalate 缺凭据",
+    "QUESTION 怎么办？",
+    "OPTION 甲",
+    "OPTION 乙",
+    "OPTION 甲",
+    "OPTION 丙",
+    "OPTION 丁",
+    "OPTION 戊",
+    "WHY 缺凭据",
+  ].join("\n");
+  const parsed = BrainService.of().parseActions(raw, ["escalate"], ["escalate"]);
+  assert.deepStrictEqual(parsed.actions[0].ask.options, ["甲", "乙", "丙", "丁"]);
+});
+
 test("没有可执行动作时返回 null，由调用方按通道不可用处理", () => {
   assert.strictEqual(BrainService.of().parseActions("我认为应该继续。\nWHY 没有动作行", ["gap"]), null);
 });

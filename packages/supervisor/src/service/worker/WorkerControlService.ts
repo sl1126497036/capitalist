@@ -8,6 +8,7 @@ import {WORKER_STATUS, WorkersModel, type WorkerRecord} from "../../model/record
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
+import {REOPEN_GRANT} from "../../domain/dispatch/ReopenRules";
 import {ACTOR} from "../../model/record/DispatchStatusModel";
 import {TakeoverService} from "../loop/TakeoverService";
 import {WorkerProcessService} from "./WorkerProcessService";
@@ -122,7 +123,13 @@ export class WorkerControlService {
       exit_code: rec.exit_code ?? -1,
       stop_reason: reason,
     });
-    const d = rec.dispatch ? DispatchWriteModel.of().requeueDispatch(root, rec.dispatch, reason) : null;
+    /*
+     * 换模型重启属监工动作：派单若已被用户取消或暂停，退回队列会绕过该阻断，故按监工授权判定。
+     * 被拒时进程仍按已退出记录，派单保持原状。
+     */
+    const d = rec.dispatch
+      ? DispatchWriteModel.of().requeueDispatch(root, rec.dispatch, REOPEN_GRANT.supervisor, reason)
+      : null;
     LedgerModel.of().recordEvent(root, "worker_requeued", {
       worker: rec.id,
       pid: rec.pid,
@@ -131,8 +138,10 @@ export class WorkerControlService {
       already_terminal: alreadyTerminal,
       source: "user",
       reason,
+      requeued: Boolean(d && d.ok),
+      ...(d && !d.ok ? {refused: d.reason} : {}),
     });
-    return {id: rec.id, pid: rec.pid, killed, alreadyTerminal, dispatch: d ? d.id : null};
+    return {id: rec.id, pid: rec.pid, killed, alreadyTerminal, dispatch: d && d.ok ? d.dispatch.id : null};
   }
 
   // 进程仍在运行时发送 SIGTERM；已进入终态、pid 失效或已退出的均视为未终止。

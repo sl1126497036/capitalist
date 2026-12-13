@@ -23,8 +23,9 @@ import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
 
 
 import type {TaskState} from "../../kernel/Types";
-import type {TriageVerdict} from "../judge/TriageService";
+import {TriageService, type TriageVerdict} from "../judge/TriageService";
 import {ReopenDispatchService} from "../ReopenDispatchService";
+import {REOPEN_GRANT, ReopenRules} from "../../domain/dispatch/ReopenRules";
 import {BlockerPromptService} from "../worker/prompts/BlockerPromptService";
 import {ActionLogService} from "./actions/shared/ActionLogService";
 import type {DispatchEx} from "./actions/Types";
@@ -101,15 +102,21 @@ export class VerdictService {
         ),
       );
       if (MqService.of().markTriageEscalated(chainKey)) {
-        InboxModel.of().appendAsk(root, {
-          question: `【反复重做无效】${String(msg.text ?? "").slice(0, 260)}`,
-          detail: `同一件事已重做 ${done - 1} 次仍不见效（链 ${chainKey}）。最后一次判定理由：${verdict.why}`,
-          kind: "confirm",
-          options: ["再重做一次", "换一种做法", "放弃"],
-          allowNote: true,
-          shard: msg.shard,
+        /*
+         * 问句与选项交由判定层拟定：代码写死的选项答不准（“放弃”归入哪一种结论由监工再解析），
+         * 而触发点在同步段、无法等待模型，只登记事由，由下一轮补出问句。
+         */
+        TriageService.of().recordAskPending(root, {
+          key: `redo:${chainKey}`,
+          cause: "redo-gate",
+          summary: `【反复重做无效】${String(msg.text ?? "").slice(0, 160)}`,
+          facts: [
+            `同一事项已重做 ${done - 1} 次仍不见效（链 ${chainKey}）`,
+            `最后一次判定的理由：${verdict.why}`,
+            `原报告：${String(msg.text ?? "").replace(/\s+/g, " ").slice(0, 300)}`,
+          ],
           ...(msg.dispatch ? {dispatch: String(msg.dispatch)} : {}),
-          by: "supervisor",
+          ...(msg.shard ? {shard: msg.shard} : {}),
         });
       }
       return true;
@@ -222,18 +229,38 @@ export class VerdictService {
     return;
   }
 
-  // escalate：登记 ask，并将报完成的派单挂起以等待用户决策。
+  // escalate：登记监工拟定的问句，并将报完成的派单挂起以等待用户决策。
   private escalateVerdict(root: string, msg: MqMessage, verdict: TriageVerdict): void {
-    InboxModel.of().appendAsk(root, {
-      question: `【${msg.kind}】${String(msg.text ?? "").slice(0, 300)}`,
-      detail: `来自 ${msg.from || "?"}｜监工判断：${verdict.why}`,
-      kind: "confirm",
-      options: ["继续执行", "调整要求后重新运行", "放弃该派单"],
-      allowNote: true,
-      shard: msg.shard,
-      ...(msg.dispatch ? {dispatch: String(msg.dispatch)} : {}),
-      by: "supervisor",
-    });
+    const ask = verdict.ask;
+    const question = String(ask?.question ?? "").trim();
+    const options = (ask?.options ?? []).filter((x) => String(x).trim() !== "").slice(0, 4);
+    if (question) {
+      InboxModel.of().appendAsk(root, {
+        question,
+        detail: `【${msg.kind}】${String(msg.text ?? "").slice(0, 300)}\n来自 ${msg.from || "?"}｜监工判断：${verdict.why}`,
+        ...(options.length >= 2 ? {kind: "choice" as const, options} : {}),
+        allowNote: true,
+        shard: msg.shard,
+        ...(msg.dispatch ? {dispatch: String(msg.dispatch)} : {}),
+        by: "supervisor",
+      });
+    } else {
+      /*
+       * 判定未产出问句：先登记事由，由下一轮补出问句与选项。
+       * 只写事由不自行拟定问句——问句要看用户决定什么，代码无法替代。
+       */
+      TriageService.of().recordAskPending(root, {
+        key: `escalate:${msg.id}`,
+        cause: "escalate",
+        summary: `【${msg.kind}】${String(msg.text ?? "").slice(0, 160)}`,
+        facts: [
+          `工作进程的申报（${msg.kind}）：${String(msg.text ?? "").replace(/\s+/g, " ").slice(0, 400)}`,
+          `来自 ${msg.from || "?"}｜监工判断：${verdict.why}`,
+        ],
+        ...(msg.dispatch ? {dispatch: String(msg.dispatch)} : {}),
+        ...(msg.shard ? {shard: msg.shard} : {}),
+      });
+    }
     /*
      * 报完成的派单转人工时挂起，不再自动重派：继续执行同一任务只会重复同一结论，
      * 而任务本身要求用户先决定（权限、规则、外部依赖）。挂起后占用所属分片，
@@ -242,10 +269,15 @@ export class VerdictService {
     const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === msg.dispatch);
     if (d && (d.status === DISPATCH_STATUS.reported || d.status === DISPATCH_STATUS.review)) {
       const reason = `等用户决策：${verdict.why}`.slice(0, 160);
+      /*
+       * 用户本人按下的暂停不被监工改写：`paused_by` 记的是“谁让该派单暂停的”，
+       * 转人工只是追加原因，解除与否仍由用户决定。
+       */
+      const byUser = String(d.paused_by ?? "") === "user";
       DispatchPatchModel.of().patchDispatch(root, d.id, {
         status: DISPATCH_STATUS.open,
-        paused_at: new Date().toISOString(),
-        paused_by: "supervisor",
+        paused_at: d.paused_at ?? new Date().toISOString(),
+        ...(byUser ? {} : {paused_by: "supervisor"}),
         paused_reason: reason,
         // 来源记为等用户决策：恢复调度不应把该派单放回队列，否则下一轮会重复同一结论。
         paused_scope: "user",
@@ -292,25 +324,29 @@ export class VerdictService {
      */
     const reply = VerdictService.of().pendingReply(d);
     const why = `报告未通过审查：${verdict.why}${reply ? `\n答复工作进程：${reply}` : ""}`.slice(0, 400);
-    const reopened = ReopenDispatchService.of().reopenSettledDispatch(root, d.id, why);
-    if (!reopened) {
-      ActionLogService.of().detail(`[监工] 报告打回 ${d.id}，但重开失败：这条派单已在执行，或取号锁被占用`);
+    const reopened = ReopenDispatchService.of().reopenSettledDispatch(root, d.id, why, REOPEN_GRANT.supervisor);
+    if (!reopened.ok) {
+      ActionLogService.of().detail(
+        reopened.reason === "lock_busy"
+          ? `[监工] 报告打回 ${d.id}：取号锁被占用，本轮未重开，下一轮再试`
+          : `[监工] 报告打回 ${d.id}，但未重开（${reopened.reason}）：该派单已不是可重开的状态`,
+      );
       return;
     }
     if (reply) DispatchPatchModel.of().patchDispatch(root, d.id, {pending_reply: undefined});
     // 打回结论写入卡点段：新派单据此确认上一轮未通过的具体项。
-    DispatchPatchModel.of().patchDispatch(root, reopened.id, {
+    DispatchPatchModel.of().patchDispatch(root, reopened.dispatch.id, {
       retry_context: BlockerPromptService.of().buildSkipBlocker({review_note: why}),
       review_note: why,
     } as Partial<Dispatch>);
     LedgerModel.of().recordEvent(root, "review_rejected_reopened", {
-      dispatch: reopened.id,
+      dispatch: reopened.dispatch.id,
       source: d.id,
       shard: d.shard ?? "",
       worker: d.worker ?? "",
       why: String(verdict.why ?? "").slice(0, 200),
     });
-    ActionLogService.of().detail(`[监工] 报告打回 ${d.id}：已开新派单 ${reopened.id}，下一轮继续做未通过的部分`);
+    ActionLogService.of().detail(`[监工] 报告打回 ${d.id}：已开新派单 ${reopened.dispatch.id}，下一轮继续执行未通过的部分`);
     return;
   }
 
@@ -354,6 +390,27 @@ export class VerdictService {
     out: (s: string) => void;
   }): void {
     const {root, msg, verdict} = args;
+    /*
+     * 申报入队到裁决之间可能隔了一两分钟，期间用户可能已取消或暂停该派单。
+     * 目标处于用户阻断态时不再处理：问句、重开、状态改写都会写入一张已结束的派单，
+     * 用户答复之后还会把该派单重新拉起。
+     */
+    const target = msg.dispatch
+      ? DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === msg.dispatch)
+      : undefined;
+    const blocked = ReopenRules.of().blockedByUser(target);
+    if (blocked) {
+      LedgerModel.of().recordEvent(root, "verdict_dropped", {
+        dispatch: String(msg.dispatch ?? ""),
+        msg: String(msg.id ?? ""),
+        decision: String(verdict.decision ?? ""),
+        reason: blocked,
+      });
+      ActionLogService.of().detail(
+        `[监工] 派单 ${msg.dispatch} 已结束（${blocked === "user_canceled" ? "用户取消" : "用户暂停"}），本条申报不再处理`,
+      );
+      return;
+    }
     if (verdict.fallback) return VerdictService.of().applyFallbackVerdict(root, msg, verdict);
 
     // 派生链：优先取派单的 lineage，再回退到派单号，最后回退到消息号。

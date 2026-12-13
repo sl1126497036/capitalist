@@ -76,6 +76,7 @@ import {UsageService} from "../../../usage/UsageService";
 import {RootService} from "../../../bootstrap/RootService";
 import {StatusLineService} from "../../../StatusLineService";
 import {ReopenDispatchService} from "../../../ReopenDispatchService";
+import {REOPEN_GRANT} from "../../../../domain/dispatch/ReopenRules";
 import {WorkerCommand} from "../../../worker/WorkerCommand";
 import {WorkerHandle, type WorkerHost} from "../../../worker/WorkerHandle";
 import {BLOCKER_MARKER, BlockerPromptService} from "../../../worker/prompts/BlockerPromptService";
@@ -196,17 +197,27 @@ export class RetryService {
       if (want.latest && endedAt && want.latest <= endedAt) continue;
 
       const why = `有 ${want.count} 条未读的用户追加`;
-      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, last.id, why);
-      if (!fresh) continue;
+      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, last.id, why, REOPEN_GRANT.supervisor);
+      if (!fresh.ok) {
+        // 失败链也只按监工授权重开：取号冲突留待下一轮，其余按“无可重开”留痕。
+        if (fresh.reason === "lock_busy") continue;
+        LedgerModel.of().recordEvent(root, "directive_rescue_skipped", {
+          dispatch: last.id,
+          status: last.status,
+          count: want.count,
+          reason: fresh.reason,
+        });
+        continue;
+      }
       // 写入 rescued_at，防止重开后立即再次结束的循环。
-      DispatchPatchModel.of().patchDispatch(root, fresh.id, {rescued_at: new Date().toISOString()} as Partial<Dispatch>);
+      DispatchPatchModel.of().patchDispatch(root, fresh.dispatch.id, {rescued_at: new Date().toISOString()} as Partial<Dispatch>);
       LedgerModel.of().recordEvent(root, "directive_rescue", {
-        dispatch: fresh.id,
+        dispatch: fresh.dispatch.id,
         source: last.id,
         from: String(last.status),
         count: want.count,
       });
-      ActionLogService.of().detail(`[监工] 派单 ${last.id} ${why}，已新建派单 ${fresh.id}`);
+      ActionLogService.of().detail(`[监工] 派单 ${last.id} ${why}，已新建派单 ${fresh.dispatch.id}`);
       return; // 每轮只处理一条链
     }
   }
@@ -396,21 +407,25 @@ export class RetryService {
         continue;
       }
       const why = `追加内容补投递（${st} -> 重开）`;
-      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, target, why);
-      if (!fresh) {
-        ActionLogService.of().detail(`[监工] 追加补投递未执行：${target} 重开失败（该派单已在执行，或取号锁被占用）`);
+      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, target, why, REOPEN_GRANT.supervisor);
+      if (!fresh.ok) {
+        ActionLogService.of().detail(
+          fresh.reason === "lock_busy"
+            ? `[监工] 追加补投递未执行：${target} 取号锁被占用，下一轮再试`
+            : `[监工] 追加补投递未执行：${target} 不可重开（${fresh.reason}）`,
+        );
         continue;
       }
       LedgerModel.of().recordEvent(root, "directive_reopen", {
-        dispatch: fresh.id,
+        dispatch: fresh.dispatch.id,
         source: target,
         from: st,
         text: String(r.text ?? "").slice(0, 200),
       });
-      ActionLogService.of().detail(`[监工] 追加的目标派单 ${target} 已终结（${st}），已新建派单 ${fresh.id} 补投递`);
-      reopened.push(fresh.id);
+      ActionLogService.of().detail(`[监工] 追加的目标派单 ${target} 已终结（${st}），已新建派单 ${fresh.dispatch.id} 补投递`);
+      reopened.push(fresh.dispatch.id);
       // 同一轮内这条链后续的追加均归入新派单，不再分别开派单。
-      liveChains.add(chainOf(fresh));
+      liveChains.add(chainOf(fresh.dispatch));
     }
     return reopened;
   }

@@ -104,10 +104,11 @@ export const RECEIPTS = {
       noDispatch: (no: number) => `#${no} 无派单记录：确认编号后重试，或新开派单`,
       missingNo: "这条追加缺少编号：正文前写 #编号（如 #1）",
       writeFailed: "追加内容写入失败：.capitalist 不可写",
-      reopenFailed: "追加已写入，但重开派单失败（该派单已在执行，或取号锁被占用）。请稍后重试，追加内容不会丢失。",
-      // 批量记录落到已结束的目标派单，但解析层未给出重开授权：不擅自重开。
+      reopenFailed: (reason: string) =>
+        `追加未能重开派单（${reason}）：原派单状态未改动，追加内容仍保留在记录中。`,
+      // 目标派单已结束，且解析层未从用户原话中读出重新运行的意图：不擅自重开。
       batchSettled: (label: string) =>
-        `批量追加的目标派单${label ? ` ${label}` : ""}已结束，且本次未要求重新运行；未投递（需要重新运行时在要求里写明）`,
+        `目标派单${label ? ` ${label}` : ""}已结束，本次追加不触发重新运行；需要重新执行时在指令中说明，或用 redo 指定任务号`,
     },
     done: {
       reopened: (label: string) =>
@@ -223,7 +224,9 @@ export const RECEIPTS = {
       live: (no: number, id: string) =>
         `#${no} 正在执行（派单 ${id}），不重开。改规则用 amend #${no} <内容>；放弃该派单用 cancel #${no}`,
       noSettled: (no: number) => `无可重开的 #${String(no).padStart(2, "0")}，该任务无已结束的派单。`,
-      reopenFailed: "重开未执行：原派单状态已变化或取号锁被占用。请稍后重试。原派单状态未改动。",
+      reopenBusy: "重开未执行：取号锁被占用，请稍后重试。原派单状态未改动。",
+      reopenFailed: (reason: string) =>
+        `重开未执行（${reason}）：原派单不处于可重开的状态，或取号过程被中断。原派单状态未改动。`,
     },
     done: (label: string, nextLabel: string) => `已重开 ${label}：新派单 ${nextLabel}，下一轮调度启动`,
   },

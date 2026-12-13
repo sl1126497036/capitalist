@@ -13,6 +13,7 @@ import {ChatDirectionService} from "../chat/ChatDirectionService";
 import {WORKER_STATUS, WorkersModel} from "../../../model/record/WorkersModel";
 import {DispatchReadsModel, Dispatch} from "../../../model/record/DispatchReadsModel";
 import {DispatchWriteModel} from "../../../model/dispatch/DispatchWriteModel";
+import {REOPEN_GRANT} from "../../../domain/dispatch/ReopenRules";
 import {PauseService, type PauseOutcome, type ResumeOutcome} from "../../loop/PauseService";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {IdMapModel} from "../../../model/record/IdMapModel";
@@ -164,8 +165,13 @@ export class CmdQuoteService {
      * 监工每轮补暂停标记会在这段中间态上将派单重新标回暂停。
      * 唤醒须写入时间戳，全局暂停期间据此跳过用户已单独唤醒的派单。
      */
-    const woken = DispatchWriteModel.of().requeueDispatch(root, String(last.id), "用户重新派发");
-    if (!woken) return {ok: false, reason: "记录被占用，稍后重试"};
+    const woken = DispatchWriteModel.of().requeueDispatch(root, String(last.id), REOPEN_GRANT.user, "用户重新派发");
+    if (!woken.ok) {
+      return {
+        ok: false,
+        reason: woken.reason === "lock_busy" ? "记录被占用，稍后重试" : `该派单不可重派（${woken.reason}）`,
+      };
+    }
     LedgerModel.of().recordEvent(root, "dispatch_wake", {
       dispatch: last.id,
       shard: last.shard ?? "",

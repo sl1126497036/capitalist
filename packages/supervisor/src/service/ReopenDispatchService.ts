@@ -6,9 +6,10 @@ import {DISPATCH_STATUS} from "../model/record/DispatchStatusModel";
 import {IdLockTimeoutError} from "../model/record/IdLockModel";
 import {DispatchReadsModel, type Dispatch} from "../model/record/DispatchReadsModel";
 import {DispatchModel} from "../model/record/DispatchModel";
+import {LedgerModel} from "../model/record/LedgerModel";
 import {TasksModel} from "../model/record/TasksModel";
 import {PauseModel} from "../model/record/PauseModel";
-
+import {ReopenRules, type ReopenGrant, type ReopenRefusal} from "../domain/dispatch/ReopenRules";
 
 // 新派单上必须不存在的字段：保留将使调度将其视为已结束。
 const TERMINAL_FIELDS = [
@@ -27,6 +28,13 @@ const TERMINAL_FIELDS = [
   "session",
 ] as const;
 
+
+// 重开结果：失败原因分开，调用方据此决定重试、说明还是回问用户。
+export type ReopenResult =
+  | {ok: true; dispatch: Dispatch}
+  | {ok: false; reason: ReopenRefusal};
+
+
 /**
  * 重开一个已终结派单的统一入口：额度、凭证等人工确认恢复后，把对应派单重新入列。
  * 目标一律是派单 id，且必须是已终结的派单——按任务号找目标、判断是否在运行，都由调用方（`redo`）完成，
@@ -41,21 +49,36 @@ export class ReopenDispatchService {
 
   /**
    * @param why 重开原因，写入新派单的 `note`。
-   * @returns 新建的派单；原派单不存在、仍进行中、或取号锁无法取得时返回 `null`。
+   * @param grant 授权来源：用户动作放行用户阻断态，监工自动路径一律拒绝。
+   * @returns 新派单，或拒绝原因。用户阻断造成的拒绝写事件，便于回查是谁尝试重开。
    */
-  reopenSettledDispatch(root: string, id: string, why: string): Dispatch | null {
+  reopenSettledDispatch(root: string, id: string, why: string, grant: ReopenGrant): ReopenResult {
     const rows = DispatchReadsModel.of().readDispatches(root);
     const src = rows.find((d) => d.id === id);
-    if (!src) return null;
-    // 进行中的派单不是“重开”的对象：这属于另一条执行流程，调用方应先停止进程。
-    if (src.status === DISPATCH_STATUS.open || src.status === DISPATCH_STATUS.claimed) return null;
+    if (!src) return {ok: false, reason: "missing"};
+    const refused = ReopenRules.of().refuse(grant, src);
+    if (refused) {
+      /*
+       * 只记录用户阻断类的拒绝：取号冲突与进行中属于正常的时序结果，记录只会淹没事件流。
+       * 记录发起重开的一方，事后能回查“是谁尝试拉起该派单”。
+       */
+      if (refused === "user_canceled" || refused === "user_paused" || refused === "delivered") {
+        LedgerModel.of().recordEvent(root, "reopen_refused", {
+          dispatch: id,
+          grant,
+          reason: refused,
+          why: String(why ?? "").slice(0, 200),
+        });
+      }
+      return {ok: false, reason: refused};
+    }
 
     let issued: { no: number; attempt: number; dispatchId: string };
     try {
       issued = TasksModel.of().resolveDispatchNo(root, src.id);
     } catch (e) {
       // 取号失败按“未重开”处理，由调用方下一轮重试，不猜测派单号。
-      if (e instanceof IdLockTimeoutError) return null;
+      if (e instanceof IdLockTimeoutError) return {ok: false, reason: "lock_busy"};
       throw e;
     }
 
@@ -79,6 +102,6 @@ export class ReopenDispatchService {
     // 暂停期间重开的派单同样仅入列不执行，与新建派单一致。
     PauseModel.of().pauseOnCreate(root, String(next.id));
     TasksModel.of().ensureTaskForDispatch(root, next as Dispatch);
-    return next as Dispatch;
+    return {ok: true, dispatch: next as Dispatch};
   }
 }

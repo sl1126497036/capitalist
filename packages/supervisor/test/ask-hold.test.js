@@ -101,7 +101,7 @@ test("按任务暂停保留名额，答复后仅解除本次提问添加的标�
   assert.deepEqual(AskHoldService.of().heldTasksOf(root, InboxModel.of().openInboxAsks(root)[0]), [71, 72, 74]);
 
   // 答复后本问题添加的标记解除，用户手动设置的暂停保留。
-  AnswerService.of().answerQuestion(root, ask, {text: "保留旧样式", by: "user"});
+  AnswerService.of().answerQuestion(root, ask, {text: "保留旧样式", by: "supervisor"});
   const after = rowsOf(root);
   assert.equal(after.find((d) => d.id === "72-1").paused_at, undefined, "答复后应恢复");
   assert.ok(after.find((d) => d.id === "73-1").paused_at, "用户手动暂停不应被答复解除");

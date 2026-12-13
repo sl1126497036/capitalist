@@ -18,13 +18,13 @@ import {DispatchWriteModel} from "../../../model/dispatch/DispatchWriteModel";
 import {AUTH_REQUIRED_TEXT, QUOTA_EXHAUSTED_TEXT, FaultService} from "../../channel/FaultService";
 import {MemoryService} from "../../context/MemoryService";
 import {MemoryModel} from "../../../model/record/MemoryModel";
-import {BrainService} from "../../judge/BrainService";
+import {BrainService, type BrainAsk} from "../../judge/BrainService";
+import {TriageService} from "../../judge/TriageService";
 import {StuckService} from "../../worker/StuckService";
 import {WorkerLogService} from "../../worker/WorkerLogService";
 import {LoopIdsService} from "../actions/shared/LoopIdsService";
 import {ActionLogService} from "../actions/shared/ActionLogService";
 import type {DispatchEx} from "../actions/Types";
-import {InboxService} from "../InboxService";
 import {ReapService} from "../worker/ReapService";
 import {WorkerFilesModel} from "../../../model/record/WorkerFilesModel";
 
@@ -475,25 +475,23 @@ export class FailureCascadeService {
     } as Partial<Dispatch>);
 
     const marker = `级联失败 ${failed.id}`;
-    if (!InboxService.of().openAsks(root).some((q) => InboxService.of().askText(q).includes(marker))) {
-      InboxModel.of().appendAsk(root, {
-        question: `${marker}：${why}。子树已全部判为失败并停止，需要人工决定重新运行还是放弃`,
-        detail: [
-          `失败的节点：${failed.id}（${String((failed as DispatchEx).title ?? "").slice(0, 40)}）`,
-          `连续失败 ${Number(failed.retry_count ?? 0) || "?"} 次后级联判定失败`,
-          `诊断原因：${dg.cause}｜${dg.summary}`,
-          `判断依据：${dg.evidence.slice(0, 400)}`,
-          "处置：确认原因后执行 capitalist answer 回答本问题；需要重新执行时在回答后重开该节点并写明原因",
-        ].join("\n"),
-        kind: "confirm",
-        options: ["重新运行该子树", "放弃该子树"],
-        allowNote: true,
-        dispatch: String(failed.id),
-        // 整根级：父节点失败后，树上的派单不再自动推进，因此不给分片。
-        shard: "",
-        by: "supervisor",
-      });
-    }
+    /*
+     * 问句与选项交由判定层拟定：重新运行还是放弃，取决于诊断出的原因，代码无法预设。
+     * 触发点在失败处理链里、无法等待模型，只登记事由；`key` 带失败次数，同一节点再次级联失败是新的事件。
+     */
+    TriageService.of().recordAskPending(root, {
+      key: `cascade:${failed.id}:${Number(failed.retry_count ?? 0)}`,
+      cause: "cascade",
+      summary: `${marker}：${why}`.slice(0, 200),
+      facts: [
+        `失败的节点：${failed.id}（${String((failed as DispatchEx).title ?? "").slice(0, 40)}）`,
+        `连续失败 ${Number(failed.retry_count ?? 0) || "?"} 次后级联判定失败，子树已全部停止`,
+        `诊断原因：${dg.cause}｜${dg.summary}；依据：${dg.evidence.slice(0, 400)}`,
+      ],
+      dispatch: String(failed.id),
+      // 整根级：父节点失败后，树上的派单不再自动推进，因此不分配分片。
+      shard: "",
+    });
 
     TaskStateModel.of().update(root, (s) => {
       const list = Array.isArray(s.blockers) ? [...(s.blockers as unknown[])] : [];
@@ -587,20 +585,31 @@ export class FailureCascadeService {
           why: verdict.why,
           fallback: verdict.fallback === true,
         });
-        /*
-         * 放弃是终态，但用户可能还想再试一次：登记一条带选项的问题，答复后由
-         * service/loop/answer.ts 重新打开这条派单。无人答复时与直接放弃无差别。
-         */
-        InboxModel.of().appendAsk(root, {
-          question: `${d.shard ? `任务「${d.shard}」` : "任务"}第 ${attempts} 次失败后判定不再重试`,
-          detail: verdict.why,
-          kind: "confirm",
-          options: ["重试一次", "放弃该派单"],
-          allowNote: true,
-          dispatch: d.id,
-          shard: d.shard ?? "",
-          by: "supervisor",
-        });
+        // 放弃是终态，但用户可能还想再试：答复交判定层解析，说放弃就结掉派单，说要再试就重开。
+        const giveAsk = verdict.ask;
+        const giveQuestion = String(giveAsk?.question ?? "").trim();
+        const giveOptions = (giveAsk?.options ?? []).map((x) => String(x).trim()).filter(Boolean).slice(0, 4);
+        if (giveQuestion) {
+          InboxModel.of().appendAsk(root, {
+            question: giveQuestion,
+            detail: `${d.shard ? `任务「${d.shard}」` : "任务"}第 ${attempts} 次失败后判定不再重试。判定理由：${verdict.why}`,
+            ...(giveOptions.length >= 2 ? {kind: "choice" as const, options: giveOptions} : {}),
+            allowNote: true,
+            dispatch: d.id,
+            shard: d.shard ?? "",
+            by: "supervisor",
+          });
+        } else {
+          // 判定未产出问句：先登记事由，下一轮由判定层补出问句与选项。
+          TriageService.of().recordAskPending(root, {
+            key: `retry:${d.id}`,
+            cause: "give-up",
+            summary: `${d.shard ? `任务「${d.shard}」` : "任务"}第 ${attempts} 次失败后判定不再重试`,
+            facts: [`派单 ${d.id} 已连续失败 ${attempts} 次`, `判定理由：${verdict.why}`],
+            dispatch: d.id,
+            shard: d.shard ?? "",
+          });
+        }
         ActionLogService.of().detail(`[监工] 判定不再重试（第 ${attempts} 次失败后）：${verdict.why}`);
         return;
       }
@@ -720,7 +729,10 @@ export class FailureCascadeService {
     },
     {
       name: "give_up",
-      desc: "不再重试：重试结果相同（缺权限或依赖、要求无法实现、方案方向有误）",
+      desc:
+        "不再重试：重试结果相同（缺权限或依赖、要求无法实现、方案方向有误）。" +
+        "同时用 QUESTION 写一句问用户当前卡点接下来怎么办，用 OPTION 提供 2–4 条用户可执行的做法",
+      askable: true,
     },
     {
       name: "hold",
@@ -744,6 +756,8 @@ export class FailureCascadeService {
     why: string;
     // respawn 时模型给出的新任务说明。
     arg?: string;
+    // give_up 时模型拟定的问句与选项。
+    ask?: BrainAsk;
     fallback?: boolean;
   }> {
     const facts = this.retryFacts(root, d, chain, attempts);
@@ -775,6 +789,7 @@ export class FailureCascadeService {
     // 换做法要求给出可执行的新说明；空说明按放弃处理，避免新派单照抄原文再失败一次。
     const arg = String(respawn?.arg ?? "").trim();
     if (respawn && arg) return {decision: "respawn", why, arg};
-    return give ? {decision: "give_up", why} : {decision: "retry", why};
+    if (!give) return {decision: "retry", why};
+    return {...(give.ask ? {ask: give.ask} : {}), decision: "give_up", why};
   }
 }

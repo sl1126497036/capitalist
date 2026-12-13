@@ -422,13 +422,14 @@ export class DirectService {
     }
   }
 
-  // 批量追加与附件字段：`reopen` 只在获准时落真，不写假值，旧读者不受影响。
+  // 批量追加与附件字段：`reopen` 只在获准时写入真值，不写假值，旧读者不受影响。
+  // 单条追加也可能获准重开已结束的派单，此前该结论只随批量记录落盘，单条无对应入口，本判定不再限定批次。
   private applyBatchFields(rec: SupervisorDirective, input: SupervisorDirectiveInput): void {
     const batchId = String(input.batch_id ?? "").trim();
     if (batchId) rec.batch_id = batchId;
     const batchSeq = Number(input.batch_seq ?? 0);
     if (batchId && Number.isFinite(batchSeq) && batchSeq > 0) rec.batch_seq = Math.trunc(batchSeq);
-    if (batchId && input.reopen === true) rec.reopen = true;
+    if (input.reopen === true) rec.reopen = true;
     const scope = String(input.scope ?? "").trim();
     if (batchId && scope) rec.scope = scope;
     const why = String(input.why ?? "").trim();

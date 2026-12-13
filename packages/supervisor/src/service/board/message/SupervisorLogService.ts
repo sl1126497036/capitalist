@@ -22,6 +22,7 @@ import {MsgIdModel} from "../../../model/message/MsgIdModel";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {CustomPolicyRules} from "../../../model/rules/CustomPolicyRules";
 import {zh} from "./ZhService";
+import {AskAnswerRules} from "../../../domain/ask/AskAnswerRules";
 import {statSync} from "node:fs";
 import {DispatchTitleRules} from "../../../domain/dispatch/DispatchTitleRules";
 
@@ -44,6 +45,7 @@ const CAPITALIST_LOG_EVENTS: readonly string[] = Object.freeze([
   "mq_message",
   "tree_rebuilt",
   "ask_answered",
+  "answer_judged",
 ])
 // 这张表是心跳链路事件不进监工消息流的唯一过滤条件。
 const HEARTBEAT_EVENTS: readonly string[] = Object.freeze([
@@ -253,10 +255,12 @@ export class SupervisorLogService {
         return this.supervisorCmdText(e);
       case "supervisor_answer":
         return `回答“${String(e.question ?? "")}”：${String(e.answer ?? "")}`;
+      // 写入答复时尚未得出结论，只能写“已收到”；结论由 `answer_judged` 单独报。
       case "ask_answered":
-        return `用户答复 问${String(e.ask ?? "")}：${String(e.text ?? "").slice(0, 160)}${
-          String(e.dispatch ?? "") ? `（已送回派单${e.reopened === true ? "，并重开一个派单" : ""}）` : ""
-        }`;
+        return `用户答复 问${String(e.ask ?? "")}：${String(e.text ?? "").slice(0, 160)}`
+          + `（${e.pending === true ? "已收到，等待监工判定" : d ? `已送达派单 ${d}` : "已记录"}）`;
+      case "answer_judged":
+        return `答复处置 问${String(e.ask ?? "")}：${AskAnswerRules.of().outcomeLabel(String(e.outcome ?? ""))}${d ? `（${d}）` : ""}`;
       case "context_compacted":
         return this.contextCompactedText(e);
       case "supervisor_chat_ask":

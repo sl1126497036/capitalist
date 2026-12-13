@@ -107,8 +107,6 @@ const WORDING = {
   live: ["后面", "接下来", "尚未", "还没", "进行中", "未结束", "继续做", "待验收", "在验收"],
   // 指向已结束：已验收、已完成、已关闭。
   settled: ["已结束", "已验收", "已完成", "已关闭", "终态", "做完的", "完成过的", "之前做完"],
-  // 要求重新执行：重跑、重做、再来一遍。
-  rerun: ["重跑", "重做", "重来", "再做一遍", "再跑一遍", "再来一遍", "重新执行", "重新拉起", "重新跑", "返工", "改一版", "也按这个改"],
   // 全量：所有、全部、每张。不收录单字“都”：该字在“成都”“首都”中也会出现。
   universal: ["所有", "全部", "每张", "每个", "每一张", "一整批", "整批", "统统", "全都", "都要"],
 } as const;
@@ -156,6 +154,9 @@ export interface AmendPlanInput {
   scope: string | undefined;
   // `WHY:` 行原话。
   why: string | undefined;
+  // 解析层对用户原话的判断：是否要求已结束的派单重新运行。由模型读原话后给出（`RERUN:` 行），
+  // 本模块只采用结论，不按措辞猜测——换一种说法同样能表达重新执行的意图，关键词表无法覆盖，也不应在本模块补充。
+  rerun?: boolean;
   // 本次解析读到的候选集。
   candidates: readonly AmendCandidate[];
   // 用户原话（用于判定“重新运行”意图与状态措辞）。
@@ -304,17 +305,6 @@ export class AmendTargetRules {
   private hasAny(s: string, words: readonly string[]): boolean {
     const t = String(s ?? "");
     return words.some((w) => t.includes(w));
-  }
-
-  /**
-   * 用户是否要求已结束的派单重新执行：以用户原话为准；原话未提及，再看追加正文中的复述。
-   * `SCOPE:` 只描述范围，不参与判定——否则模型在范围里写一句“重新运行”就会让已结束的派单重开。
-   */
-  rerunWanted(w: Wording): boolean {
-    const user = this.tight(w.user);
-    if (this.hasAny(user, WORDING.rerun)) return true;
-    if (user) return false;
-    return this.hasAny(this.tight(w.body), WORDING.rerun);
   }
 
   /**
@@ -540,7 +530,7 @@ export class AmendTargetRules {
     return {no: c.no, lane: c.lane, lineage: c.lineage, shard: c.shard};
   }
 
-  // 逐个确定投递目标：进行中派单取最新一条，终态派单仅在要求重新运行时重开。
+  // 逐个确定投递目标：进行中派单取最新一条，终态派单仅在解析层判定要求重新运行时重开。
   private buildTargetsOf(
     input: AmendPlanInput,
     picked: AmendCandidate[],
@@ -549,7 +539,7 @@ export class AmendTargetRules {
   ): AmendPlan {
     const targets: AmendPlanTarget[] = [];
     const notes: string[] = [];
-    const rerun = this.rerunWanted(wording);
+    const rerun = input.rerun === true;
     const conflict: string[] = [];
     const settledOnly: string[] = [];
     for (const c of picked) {

@@ -94,6 +94,8 @@ export interface AskInput {
   by?: "supervisor" | "worker";
   // 受理方；默认交由用户。
   to?: AskTo;
+  // 第几次追问同一派单（从 1 起）：追问轮次达到上限后不再追问，答复按指令落地。
+  waitRound?: number;
 }
 
 
@@ -132,7 +134,7 @@ export class InboxModel {
   }
 
   // 收件箱目录：`<root>/.capitalist/inbox`。
-  inboxDir(root: string): string {
+  private inboxDir(root: string): string {
     return inboxLoc.dir(root);
   }
 
@@ -158,6 +160,9 @@ export class InboxModel {
     }
     if (r.by !== undefined && r.by !== "supervisor" && r.by !== "worker") return `提问方（by）格式非法：${String(r.by)}`;
     if (r.to !== undefined && r.to !== "supervisor" && r.to !== "user") return `受理方（to）格式非法：${String(r.to)}`;
+    if (r.wait_round !== undefined && (!Number.isInteger(r.wait_round) || Number(r.wait_round) < 1)) {
+      return "追问轮次（wait_round）必须是不小于 1 的整数";
+    }
     for (const key of ["intake_at", "escalated_why"] as const) {
       if (r[key] !== undefined && typeof r[key] !== "string") return `${key} 必须是字符串`;
     }
@@ -169,8 +174,8 @@ export class InboxModel {
     return null;
   }
 
-  // 校验一条记录。
-  validateInboxRecord(row: unknown): string | null {
+  // 校验一条记录：读侧逐行调用，不对外暴露。
+  private validateInboxRecord(row: unknown): string | null {
     if (!row || typeof row !== "object" || Array.isArray(row)) return "不是对象";
     const r = row as Record<string, unknown>;
 
@@ -201,7 +206,7 @@ export class InboxModel {
    * 显式枚举而不是“只拼路径读一次”：并发写遗留的临时文件必须以可观测的方式跳过。
    * 读不到目录（inbox 尚未建立）时返回空数组，调用方按“无记录”处理。
    */
-  skippedInboxFiles(root: string): string[] {
+  private skippedInboxFiles(root: string): string[] {
     let names: string[];
     try {
       names = readdirSync(InboxModel.of().inboxDir(root));
@@ -275,7 +280,13 @@ export class InboxModel {
    */
   appendAsk(root: string, input: AskInput): string {
     const id = `Q${Math.floor(Date.now() / 1000) % 100000}-${Math.random().toString(36).slice(2, 6)}`;
-    const options = Array.isArray(input.options) ? input.options.map((x) => x.trim()).filter(Boolean) : [];
+    /*
+     * 单选至少两项：不足两项的选项无法校验答复，留着会让整条问题被判为畸形记录丢弃，
+     * 问题消失、派单却仍在等问题。统一在此归一为自由作答，调用方不必各自判断。
+     */
+    const picked = Array.isArray(input.options) ? input.options.map((x) => x.trim()).filter(Boolean) : [];
+    const options = picked.length >= 2 ? picked : [];
+    const kind: AskKind = options.length > 0 ? (input.kind ?? "choice") : "question";
     JsonFileUtils.of().appendJsonl(inboxLoc.qa(root), {
       type: "ask",
       status: INBOX_STATUS.open,
@@ -285,14 +296,15 @@ export class InboxModel {
       at_ts: Date.now() / 1000,
       text: input.question,
       context: input.detail ?? "",
+      kind,
       ...(input.shard ? {shard: input.shard} : {}),
-      ...(input.kind ? {kind: input.kind} : {}),
       ...(options.length > 0 ? {options} : {}),
       ...(input.allowNote ? {allow_note: true} : {}),
       ...(input.dispatch ? {dispatch: input.dispatch} : {}),
       ...(input.worker ? {worker: input.worker} : {}),
       ...(input.by ? {by: input.by} : {}),
       ...(input.to ? {to: input.to} : {}),
+      ...(input.waitRound ? {wait_round: Math.trunc(input.waitRound)} : {}),
     });
     return id;
   }
@@ -345,14 +357,76 @@ export class InboxModel {
     return {ok: true, text: hitText};
   }
 
-  /**
-   * 记录该问题一并暂停了哪些任务，供事后核对监工的判断范围。
-   *
-   * 解除时不依据该字段，而以派单上的暂停标记为准：两者分开记录，用户手动唤醒过的任务不会因该记录被再次阻止。
-   * 重复登记同一批任务时覆盖，不取并集：监工调整判断后以最后一次登记为准。
-   */
-  markAskHold(root: string, id: string, tasks: readonly number[]): boolean {
+  // 记录一条答复的落地结论。先写结论再执行动作：动作会开进程、结派单，崩溃后重放会被执行两次。
+  // 按正文匹配而不是只按问题号：判定期间用户又答复一次时，结论不能写到新的答复上。
+  markAnswerOutcome(root: string, qid: string, outcome: string, text: string): boolean {
     const file = inboxLoc.qa(root);
+    const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
+    const hit = [...rows]
+      .reverse()
+      .find(
+        (r) =>
+          r.type === "answer" &&
+          r.qid === qid &&
+          r.status !== INBOX_STATUS.superseded &&
+          !r.outcome &&
+          String(r.text ?? "") === text,
+      );
+    if (!hit) return false;
+    hit.outcome = outcome;
+    hit.applied_at = new Date().toISOString();
+    JsonFileUtils.of().writeJsonl(file, rows);
+    return true;
+  }
+
+  // 关闭挂在该派单下、尚未裁决的问题，返回关闭条数。派单已终结，问题不再需要回答；留着会让用户
+  // 识别到一条指向已终结派单的询问，答复该询问仍会沿“答复后恢复执行”的路径把该派单重新拉起。
+  closeAsksFor(root: string, dispatch: string, reason: string): number {
+    const target = String(dispatch ?? "").trim();
+    if (!target) return 0;
+    const file = inboxLoc.qa(root);
+    const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
+    let closed = 0;
+    for (const r of rows) {
+      if (r.type !== "ask" || r.status !== INBOX_STATUS.open) continue;
+      if (String(r.dispatch ?? "") !== target) continue;
+      r.status = INBOX_STATUS.superseded;
+      r.closed_at = new Date().toISOString();
+      r.closed_reason = String(reason ?? "").slice(0, 200);
+      closed += 1;
+    }
+    if (closed > 0) JsonFileUtils.of().writeJsonl(file, rows);
+    return closed;
+  }
+
+  // 作废挂在该派单下、尚未落地的答复，返回作废条数。派单终结后该派单下的答复已无处送达；留着会在下一轮
+  // 被判为“用户要求继续”并把刚结束的派单重开。取消与裁决同时发生时，该情形正是取消后自行恢复的来源。
+  dropAnswersFor(root: string, dispatch: string, reason: string): number {
+    const target = String(dispatch ?? "").trim();
+    if (!target) return 0;
+    const file = inboxLoc.qa(root);
+    const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
+    const qids = new Set(
+      rows
+        .filter((r) => r.type === "ask" && String(r.dispatch ?? "") === target)
+        .map((r) => String(r.id ?? "")),
+    );
+    if (qids.size === 0) return 0;
+    let dropped = 0;
+    for (const r of rows) {
+      if (r.type !== "answer" || !qids.has(String(r.qid ?? ""))) continue;
+      if (r.status === INBOX_STATUS.superseded || r.outcome) continue;
+      r.status = INBOX_STATUS.superseded;
+      r.dropped_at = new Date().toISOString();
+      r.dropped_reason = String(reason ?? "").slice(0, 200);
+      dropped += 1;
+    }
+    if (dropped > 0) JsonFileUtils.of().writeJsonl(file, rows);
+    return dropped;
+  }
+
+  // 记录该问题一并暂停了哪些任务，供事后核对监工的判断范围。
+  markAskHold(root: string, id: string, tasks: readonly number[]): boolean {    const file = inboxLoc.qa(root);
     const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
     const hit = rows.find((r) => r.type === "ask" && r.id === id);
     if (!hit) return false;

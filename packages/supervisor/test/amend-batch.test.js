@@ -160,7 +160,7 @@ test("未匹配：编号不存在、缺少 WHY、依据不匹配、all 简写均
   assert.match(all.reasons.join("；"), /只认编号清单/);
 });
 
-test("已结束：未要求重跑不投，明确重跑才标记 reopen", () => {
+test("已结束：解析层未判定重跑则不投，判定重跑才标记 reopen", () => {
   const noRun = plan({
     targets: ["#05"],
     status: "全部",
@@ -169,11 +169,13 @@ test("已结束：未要求重跑不投，明确重跑才标记 reopen", () => {
   assert.equal(noRun.ok, false);
   assert.match(noRun.reasons.join("；"), /已结束，追加不会执行/);
 
+  // 判定来自解析层（`RERUN:` 行），正文措辞不影响结论：这条正文没有任何“重做”字样。
   const rerun = plan({
-    text: "暗色主题重做一遍并加上新的对比度要求",
+    text: "暗色主题再加上新的对比度要求",
     targets: ["#05"],
     status: "全部",
     why: "#05 标题“设计稿：暗色主题”",
+    rerun: true,
   });
   assert.equal(rerun.ok, true, JSON.stringify(rerun));
   assert.equal(rerun.targets[0].reopen, true);
@@ -402,6 +404,7 @@ test("端到端：已结束且明确重跑时开一张新派单投递，原派�
     "TARGETS: #05",
     "STATUS: 全部",
     "WHY: #05 标题“设计稿：暗色主题”",
+    "RERUN: yes",
   ]);
   await say(root, cli, "已验收的也改一版并重跑 #05。");
 
@@ -429,10 +432,12 @@ test("端到端：同一消息两处命中同一已结束派单，只开一张�
     "TARGETS: #05",
     "STATUS: 全部",
     "WHY: #05 标题“设计稿：暗色主题”",
+    "RERUN: yes",
     "DO: amend 暗色主题补一条加载态",
     "TARGETS: #05",
     "STATUS: 全部",
     "WHY: #05 标题“设计稿：暗色主题”",
+    "RERUN: yes",
   ]);
   await say(root, cli, "已验收的暗色主题重做一遍并加上对比度和加载态。");
 
@@ -512,27 +517,28 @@ test("批量记录缺 target 时视为损坏，不投递并记事件", () => {
   assert.equal(eventsOf(root, "directive_corrupt").length, 1, "记一条损坏事件");
 });
 
-test("重跑：以用户原话为准，SCOPE 里的措辞不授权重开", () => {
+test("重跑：只看解析层判定，SCOPE 与正文措辞都不构成授权", () => {
   const why = "#05 标题“设计稿：暗色主题”";
-  // 用户没提重做，模型只在 SCOPE 里写了“重跑”：不重开。
+  // 判定为“未要求重跑”：正文与 SCOPE 里写着“重跑”“再做一遍”也不重开。
   const scopeOnly = plan({
-    text: "对比度提到 7:1",
+    text: "对比度提到 7:1，重跑一遍",
     targets: ["#05"],
     status: "全部",
     scope: "重跑所有暗色主题的单",
     why,
-    wording: "把暗色主题的对比度提到 7:1",
+    wording: "把暗色主题那单再做一遍，对比度提到 7:1",
   });
   assert.equal(scopeOnly.ok, false, JSON.stringify(scopeOnly));
   assert.match(scopeOnly.reasons.join("；"), /已结束，追加不会执行/);
 
-  // 用户原话说了重做：重开。
+  // 判定为“要求重跑”：原话换成别的说法，同样重开。
   const userSaid = plan({
     text: "对比度提到 7:1",
     targets: ["#05"],
     status: "全部",
     why,
-    wording: "暗色主题那单再做一遍，对比度提到 7:1",
+    rerun: true,
+    wording: "暗色主题那个再开一轮，对比度提到 7:1",
   });
   assert.equal(userSaid.ok, true, JSON.stringify(userSaid));
   assert.equal(userSaid.targets[0].reopen, true);

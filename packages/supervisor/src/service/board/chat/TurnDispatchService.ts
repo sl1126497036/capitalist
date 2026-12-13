@@ -254,6 +254,8 @@ export class TurnDispatchService {
       atts: chosen,
       target,
       ...ParseReplyService.of().treeDirectiveFields(act),
+      // 解析层判定用户要求重新运行时，单条追加同样获准重开已结束的派单。
+      ...(actionName === "amend" && act.rerun === true ? {reopen: true} : {}),
       via: "capitalist",
     });
     if (!w.ok) {
@@ -334,6 +336,7 @@ export class TurnDispatchService {
       status: act.status,
       scope: act.scope,
       why: act.why,
+      rerun: act.rerun === true,
       candidates: AmendTargetRules.of().amendCandidatesOf(SourcesService.of().readDispatchesBoard(ctx.root)),
       wording: ctx.text,
       threadNo: ctx.talkNoNum,

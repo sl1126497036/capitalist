@@ -9,6 +9,15 @@ import {BrainLaneService} from "./BrainLaneService";
 import {SupervisorModelService} from "./SupervisorModelService";
 
 
+// 模型给出的问句与选项：需要用户裁决时随动作一并输出，由落地方原样登记，不在代码里另拟。
+export interface BrainAsk {
+  // 问句，`QUESTION` 行。
+  question: string;
+  // 可选项，逐条 `OPTION` 行；为空表示自由作答。
+  options: string[];
+}
+
+
 // 可执行动作；name 必须由调用方在 actions 中声明。
 export interface BrainAction {
   name: string;
@@ -20,8 +29,22 @@ export interface BrainAction {
    * 仅派单类动作需要；其余动作为空。标题不参与判定，未提供时由调用方回退。
    */
   title?: string;
+  // 需要用户裁决时的问句与选项；仅在声明了 `askable` 的动作上收集。
+  ask?: BrainAsk;
   // 模型给出的理由，用于记录事件。
   why: string;
+}
+
+
+// 解析中的一条动作：参数行与问句、选项按出现顺序收集，成品见 `actionOf`。
+interface ActionDraft {
+  name: string;
+  lines: string[];
+  title?: string;
+  question?: string;
+  options: string[];
+  // 本条动作是否收集问句与选项。
+  askable: boolean;
 }
 
 
@@ -43,7 +66,7 @@ export interface DecideOptions {
   // 由代码采集的事实，不包含结论。
   facts: string[];
   // 可选动作；模型只能选择其中声明的动作。
-  actions: { name: string; desc: string }[];
+  actions: { name: string; desc: string; askable?: boolean }[];
   // 同类判断复用的会话 id。
   session: string;
   timeoutMs?: number;
@@ -109,10 +132,23 @@ export class BrainService {
       "  <参数续行（清单、判据、边界），可多行>",
       "  TITLE <标题>",
       "  WHY <一句话>",
+      ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
       "无须执行动作时，仅输出：",
       "  DO wait",
       "  WHY <一句话>",
     ].join("\n");
+  }
+
+  // 需要用户裁决时的输出约定：问句与选项都由模型产出，代码不预设任何选项。
+  private askPromptLines(): string[] {
+    return [
+      "",
+      "【需要用户裁决时：写在动作参数之后、TITLE 之前】",
+      "  QUESTION <问清用户要决定什么，一句话，60 字以内>",
+      "  OPTION <一个可选项，用户视角的做法，20 字以内；提供 2–4 条，互斥且可直接执行>",
+      "  问句与选项都从用户视角写，不出现派单编号、文件路径与内部判据；",
+      "  列不出有意义的选项时只写 QUESTION、不写 OPTION，界面按自由作答。",
+    ];
   }
 
   /**
@@ -121,25 +157,33 @@ export class BrainService {
    * 一个动作的参数从 `DO` 行开始，可续写多行，直到 `TITLE`、`WHY` 或下一个 `DO` 行为止；
    * `TITLE` 与 `WHY` 之后的行不再属于本动作。派单说明通常含编号清单、完成判据与修改边界，
    * 仅取 `DO` 行会把整段正文截成一句导语（“把下列 N 处…只改这些文字”）。
+   *
+   * `askable` 里声明的动作额外收集 `QUESTION` / `OPTION` 行，供需要用户裁决的结论带上问句与选项。
    */
   parseActions(
     raw: string,
     allowed: readonly string[],
+    askable: readonly string[] = [],
   ): { actions: BrainAction[]; why: string } | null {
     const text = String(raw ?? "");
-    const drafts: { name: string; lines: string[]; title?: string }[] = [];
+    const drafts: ActionDraft[] = [];
     let why = "";
-    // 当前动作的参数区；`TITLE` / `WHY` 或下一个 `DO` 行后置空，其后的行不再并入参数。
-    // 动作名未声明时同样置空，其续行一并丢弃。
-    let current: { name: string; lines: string[]; title?: string } | null = null;
+    /*
+     * 当前动作的参数区；`TITLE` / `WHY` 或下一个 `DO` 行后置空，其后的行不再并入参数。
+     * 动作名未声明时同样置空，其续行一并丢弃。
+     */
+    let current: ActionDraft | null = null;
     for (const line of text.split(/\r?\n/)) {
       const dm = /^\s*DO\s+([a-z_]+)\s*(.*)$/i.exec(line);
       if (dm) {
         const name = String(dm[1]).toLowerCase();
-        current = allowed.includes(name) ? {name, lines: [String(dm[2] ?? "")]} : null;
+        current = allowed.includes(name)
+          ? {name, lines: [String(dm[2] ?? "")], options: [], askable: askable.includes(name)}
+          : null;
         if (current) drafts.push(current);
         continue;
       }
+      if (current?.askable && BrainService.of().takeAskLine(current, line)) continue;
       // 标题仅给予紧邻的上一条动作，并结束本动作的参数；
       const tm = /^\s*TITLE[:：]?\s*(.+)$/i.exec(line);
       if (tm) {
@@ -160,13 +204,41 @@ export class BrainService {
     }
     if (drafts.length === 0) return null;
     // 将理由写入每个动作，供事件记录直接使用。
-    const actions: BrainAction[] = drafts.map((d) => ({
-      name: d.name,
-      arg: d.lines.join("\n").trim(),
-      ...(d.title ? {title: d.title} : {}),
-      why,
-    }));
+    const actions: BrainAction[] = drafts.map((d) => ({...BrainService.of().actionOf(d), why}));
     return {actions, why};
+  }
+
+  /**
+   * 收集一行问句或选项。
+   *
+   * @returns 本行属于问句或选项时为 true，调用方不再把该行并入动作参数。
+   */
+  private takeAskLine(draft: ActionDraft, line: string): boolean {
+    const qm = /^\s*QUESTION[:：]?\s*(.+)$/i.exec(line);
+    if (qm) {
+      const question = String(qm[1]).trim();
+      if (question && !draft.question) draft.question = question.slice(0, 200);
+      return true;
+    }
+    const om = /^\s*OPTION[:：]?\s*(.+)$/i.exec(line);
+    if (!om) return false;
+    const option = String(om[1]).trim();
+    if (option) draft.options.push(option.slice(0, 60));
+    return true;
+  }
+
+  // 一条动作的成品：问句与选项去重后最多四条；有选项而无问句时用参数首行顶替，选项不脱离问句单独存在。
+  private actionOf(draft: ActionDraft): Omit<BrainAction, "why"> {
+    const arg = draft.lines.join("\n").trim();
+    const options = [...new Set(draft.options)].slice(0, 4);
+    const question = draft.question ?? (options.length > 0 ? (arg.split(/\r?\n/)[0] ?? "").trim() : "");
+    const ask: BrainAsk | undefined = question ? {question, options} : undefined;
+    return {
+      name: draft.name,
+      arg,
+      ...(draft.title ? {title: draft.title} : {}),
+      ...(ask ? {ask} : {}),
+    };
   }
 
   /**
@@ -190,6 +262,7 @@ export class BrainService {
   // 调用方负责采集事实；本函数仅调用模型并解析输出。
   async decide(opts: DecideOptions): Promise<BrainResult> {
     const allowed = opts.actions.map((a) => a.name);
+    const askable = opts.actions.filter((a) => a.askable).map((a) => a.name);
     // 会话 id 可带代数；达到阈值后换代并记录事件，详见 brainLane.ts。
     const lane = BrainLaneService.of().brainSessionOf(opts.root, opts.session);
     // 新一代首轮附带上一代结论摘要；其他轮次不携带。历史段优先，剩余预算分配给最近判定。
@@ -208,7 +281,7 @@ export class BrainService {
       // 调用失败时，r.text 保存失败原因。
       return {actions: [], raw: r.text ?? "", fallback: true, error: r.text || "模型调用失败，未给出原因"};
     }
-    const parsed = BrainService.of().parseActions(r.text, allowed);
+    const parsed = BrainService.of().parseActions(r.text, allowed, askable);
     if (!parsed) {
       // 输出不符合 DO <动作> 格式时，保留原文供排查。
       return {

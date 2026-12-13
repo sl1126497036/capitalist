@@ -84,6 +84,11 @@ export const SCOPE_LINE = /^\s*(?:SCOPE|范围)[:：]\s*(.*)$/i;
 export const WHY_LINE = /^\s*(?:WHY|命中依据)[:：]\s*(.*)$/i;
 
 
+// 重新运行意图：`RERUN: yes` / `no`。由模型读用户原话后作答，是“已结束的派单是否需要重新执行”
+// 的唯一判据。服务端不按措辞推断：换一种说法同样能表达该意图，关键词表只会漏判。
+export const RERUN_LINE = /^\s*(?:RERUN|重新运行)[:：]\s*(.*)$/i;
+
+
 // 插入位置与锚点。`now` 表示建单后立即执行。
 export interface InsertRef {
   where: "before" | "after";
