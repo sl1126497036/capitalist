@@ -46,6 +46,9 @@ interface WrapUpResult {
 export class WrapUpService {
   private static instance: WrapUpService | null = null;
 
+  // 在途复核：同一任务根同时只执行一次判定，后到的入口复用同一份结果。
+  private readonly reviewRuns = new Map<string, Promise<WrapUpResult>>();
+
   static of(): WrapUpService {
     return (WrapUpService.instance ??= new WrapUpService());
   }
@@ -115,9 +118,9 @@ export class WrapUpService {
   }
 
   /**
-   * 缺口的处理方式：开关打开且这一批尚未补过，就直接补一轮；其余情况先问用户。
+   * 缺口的处理方式：已补轮次未达上限时直接补派一轮；达到上限或模式为不补派时先询问用户。
    *
-   * 已有待确认的问题未答复时不再提问，缺口留到用户答复后处理，避免同一批堆出几个一模一样的确认框。
+   * 存在未答复的待确认问题时不再提问，缺口留待答复后处理，避免同一批重复弹出确认问题。
    */
   private handleGap(root: string, items: WrapUpPendingItem[], why: string): WrapUpResult {
     const batch = WrapUpService.of().batchKey(root);
@@ -126,43 +129,49 @@ export class WrapUpService {
     if (pending && InboxModel.of().openInboxAsks(root).some((q) => q.id === pending.ask)) {
       return {verdict: "ask", target: pending.ask};
     }
+    const autoGap = AutoGapModel.of();
     const route = WrapUpRules.of().gapRoute({
-      autoOn: AutoGapModel.of().read(root),
-      filledBatch: String(state.filled_batch ?? ""),
+      limit: autoGap.limitOf(autoGap.read(root)),
+      filledRounds: state.filled_rounds ?? 0,
+      filledBatch: state.filled_batch ?? "",
       batch,
     });
     if (route.mode === "auto") {
       const ids = WrapUpService.of().queueRound(root, items, why);
       if (ids.length > 0) {
-        WrapUpStateModel.of().save(root, {...state, filled_batch: batch});
-        LedgerModel.of().recordEvent(root, "wrapup_gap_queued", {batch, directives: ids, count: ids.length, why});
+        // 轮次随批次累计：新批次判定时从 0 起算，补派成功后才记入。
+        const next = {...state, filled_batch: batch, filled_rounds: route.filled + 1};
+        WrapUpStateModel.of().save(root, next);
+        LedgerModel.of().recordEvent(root, "wrapup_gap_queued", {
+          batch,
+          rounds: route.filled + 1,
+          directives: ids,
+          count: ids.length,
+          why,
+        });
         return {verdict: "gap", target: ids[0]!, count: ids.length};
       }
       // 指令写不进去时退回人工确认：缺口仍在，不能视为已完成。
       LedgerModel.of().recordEvent(root, "wrapup_gap_unfilled", {batch, why, reason: "补派指令写入失败"});
     }
-    return WrapUpService.of().askRound(root, items, why, {
-      repeated: route.mode === "confirm" && route.repeated,
-      batch,
-      state,
-    });
+    return WrapUpService.of().askRound(root, items, why, {filled: route.filled, batch, state});
   }
 
   /**
    * 登记一轮待确认的补派：不建派单、不改派单状态，用户选「补派」后由 {@link answerGapAsk} 下发。
-   * 问句只在确实补过一轮时说“已自动补派一轮”，不夸大。
+   * 问句如实写明已补轮次。
    */
   private askRound(
     root: string,
     items: WrapUpPendingItem[],
     why: string,
-    ctx: { repeated: boolean; batch: string; state: WrapUpState },
+    ctx: { filled: number; batch: string; state: WrapUpState },
   ): WrapUpResult {
-    const {repeated, batch, state} = ctx;
+    const {filled, batch, state} = ctx;
     const askId = InboxModel.of().appendAsk(root, {
-      question: repeated
-        ? "已自动补派一轮，仍未达到要求。是否再补一轮？"
-        : "本轮任务已结束，但未达到要求。是否补派？",
+      question: filled > 0
+        ? `本批任务已自动补派 ${filled} 轮，仍未达到要求。是否继续补派？`
+        : "本批任务已结束，但未达到要求。是否补派？",
       detail: WrapUpService.of().askDetail(why, items),
       kind: "confirm",
       options: [...GAP_CHOICES],
@@ -173,7 +182,13 @@ export class WrapUpService {
       ...state,
       pending: {ask: askId, at: new Date().toISOString(), why, items},
     });
-    LedgerModel.of().recordEvent(root, "wrapup_gap_asked", {ask: askId, batch, repeated, count: items.length, why});
+    LedgerModel.of().recordEvent(root, "wrapup_gap_asked", {
+      ask: askId,
+      batch,
+      rounds: filled,
+      count: items.length,
+      why,
+    });
     return {verdict: "ask", target: askId};
   }
 
@@ -241,10 +256,14 @@ export class WrapUpService {
     // 只认第一行：界面提交的是选项原文，命令行可能带补充说明。
     const answer = String(input.choice || input.text || "").split("\n")[0]?.trim() ?? "";
     const items = pending.items;
+    // 无论选择哪种答复，都只清除待确认：用户确认的补派不计入自动轮次，已补轮次保持原值。
+    const kept: WrapUpState = state.filled_batch
+      ? {filled_batch: state.filled_batch, filled_rounds: state.filled_rounds ?? 1}
+      : {};
     if (answer === GAP_CHOICES[0] && items.length > 0) {
       const ids = WrapUpService.of().queueRound(root, items, pending.why);
-      // 待确认轮次已答复，只留批次标记：这一批不再自动补。
-      WrapUpStateModel.of().save(root, {filled_batch: WrapUpService.of().batchKey(root)});
+      // 答复待确认问题后清除待确认；已补轮次保留，后续缺口仍按轮次上限判定。
+      WrapUpStateModel.of().save(root, kept);
       LedgerModel.of().recordEvent(root, "wrapup_gap_confirmed", {
         ask: askId,
         directives: ids,
@@ -253,7 +272,7 @@ export class WrapUpService {
       });
       return true;
     }
-    WrapUpStateModel.of().save(root, state.filled_batch ? {filled_batch: state.filled_batch} : {});
+    WrapUpStateModel.of().save(root, kept);
     LedgerModel.of().recordEvent(root, "wrapup_gap_declined", {ask: askId, answer});
     // 用户决定不补派，这一轮就此收尾；总结在后台写，答复接口先返回。
     void SummaryService.of().summarizeRun(root, () => {
@@ -265,7 +284,7 @@ export class WrapUpService {
 
   /**
    * 批次键：最近一条用户消息的消息号；无用户消息（纯命令行派单）时按整个任务根算同一批。
-   * “同一批只自动补一轮”据此判定，不靠会被裁决结论覆盖的 `note`。
+   * 自动补派的轮次按批次累计，不以会被裁决结论覆盖的 `note` 为依据。
    */
   private batchKey(root: string): string {
     const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
@@ -300,10 +319,21 @@ export class WrapUpService {
 
   /**
    * 队列清空后的复核。判定通道不可用时按完成处理，避免收尾因模型故障而停滞。
-   *
-   * 只做一次：`postDispatch` 用 `wrapUpRunning` 挡住同一批任务的重复判定。
+   * 两个入口（收尾复核与 `NEXT: review` 裁决后的复核）可能在同一 tick 触发；判定耗时远长于 tick，
+   * 按任务根复用在途结果：每次复核只补一轮，轮次只记一次。
    */
   async reviewRun(root: string, out: (s: string) => void): Promise<WrapUpResult> {
+    const inFlight = WrapUpService.of().reviewRuns.get(root);
+    if (inFlight) return inFlight;
+    const tracked = WrapUpService.of().reviewOnce(root, out).finally(() => {
+      WrapUpService.of().reviewRuns.delete(root);
+    });
+    WrapUpService.of().reviewRuns.set(root, tracked);
+    return tracked;
+  }
+
+  // 单次复核：上一代批次直接按完成处理；当前批次取事实、发判定，再按结论落成动作。
+  private async reviewOnce(root: string, out: (s: string) => void): Promise<WrapUpResult> {
     // 上一代的批次不在这里复核：换过会话即不再回头，判定也不发。
     if (!WrapUpService.of().batchInSession(root)) return {verdict: "complete", target: ""};
     // 复核期间无派单事实可看；登记成动作，状态条才能报告“正在复核”。
@@ -315,7 +345,7 @@ export class WrapUpService {
     }
   }
 
-  // 复核本体：取事实、调用判定通道、按结论落成动作。活动登记在 {@link reviewRun}。
+  // 复核本体：取事实、调用判定通道、按结论落成动作。活动登记见 {@link reviewOnce}。
   private async reviewCore(root: string, out: (s: string) => void): Promise<WrapUpResult> {
     const users = WrapUpService.of().recentUserLines(root);
     const dispatches = WrapUpService.of().dispatchLines(root);

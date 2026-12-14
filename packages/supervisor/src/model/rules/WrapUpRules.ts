@@ -1,22 +1,25 @@
 /**
  * 收尾补派的判定：本批任务是否自然完成，以及缺口是直接补派还是先询问用户。
  *
- * 只看开关、进行中派单的结局、本批是否已补派过；不读取磁盘，结论由 `WrapUpService` 落成指令或问题。
+ * 本规则只做判定，不读写磁盘；`WrapUpService` 按结果下发补派指令或确认问题。
  */
 
 import {DISPATCH_STATUS} from "../record/DispatchStatusModel";
 
 // 补派走向。
-export type GapRoute =
-// 直接补派一轮。
-  | { mode: "auto" }
-  // 先问用户；`repeated` 表示本批已自动补派过一轮，问句需说明该情况。
-  | { mode: "confirm"; repeated: boolean };
+export interface GapRoute {
+  // `auto` 直接补派一轮；`confirm` 先询问用户。
+  mode: "auto" | "confirm";
+  // 本批已补轮次；`confirm` 问句据此写明补派次数。
+  filled: number;
+}
 
 export interface GapRouteInput {
-  // 自动补派开关。
-  autoOn: boolean;
-  // 已自动补过的批次键；空串表示还未补过。
+  // 轮次上限：0 为不补派，Infinity 为不设上限。
+  limit: number;
+  // 已补轮次；`filledBatch` 与当前批次一致时才计入。
+  filledRounds: number;
+  // 已补轮次对应的批次键；空串表示尚未补派。
   filledBatch: string;
   // 当前批次键。
   batch: string;
@@ -43,13 +46,13 @@ export class WrapUpRules {
   }
 
   /**
-   * 判断本轮缺口的处理方式。
+   * 判断本轮缺口的处理方式：已补轮次未达上限时直接补派，达到上限后交由用户决定。
    *
-   * 自动补派只补一轮：同一批再发现缺口则交由用户决定，否则模型每次均能给出新缺口、一路补下去。
+   * 轮次按批次累计：用户发新消息即开启新批次，已补轮次清零；同一批次内轮次不重置。
    */
   gapRoute(input: GapRouteInput): GapRoute {
-    const repeated = input.filledBatch !== "" && input.filledBatch === input.batch;
-    if (input.autoOn && !repeated) return {mode: "auto"};
-    return {mode: "confirm", repeated};
+    const sameBatch = input.filledBatch !== "" && input.filledBatch === input.batch;
+    const filled = sameBatch ? input.filledRounds : 0;
+    return {mode: filled < input.limit ? "auto" : "confirm", filled};
   }
 }

@@ -27,7 +27,7 @@ import {AssetsService} from "../AssetsService";
 import {SupervisorModelService} from "../../judge/SupervisorModelService";
 import {DispatchMetaService} from "../../loop/actions/shared/DispatchMetaService";
 import {PauseModel} from "../../../model/record/PauseModel";
-import {AutoGapModel} from "../../../model/record/AutoGapModel";
+import {AutoGapModel, type AutoGapSetting} from "../../../model/record/AutoGapModel";
 import {type DispatchTally} from "../../../model/record/TasksModel";
 import {ContextView, UsageService} from "../../usage/UsageService";
 import {QuotaModel} from "../../../model/guard/QuotaModel";
@@ -138,8 +138,10 @@ export interface SupervisorStatusView {
   // 监工实际调用的模型：`supervisor_model` 为空时是平台默认模型的具体名称。
   supervisor_model_effective: string;
   next_model: string;
-  // 任务结束时若未达要求，是否自动补派一轮。
-  auto_gap: boolean;
+  // 自动补派模式：不补派 / 按指定轮次补派 / 无限制。
+  auto_gap: AutoGapSetting;
+  // 轮次上限：看板据此约束数字框；字段缺失时前端取默认值。
+  auto_gap_max_rounds: number;
   effort: string;
   paused: boolean;
   activity: { kind: SupervisorActivityKind; action: SupervisorActivity | "" };
@@ -451,7 +453,7 @@ export class ViewsService {
     return withModel[withModel.length - 1];
   }
 
-  // 底栏：运行中进程数、待答问题、任务计数、用量与上下文、最近模型、开关状态。
+  // 底栏：运行中进程数、待答问题、任务计数、用量与上下文、最近模型、补派模式。
   private supervisorBaseOf(
     root: string,
     capitalist: ReturnType<SupervisorRecordModel["loadSupervisor"]>,
@@ -490,6 +492,7 @@ export class ViewsService {
       supervisor_model_effective: SupervisorModelService.of().supervisorModelEffective(root),
       next_model: DispatchMetaService.of().readNextModel(root),
       auto_gap: AutoGapModel.of().read(root),
+      auto_gap_max_rounds: AutoGapModel.MAX_ROUNDS,
       effort: String(capitalist?.effort ?? "").trim(),
       // 排空式停止的标志不算暂停：监工正在退出，指标条不应给出“恢复调度”。
       paused: PauseModel.of().readPause(root) !== null && PauseModel.of().readPause(root)?.drain !== true,

@@ -474,7 +474,12 @@ const composerProps = computed(() => ({
   modelLoading: modelLoading.value,
   nextModel: String(props.capitalist?.next_model || "").trim(),
   hostDefault: hostDefault.value,
-  autoGap: Boolean(props.capitalist?.auto_gap),
+  // 自动补派模式：服务端下发 {mode, rounds} 与轮次上限；字段缺失时按不补派处理，上限由前端取默认值。
+  autoGap: {
+    mode: String(props.capitalist?.auto_gap?.mode || "off"),
+    rounds: Number(props.capitalist?.auto_gap?.rounds || 0),
+    max: Number(props.capitalist?.auto_gap_max_rounds || 0),
+  },
   intervention: viaSupervisor.value,
   previewReq: previewReq.value,
 }));

@@ -195,7 +195,7 @@ work-process side is in section 4 of `skill/SKILL.md`.
 | Guard                    | A plain JSON file: redlines, local boundaries and where criteria come from                                                                 |
 | Task tree                | A directed graph formed by each dispatch's `parent` / `after`; the supervisor issues a dispatch only after its prerequisites are delivered |
 | Dispatch / shard         | A work unit written by the supervisor to `inbox/dispatch.jsonl`; dispatches of the same shard share one session and one context            |
-| Redispatch               | A dispatch issued when the wrap-up check finds a gap. The board composer has a switch for automatic redispatch.                            |
+| Redispatch               | A dispatch issued when the wrap-up check finds a gap. The board composer sets the redispatch mode: off, N rounds or unlimited.             |
 | Redline / local boundary | Command-text regex rules and path scope in a guard; levels are `BLOCK` / `NEED_USER` / `WARN`                                              |
 | Permission mode          | `plan` / `default` / `accept_edits` / `bypass`, changing how strictly rules are judged                                                     |
 | Acceptance evidence      | JSONL files under `.capitalist/` recording requirements, changes, conclusions and violations                                               |

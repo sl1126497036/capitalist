@@ -5,16 +5,16 @@
 
 /**
  * @param {{top:number,bottom:number,left:number}|null} rect 锚点矩形；为空时贴左下角。
- * @param {{height?:number,vh:number,vw:number}} view 期望高度与视口尺寸。
+ * @param {{height?:number,width?:number,vh:number,vw:number}} view 期望高度、宽度与视口尺寸。
  */
-export function anchorPos(rect, {height = 340, vh, vw} = {}) {
+export function anchorPos(rect, {height = 340, width = 340, vh, vw} = {}) {
   if (!rect) return {left: "0px", bottom: "0px"};
   const gap = 6;
   const boxH = Math.min(height, vh * 0.48);
   const above = rect.top - gap;
   const below = vh - rect.bottom - gap;
 
-  const left = `${Math.max(8, Math.min(rect.left, vw - 348))}px`;
+  const left = `${Math.max(8, Math.min(rect.left, vw - width - 8))}px`;
   return above < boxH && below > above
     ? {left, top: `${rect.bottom + gap}px`}
     : {left, bottom: `${vh - rect.top + gap}px`};

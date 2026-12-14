@@ -60,6 +60,150 @@
   }
 }
 
+/* 自动补派模式：按钮沿用 pickbtn 的胶囊样式，弹层三个选项各带一句说明。
+   图标与文案在 7px 内边距下已无余量，文案再长一个字即触及边缘，因此放宽到 8px。 */
+.gapbtn {
+  padding: 0 var(--s8);
+}
+.gapbtn.on {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--t1);
+}
+
+/* 三个选项内容固定，高度随内容自适应；宽度取 288px，与 `GAP_BOX_W` 保持一致。 */
+.gapbox {
+  width: 288px;
+  height: auto;
+}
+
+/* 列表底部留 5px 内边距：末条选中底色不触及弹层底边。 */
+.gapbox .picklist {
+  padding-bottom: var(--s5);
+}
+
+/* 说明文字先点明适用范围，再列出各选项；与首条之间留出间距。 */
+.gapdesc {
+  padding: 0 var(--s6) 2px;
+  font-size: var(--f-meta);
+  line-height: 1.4;
+  color: var(--t7);
+}
+
+/* 选项行之间留 4px，相邻选中底色不相连。 */
+.gapopt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-top: var(--s4);
+  padding: var(--s6);
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  font-family: var(--font);
+  text-align: left;
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.gapopt:hover {
+  background: var(--raise-3);
+  color: var(--t1);
+}
+
+.gapopt.on {
+  background: var(--select-bg);
+  color: var(--t1);
+}
+
+.gapopt:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.gapopt:disabled:hover {
+  background: none;
+  color: var(--t3);
+}
+
+/* 档名与说明相差一级：档名 12px 常规字重，说明 11px 弱色。 */
+.gapoptname {
+  font-size: var(--f-sub);
+  line-height: 1.4;
+}
+
+.gapopt.on .gapoptname::after {
+  content: " ✓";
+  color: var(--ok);
+}
+
+.gapoptnote {
+  font-size: var(--f-meta);
+  line-height: 1.4;
+  color: var(--t7);
+}
+
+.gaprow {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  margin-top: var(--s4);
+}
+
+.gapnum {
+  width: 64px;
+  height: 28px;
+  padding: 0 var(--s5);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-row);
+  background: var(--search);
+  font-family: var(--num);
+  font-size: var(--f-meta);
+  color: var(--t2);
+  text-align: center;
+  outline: none;
+}
+
+/* 原生步进按钮在 64px 的窄框内无法容纳，统一隐藏；取值范围仍由 min / max 约束。 */
+.gapnum::-webkit-outer-spin-button,
+.gapnum::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.gapnum:focus {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.gapunit {
+  font-size: var(--f-meta);
+  color: var(--t6);
+}
+
+.gapapply {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 var(--s7);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-row);
+  background: var(--raise);
+  font-family: var(--font);
+  font-size: var(--f-meta);
+  color: var(--t3);
+  cursor: pointer;
+}
+
+.gapapply:hover:not(:disabled) {
+  border-color: var(--select-line);
+  color: var(--t1);
+}
+
+.gapapply:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .composer {
   flex: 0 0 auto;
   position: relative;

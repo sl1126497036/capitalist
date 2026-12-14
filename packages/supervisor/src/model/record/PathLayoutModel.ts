@@ -87,7 +87,7 @@ const config = {
   idMap: (root: string) => join(PathsModel.of().supervisorDir(root), "config", "id-map.json"),
   scope: (root: string) => join(PathsModel.of().supervisorDir(root), "config", "scope.json"),
   memory: (root: string) => join(PathsModel.of().supervisorDir(root), "config", "memory.json"),
-  // 收尾补派开关：开启后，任务结束时若未达要求自动补派一轮。
+  // 自动补派模式配置，收尾复核每轮读取。
   autoGap: (root: string) => join(PathsModel.of().supervisorDir(root), "config", "auto-gap.json"),
 };
 // 杂项状态。

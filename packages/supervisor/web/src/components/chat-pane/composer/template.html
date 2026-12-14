@@ -199,21 +199,97 @@
         </div>
       </div>
     </span>
-    <button
-      v-if="isSupervisor"
-      class="viabtn"
-      :class="{ on: autoOn }"
-      type="button"
-      role="switch"
-      :aria-checked="autoOn ? 'true' : 'false'"
-      :aria-busy="autoBusy ? 'true' : 'false'"
-      :title="autoTitle"
-      :disabled="autoBusy"
-      @click.stop="toggleAuto"
-    >
-      <span class="vlab">{{ t("自动补派") }} {{ autoOn ? t("开") : t("关") }}</span>
-      <span class="vtrack"><i class="vknob"/></span>
-    </button>
+    <span v-if="isSupervisor" class="pickwrap">
+      <button
+        ref="gapBtnEl"
+        class="pickbtn modbtn gapbtn"
+        :class="{ on: gapValue.mode !== 'off' }"
+        type="button"
+        :aria-expanded="gapOpen ? 'true' : 'false'"
+        aria-haspopup="listbox"
+        @click.stop="toggleGap"
+      >
+        <IssuesCloseOutlined aria-hidden="true"/>
+        <span>{{ gapLabel }}</span>
+      </button>
+      <!-- .chint 为 overflow:hidden，模式弹层与路径弹层同样采用 fixed 定位。 -->
+      <div
+        v-if="gapOpen"
+        ref="gapBoxEl"
+        class="pickbox gapbox"
+        role="dialog"
+        :aria-label="t('自动补派')"
+        :style="gapPos"
+        @click.stop
+      >
+        <div class="pickhd">
+          <span class="pickpath plain">{{ t("自动补派") }}</span>
+          <button class="pickx" type="button" @click.stop="closeGap">×</button>
+        </div>
+        <div class="picklist" role="listbox">
+          <div class="gapdesc">{{ t("收尾复核发现缺口时的处理方式") }}</div>
+          <button
+            class="gapopt"
+            :class="{ on: gapValue.mode === 'off' }"
+            type="button"
+            role="option"
+            :aria-selected="gapValue.mode === 'off' ? 'true' : 'false'"
+            :disabled="Boolean(gapBusy)"
+            @click.stop="pickGap('off')"
+          >
+            <span class="gapoptname">{{ t("不补派") }}</span>
+            <span class="gapoptnote">{{ t("发现缺口时登记问题，等待裁决") }}</span>
+          </button>
+          <div
+            class="gapopt"
+            :class="{ on: gapValue.mode === 'limited' }"
+            role="option"
+            :aria-selected="gapValue.mode === 'limited' ? 'true' : 'false'"
+            @click.stop="focusGapInput"
+          >
+            <span class="gapoptname">{{ t("补派轮次") }}</span>
+            <span class="gaprow">
+              <input
+                ref="gapInputEl"
+                class="gapnum"
+                :value="gapDraft"
+                type="number"
+                min="1"
+                :max="gapMax"
+                step="1"
+                autocomplete="off"
+                :placeholder="t('1–{max}', {max: gapMax})"
+                :disabled="Boolean(gapBusy)"
+                :aria-label="t('补派轮次')"
+                @click.stop
+                @input="onGapInput"
+                @keydown.enter.stop.prevent="pickGap('limited')"
+              />
+              <span class="gapunit">{{ t("轮") }}</span>
+              <button
+                class="gapapply"
+                type="button"
+                :disabled="Boolean(gapBusy)"
+                @click.stop="pickGap('limited')"
+              >{{ t("应用") }}</button>
+            </span>
+            <span class="gapoptnote">{{ t("达到设定轮次后登记问题，等待裁决") }}</span>
+          </div>
+          <button
+            class="gapopt"
+            :class="{ on: gapValue.mode === 'unlimited' }"
+            type="button"
+            role="option"
+            :aria-selected="gapValue.mode === 'unlimited' ? 'true' : 'false'"
+            :disabled="Boolean(gapBusy)"
+            @click.stop="pickGap('unlimited')"
+          >
+            <span class="gapoptname">{{ t("无限制") }}</span>
+            <span class="gapoptnote">{{ t("持续补派，直至复核判定完成") }}</span>
+          </button>
+        </div>
+      </div>
+    </span>
     <button
       v-if="!isSupervisor"
       class="viabtn"

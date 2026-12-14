@@ -1,7 +1,7 @@
 /**
- * 收尾补派：开关决定自动补一轮或先询问用户，用户确认后才下发指令。
+ * 收尾补派：模式决定自动补派的轮次上限，用尽后转为询问，用户确认后才下发指令。
  *
- * 判据：开关缺失按关闭处理；同一批只自动补一轮；确认后的补派走正常指令路径（`dispatch` + 标题），
+ * 判据：模式缺失按不补派处理；轮次按批次累计；确认后的补派走正常指令路径（`dispatch` + 标题），
  * 且不再写下一步、不重开原派单。没有派单的问题不进工作进程简报。
  */
 
@@ -60,36 +60,89 @@ function readDirectives(root) {
     .map((line) => JSON.parse(line));
 }
 
-test("补派走向：开关关闭先问，开启后同一批只自动补一轮", () => {
+test("补派走向：未达上限自动补派，用尽后交由用户决定", () => {
   const r = WrapUpRules.of();
-  assert.deepStrictEqual(r.gapRoute({autoOn: false, filledBatch: "", batch: "m1"}), {mode: "confirm", repeated: false});
-  assert.deepStrictEqual(r.gapRoute({autoOn: true, filledBatch: "", batch: "m1"}), {mode: "auto"});
-  // 这一批已补过，再发现缺口交由用户决定。
-  assert.deepStrictEqual(r.gapRoute({autoOn: true, filledBatch: "m1", batch: "m1"}), {mode: "confirm", repeated: true});
-  // 用户又提了新要求，算新的一批，可以再自动补一轮。
-  assert.deepStrictEqual(r.gapRoute({autoOn: true, filledBatch: "m1", batch: "m2"}), {mode: "auto"});
+  const route = (limit, filledRounds, filledBatch, batch) =>
+    r.gapRoute({limit, filledRounds, filledBatch, batch});
+  // 不补派：任何缺口均先询问用户。
+  assert.deepStrictEqual(route(0, 0, "", "m1"), {mode: "confirm", filled: 0});
+  // 单轮：补派一次后即交由用户决定。
+  assert.deepStrictEqual(route(1, 0, "", "m1"), {mode: "auto", filled: 0});
+  assert.deepStrictEqual(route(1, 1, "m1", "m1"), {mode: "confirm", filled: 1});
+  // 多轮：未达上限继续补派，到达上限转为询问。
+  assert.deepStrictEqual(route(3, 1, "m1", "m1"), {mode: "auto", filled: 1});
+  assert.deepStrictEqual(route(3, 3, "m1", "m1"), {mode: "confirm", filled: 3});
+  // 用户再发新消息，视为新批次，轮次重新计数。
+  assert.deepStrictEqual(route(1, 1, "m1", "m2"), {mode: "auto", filled: 0});
+  // 无限制：不受轮次约束，持续补派。
+  assert.deepStrictEqual(route(Infinity, 5, "m1", "m1"), {mode: "auto", filled: 5});
 });
 
-test("开关：缺失按关闭，命令行写入后监工状态带上 auto_gap", () => {
+test("模式：缺失按不补派，命令行写入后监工状态带回模式与轮次", () => {
   const root = sandbox();
-  assert.strictEqual(AutoGapModel.of().read(root), false, "没有开关文件时按关闭");
-  assert.strictEqual(ViewsService.of().buildSupervisorStatus(root).auto_gap, false);
+  assert.deepStrictEqual(AutoGapModel.of().read(root), {mode: "off", rounds: 0}, "配置文件缺失时按不补派");
+  assert.deepStrictEqual(ViewsService.of().buildSupervisorStatus(root).auto_gap, {mode: "off", rounds: 0});
 
-  const on = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "on"});
-  assert.strictEqual(on.ok, true);
-  assert.strictEqual(on.auto_gap, true);
-  assert.strictEqual(AutoGapModel.of().read(root), true);
-  assert.strictEqual(ViewsService.of().buildSupervisorStatus(root).auto_gap, true);
+  const three = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "3"});
+  assert.strictEqual(three.ok, true);
+  assert.deepStrictEqual(three.auto_gap, {mode: "limited", rounds: 3});
+  assert.deepStrictEqual(AutoGapModel.of().read(root), {mode: "limited", rounds: 3});
+  assert.deepStrictEqual(ViewsService.of().buildSupervisorStatus(root).auto_gap, {mode: "limited", rounds: 3});
+  assert.match(three.effective, /3 轮/);
+
+  const unlimited = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "unlimited"});
+  assert.deepStrictEqual(unlimited.auto_gap, {mode: "unlimited", rounds: 0});
+  assert.strictEqual(AutoGapModel.of().limitOf(AutoGapModel.of().read(root)), Infinity);
 
   const off = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "off"});
-  assert.strictEqual(off.auto_gap, false);
-  assert.strictEqual(AutoGapModel.of().read(root), false);
+  assert.deepStrictEqual(off.auto_gap, {mode: "off", rounds: 0});
+  assert.strictEqual(AutoGapModel.of().limitOf(AutoGapModel.of().read(root)), 0);
 });
 
-test("开关只认 on/off：其余参数按错误拒绝，不误写", () => {
+test("旧开关按补派 1 轮换算：命令行 on 与旧配置文件均读出同一模式", () => {
+  const root = sandbox();
+  const legacy = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "on"});
+  assert.deepStrictEqual(legacy.auto_gap, {mode: "limited", rounds: 1});
+
+  JsonFileUtils.of().writeJson(join(root, ".capitalist", "config", "auto-gap.json"), {on: true, at: "", by: "user"});
+  assert.deepStrictEqual(AutoGapModel.of().read(root), {mode: "limited", rounds: 1});
+  assert.strictEqual(AutoGapModel.of().limitOf(AutoGapModel.of().read(root)), 1);
+});
+
+test("模式仅接受合法值：轮次限制在 1–99，其余值按参数错误拒绝且不写入配置", () => {
   const root = sandbox();
   assert.throws(() => CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "maybe"}));
-  assert.strictEqual(AutoGapModel.of().read(root), false);
+  assert.throws(() => CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "-2"}));
+  assert.throws(() => CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "1.5"}));
+  assert.throws(() => CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "100"}));
+  assert.deepStrictEqual(AutoGapModel.of().read(root), {mode: "off", rounds: 0});
+
+  const max = CommandExecService.of().runBoardCommand(root, {action: "auto-gap", arg: "99"});
+  assert.deepStrictEqual(max.auto_gap, {mode: "limited", rounds: 99});
+  assert.strictEqual(AutoGapModel.of().limitOf(AutoGapModel.of().read(root)), 99);
+});
+
+test("轮次上限只有一处来源：上限由服务端下发，手写文件读入时按上限截断", () => {
+  const root = sandbox();
+  assert.strictEqual(
+    ViewsService.of().buildSupervisorStatus(root).auto_gap_max_rounds,
+    AutoGapModel.MAX_ROUNDS,
+    "看板数字框的上限由服务端下发",
+  );
+  JsonFileUtils.of().writeJson(join(root, ".capitalist", "config", "auto-gap.json"), {mode: "limited", rounds: 500});
+  assert.deepStrictEqual(AutoGapModel.of().read(root), {mode: "limited", rounds: AutoGapModel.MAX_ROUNDS});
+});
+
+test("轮次状态：旧文件只有批次标记时按已补 1 轮读入，写回时包含轮次", () => {
+  const root = sandbox();
+  const p = join(root, ".capitalist", "runtime", "wrapup.json");
+  JsonFileUtils.of().writeJson(p, {filled_batch: "m1", at: ""});
+  const s = WrapUpStateModel.of().read(root);
+  assert.strictEqual(s.filled_batch, "m1");
+  assert.strictEqual(s.filled_rounds, 1);
+
+  WrapUpStateModel.of().save(root, {filled_batch: "m1", filled_rounds: 2});
+  assert.deepStrictEqual(WrapUpStateModel.of().read(root), {filled_batch: "m1", filled_rounds: 2});
 });
 
 test("确认补派：按原拟订内容下发一轮指令，标题照搬，不再写下一步", () => {
@@ -119,6 +172,27 @@ test("确认补派：按原拟订内容下发一轮指令，标题照搬，不�
   );
   assert.ok(list.every((r) => r.via === "capitalist"), "补派与正常派单同源");
   assert.strictEqual(WrapUpStateModel.of().read(root).pending, undefined, "处理完清除待确认");
+});
+
+test("确认补派不清零已补轮次：后续缺口仍按轮次上限判定", () => {
+  const root = sandbox();
+  seedAsk(root);
+  WrapUpStateModel.of().save(root, {
+    filled_batch: "m1",
+    filled_rounds: 3,
+    pending: {
+      ask: "Q1",
+      at: new Date().toISOString(),
+      why: "缺一段",
+      items: [{action: "补一段", title: "补一段"}],
+    },
+  });
+
+  AnswerService.of().answerQuestion(root, "Q1", {choice: "补派", by: "user"});
+  const s = WrapUpStateModel.of().read(root);
+  assert.strictEqual(s.pending, undefined, "答复后清除待确认");
+  assert.strictEqual(s.filled_batch, "m1", "批次标记保留");
+  assert.strictEqual(s.filled_rounds, 3, "答复不重置已补轮次");
 });
 
 test("放弃补派：不下发指令，只记一笔结论", () => {
@@ -304,4 +378,87 @@ test("没换过会话照常复核：命令行派单没有会话边界也算当�
   });
   assert.strictEqual(WrapUpService.of().batchInSession(root), true);
   assert.strictEqual(WrapUpService.of().batchInSession(sandbox()), true, "一条用户消息都没有时同根任务算同一批");
+});
+
+// 缺口通道：直接调用 handleGap，覆盖“读状态 → 模式路由 → 写指令 → 写回轮次”整条链路。
+function gapItemsOf(titles) {
+  return titles.map((title) => ({action: `补：${title}`, title}));
+}
+
+test("缺口按批次累计：两次缺口顺次补派，达到上限后转为询问", () => {
+  const root = sandbox();
+  AutoGapModel.of().write(root, {mode: "limited", rounds: 2});
+  const svc = WrapUpService.of();
+  const items = gapItemsOf(["补一段说明"]);
+
+  assert.strictEqual(svc.handleGap(root, items, "缺一段说明").verdict, "gap");
+  assert.strictEqual(WrapUpStateModel.of().read(root).filled_rounds, 1, "第一轮补派记 1 轮");
+  assert.strictEqual(readDirectives(root).length, 1, "本轮只下发一条指令");
+
+  assert.strictEqual(svc.handleGap(root, items, "还缺一段说明").verdict, "gap");
+  assert.strictEqual(WrapUpStateModel.of().read(root).filled_rounds, 2, "第二轮补派记 2 轮");
+  assert.strictEqual(readDirectives(root).length, 2);
+
+  // 上限用尽：不再写指令，改为登记确认问题，轮次不再增长。
+  assert.strictEqual(svc.handleGap(root, items, "仍缺一段说明").verdict, "ask");
+  assert.strictEqual(WrapUpStateModel.of().read(root).filled_rounds, 2);
+  assert.strictEqual(readDirectives(root).length, 2, "转为询问后不再下发指令");
+
+  const rounds = JsonFileUtils.of()
+    .readJsonl(LedgerModel.of().eventsPath(root))
+    .filter((e) => e.event === "wrapup_gap_queued")
+    .map((e) => e.rounds);
+  assert.deepStrictEqual(rounds, [1, 2], "事件记录的是累计到本轮的轮次");
+});
+
+test("用户发新消息视为新批次：轮次从 0 重新计数，仍可继续补派", () => {
+  const root = sandbox();
+  AutoGapModel.of().write(root, {mode: "limited", rounds: 2});
+  const svc = WrapUpService.of();
+  const items = gapItemsOf(["补一段说明"]);
+
+  svc.handleGap(root, items, "缺一段说明");
+  svc.handleGap(root, items, "还缺一段说明");
+  assert.strictEqual(WrapUpStateModel.of().read(root).filled_rounds, 2, "先用尽旧批次的轮次");
+
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {
+    from: "user",
+    text: "另外再补一份说明",
+    msg_id: "14-U2S-1796800010000",
+  });
+  assert.strictEqual(svc.handleGap(root, items, "新消息里还缺一段").verdict, "gap");
+  const s = WrapUpStateModel.of().read(root);
+  assert.strictEqual(s.filled_batch, "14-U2S-1796800010000", "批次标记切换为新消息");
+  assert.strictEqual(s.filled_rounds, 1, "新批次重新计数");
+});
+
+test("在途复核复用：并发两次复核只发一次判定与一轮补派", async () => {
+  const root = sandbox();
+  // 补派轮次设为 1 轮：第一轮自动补派，之后转为询问，便于区分两次调用。
+  AutoGapModel.of().write(root, {mode: "limited", rounds: 1});
+  const svc = WrapUpService.of();
+  const orig = svc.reviewCore;
+  let calls = 0;
+  svc.reviewCore = async () => {
+    calls += 1;
+    // 判定通道慢于 tick，两条入口会在这段窗口内重叠。
+    await new Promise((r) => setTimeout(r, 20));
+    return svc.handleGap(root, gapItemsOf(["补一段说明"]), "缺一段说明");
+  };
+  try {
+    const [a, b] = await Promise.all([
+      svc.reviewRun(root, () => {}),
+      svc.reviewRun(root, () => {}),
+    ]);
+    assert.strictEqual(calls, 1, "同一任务根同时只执行一次判定");
+    assert.deepStrictEqual(a, b, "后到的入口复用同一份结果");
+    assert.strictEqual(readDirectives(root).length, 1, "只补一轮");
+    assert.strictEqual(WrapUpStateModel.of().read(root).filled_rounds, 1, "轮次只记一次");
+
+    const again = await svc.reviewRun(root, () => {});
+    assert.strictEqual(calls, 2, "上一次结束后再触发才重新判定");
+    assert.strictEqual(again.verdict, "ask", "第二次复核已无余量，转为询问");
+  } finally {
+    svc.reviewCore = orig;
+  }
 });
