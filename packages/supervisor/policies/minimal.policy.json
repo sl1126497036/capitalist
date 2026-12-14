@@ -57,6 +57,190 @@
       "*.pfx"
     ]
   },
+  "script_guard": {
+    "_note": "执行前读取即将执行的脚本正文：按规则表定位调用形状，再回溯到实参判定目标。目标可解析时直接判定：落在任务根内或免判目录时放行，越界直接拒绝；目标不可解析时进入审核，由监工按载荷裁决；监工不在线一律拒绝，不做暂缓。规则按调用形状定位，只有 pattern 没有 names 的规则不生效；pattern 命中即拒绝，soft_pattern 命中进入审核。正文本身即为命令的脚本（按命令头、扩展名或 shebang 识别）与实参里的命令共用同一套删除判据。关闭本项不影响命令红线。",
+    "enabled": true,
+    "max_bytes": 524288,
+    "allow_paths": [
+      "/tmp",
+      "/var/tmp"
+    ],
+    "review": {
+      "enabled": true,
+      "max_per_task": 3,
+      "timeout_sec": 120,
+      "allow_file_scope": true,
+      "merge_window_sec": 60
+    }
+  },
+  "script_rules": [
+    {
+      "id": "FS-DEL-QUALIFIED",
+      "kind": "delete",
+      "confidence": "high",
+      "decision": "deny",
+      "names": [
+        "shutil.rmtree",
+        "os.remove",
+        "os.unlink",
+        "os.rmdir",
+        "os.Remove",
+        "fs.rm",
+        "fs.rmSync",
+        "fs.unlink",
+        "fs.unlinkSync",
+        "Files.delete",
+        "Files.deleteIfExists",
+        "Path.unlink",
+        "System.IO.File.Delete",
+        "File.Delete",
+        "Directory.Delete",
+        "os.RemoveAll",
+        "std::fs::remove_dir_all",
+        "std::fs::remove_file",
+        "fs::remove_dir_all",
+        "fs::remove_file",
+        "rmSync",
+        "unlinkSync",
+        "rimraf",
+        "rimrafSync"
+      ]
+    },
+    {
+      "id": "FS-DEL-SHORT",
+      "kind": "delete",
+      "confidence": "medium",
+      "decision": "deny",
+      "names": [
+        "delete",
+        "remove",
+        "unlink"
+      ],
+      "receivers": [
+        "File",
+        "Path",
+        "Filesystem"
+      ],
+      "_note": "有类型标注的语言用短名加接收者核对；没有类型标注的由 FS-DEL-INSTANCE 处理。"
+    },
+    {
+      "id": "FS-DEL-INSTANCE",
+      "kind": "delete",
+      "confidence": "medium",
+      "decision": "deny",
+      "names": [
+        "delete"
+      ],
+      "langs": [
+        "java",
+        "kt"
+      ],
+      "receivers": [
+        "File",
+        "Path"
+      ],
+      "_note": "Java / Kotlin 的实例删除：接收者有类型标注，或调用前紧跟 new File(...) / Path(...) 构造时才判定，避免把 StringBuilder.delete、Map.delete 当作文件删除。"
+    },
+    {
+      "id": "FS-DEL-PHP",
+      "kind": "delete",
+      "confidence": "medium",
+      "decision": "deny",
+      "names": [
+        "unlink",
+        "rmdir"
+      ],
+      "langs": [
+        "php"
+      ],
+      "_note": "PHP 的 unlink / rmdir 是全局函数，没有接收者可核对，按语言限定。"
+    },
+    {
+      "id": "FS-DEL-PY",
+      "kind": "delete",
+      "confidence": "medium",
+      "decision": "deny",
+      "names": [
+        "unlink"
+      ],
+      "langs": [
+        "py",
+        "python"
+      ],
+      "_note": "Path 的实例 unlink：目标来自接收者，或回溯紧邻的 Path(...) 构造。"
+    },
+    {
+      "id": "FS-DEL-RUBY",
+      "kind": "delete",
+      "confidence": "high",
+      "decision": "deny",
+      "names": [
+        "File.delete",
+        "File.unlink",
+        "Dir.delete",
+        "Dir.rmdir",
+        "FileUtils.rm_rf",
+        "FileUtils.rm_r",
+        "FileUtils.rm"
+      ]
+    },
+    {
+      "id": "FS-DEL-PERL",
+      "kind": "delete",
+      "confidence": "high",
+      "decision": "deny",
+      "names": [
+        "unlink",
+        "rmdir"
+      ],
+      "langs": [
+        "pl",
+        "perl"
+      ],
+      "bare": true,
+      "_note": "Perl 的 unlink 常不带括号，实参读取至行尾。"
+    },
+    {
+      "id": "CMD-RUN",
+      "kind": "command",
+      "confidence": "high",
+      "decision": "deny",
+      "names": [
+        "os.system",
+        "os.popen",
+        "subprocess.run",
+        "subprocess.call",
+        "subprocess.Popen",
+        "subprocess.check_output",
+        "subprocess.check_call",
+        "subprocess.getoutput",
+        "child_process.exec",
+        "child_process.execSync",
+        "child_process.spawn",
+        "child_process.spawnSync",
+        "execSync",
+        "execFileSync"
+      ],
+      "pattern": "(?i)\\brm\\s+-[rf]{1,2}\\b|\\brm\\s+\\S|\\bmkfs\\b|\\bdd\\s+if=|\\bshutdown\\b|\\bgit\\s+(?:reset\\s+--hard|clean\\s+-[fdx])\\b",
+      "_note": "rm 类命中后回溯到目标判定归属：任务根内与 /tmp 放行、根外拒绝、变量送审；mkfs 等命令目标不可核对，命中即拒绝。"
+    },
+    {
+      "id": "SQL-DESTRUCTIVE",
+      "kind": "sql",
+      "confidence": "high",
+      "decision": "deny",
+      "names": [
+        "execute",
+        "executemany",
+        "query",
+        "executeQuery",
+        "rawQuery"
+      ],
+      "pattern": "(?i)\\bdrop\\s+(?:database|schema)\\b|\\bflush(?:all|db)\\b|\\bdropdatabase\\b",
+      "soft_pattern": "(?i)\\b(?:drop|truncate)\\s+(?:table|index|view)\\b|\\bdelete\\s+from\\b",
+      "_note": "删库与清空实例命中即拒绝；删表、截断与按条件删除进入审核，按库名与环境确认。空实参（createStatement()、execute()）不产生命中。"
+    }
+  ],
   "env_notes": {
     "summary": "引擎不预设操作系统与工具链：环境信息以 uname / ver / systeminfo 的实际输出为准，路径分隔符、包管理器与可用命令同样以探测结果为准，不凭惯例假设。"
   }

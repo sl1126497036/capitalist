@@ -41,3 +41,4 @@ scripts/release-local.sh
 /packages/supervisor/*.md
 !/packages/supervisor/README.md
 !/packages/supervisor/README.en.md
+/docs

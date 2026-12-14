@@ -166,6 +166,13 @@ export class PrecheckCommand {
       .filter(Boolean);
   }
 
+  // 申请类型的展示文案。脚本审核与越界、删除同一队列，列表需能区分，否则无法按编号提交理由。
+  private kindLabel(kind: string): string {
+    if (kind === GUARD_KIND.delete) return "删除";
+    if (kind === GUARD_KIND.script) return "脚本";
+    return "越界";
+  }
+
   /**
    * 提交越界或删除申请的理由。
    *
@@ -199,7 +206,7 @@ export class PrecheckCommand {
     if (!hit) {
       const list = open
         .slice(-5)
-        .map((r) => `  ${r.id}  ${r.kind === GUARD_KIND.delete ? "删除" : "越界"}  ${r.paths.join("、")}`)
+        .map((r) => `  ${r.id}  ${PrecheckCommand.of().kindLabel(r.kind)}  ${r.paths.join("、")}`)
         .join("\n");
       OutputUtils.die(
         "没有匹配的待裁决申请。\n" +

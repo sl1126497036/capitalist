@@ -1,4 +1,12 @@
-import {GuardKind, GuardVerdict, GuardRequest, GuardRequestsModel} from "./GuardRequestsModel";
+import {
+  GUARD_SCOPE,
+  GuardKind,
+  GuardScope,
+  GuardVerdict,
+  GuardRequest,
+  GuardRequestsModel,
+  ScriptPayload,
+} from "./GuardRequestsModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {guard as guardLoc} from "../record/PathLayoutModel";
 import type {ActionKind} from "../../kernel/Types";
@@ -17,6 +25,7 @@ type Row =
   paths: string[];
   worker: string;
   dispatch: string;
+  script?: ScriptPayload;
 }
   | { type: "reason"; id: string; at_ts: number; reason: string; paths?: string[] }
   | {
@@ -28,6 +37,7 @@ type Row =
   why: string;
   alternative: string;
   ask?: string;
+  scope?: GuardScope;
 }
   | { type: "used"; id: string; at_ts: number };
 
@@ -42,6 +52,11 @@ export class GuardLedgerModel {
     return `G-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   }
 
+  // 脚本审核使用独立编号前缀，便于在队列与台账里与越界、删除申请区分。
+  newScriptId(): string {
+    return `S-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  }
+
   /**
    * 申请指纹：动作 + 路径集合。
    *
@@ -52,13 +67,13 @@ export class GuardLedgerModel {
     return `${kind}|${action}|${norm.join("|")}`;
   }
 
-  // 追加一条申请。
+  // 追加一条申请。脚本审核带载荷，其余类型不带。
   appendRequest(
     root: string,
     req: Pick<
       GuardRequest,
       "id" | "at" | "atTs" | "kind" | "action" | "tool" | "command" | "paths" | "worker" | "dispatch"
-    >,
+    > & { script?: ScriptPayload },
   ): void {
     JsonFileUtils.of().appendJsonl(GuardRequestsModel.of().guardLedgerPath(root), {
       type: "request",
@@ -72,6 +87,7 @@ export class GuardLedgerModel {
       paths: req.paths,
       worker: req.worker,
       dispatch: req.dispatch,
+      ...(req.script ? {script: req.script} : {}),
     });
   }
 
@@ -86,7 +102,7 @@ export class GuardLedgerModel {
     });
   }
 
-  // 追加裁决。`ask` 用于记录转用户裁决时的问题 id。
+  // 追加裁决。`ask` 用于记录转用户裁决时的问题 id；`scope` 只对脚本审核有意义。
   appendDecision(
     root: string,
     id: string,
@@ -95,6 +111,7 @@ export class GuardLedgerModel {
     why: string,
     alternative = "",
     ask = "",
+    scope: GuardScope | "" = "",
   ): void {
     JsonFileUtils.of().appendJsonl(GuardRequestsModel.of().guardLedgerPath(root), {
       type: "decision",
@@ -105,6 +122,7 @@ export class GuardLedgerModel {
       why: why.trim(),
       alternative: alternative.trim(),
       ...(ask ? {ask} : {}),
+      ...(scope ? {scope: scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : GUARD_SCOPE.once} : {}),
     });
   }
 

@@ -36,8 +36,12 @@ export class CmdParseRules {
     return (i < 0 ? s : s.slice(i + 1)).toLowerCase();
   }
 
-  // 引号内的分隔符不参与切分。
-  private shellSegments(cmd: string): string[] {
+  /**
+   * 按 `;`、`&`、`|` 与换行切分段落；引号内的分隔符不参与切分。
+   *
+   * @returns 非空段落，顺序与命令行一致。
+   */
+  segments(cmd: string): string[] {
     const out: string[] = [];
     let buf = "";
     let quote = "";
@@ -75,8 +79,8 @@ export class CmdParseRules {
     return out.filter((s) => s.trim() !== "");
   }
 
-  // 引号感知的分词：引号内的空白不切分，引号本身不进入结果。
-  private shellTokens(seg: string): string[] {
+  /** 引号感知的分词：引号内的空白不切分，引号本身不进入结果。`@param seg` 单段命令，`@returns` 词元列表。 */
+  tokens(seg: string): string[] {
     const out: string[] = [];
     let buf = "";
     let quote = "";
@@ -135,7 +139,7 @@ export class CmdParseRules {
 
   // 单段命令是否在调用 `justify`。
   private isJustifySegment(seg: string): boolean {
-    const t = CmdParseRules.of().shellTokens(seg);
+    const t = CmdParseRules.of().tokens(seg);
     let i = 0;
     while (i < t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i] as string)) i += 1;
     while (i < t.length && RUNNER_ENTRY.has(CmdParseRules.of().baseName(t[i] as string))) i += 1;
@@ -169,6 +173,6 @@ export class CmdParseRules {
    * @param cmd shell 命令原文。
    */
   isJustifyInvocation(cmd: string): boolean {
-    return CmdParseRules.of().shellSegments(cmd).some(CmdParseRules.of().isJustifySegment);
+    return CmdParseRules.of().segments(cmd).some(CmdParseRules.of().isJustifySegment);
   }
 }
