@@ -19,11 +19,10 @@
       </label>
     </div>
 
-    <label v-if="allowNote" class="glabel" for="askNote">
+    <label class="glabel" for="askNote">
       {{ options.length ? t("补充说明（可不填）") : t("答复") }}
     </label>
     <textarea
-      v-if="allowNote"
       id="askNote"
       v-model="note"
       class="gtextarea"

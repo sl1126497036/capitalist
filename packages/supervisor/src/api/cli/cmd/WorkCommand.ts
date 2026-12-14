@@ -9,6 +9,7 @@ import {IdFormatUtils} from "../../../kernel/util/IdFormatUtils";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {Lang} from "../../../kernel/Lang";
 import {INBOX_LEDGER, INBOX_STATUS, InboxModel} from "../../../model/dispatch/InboxModel";
+import {MsgIdModel, SUPERVISOR_NO} from "../../../model/message/MsgIdModel";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
 import {PathsModel} from "../../../model/record/PathsModel";
 import {inbox as inboxLoc} from "../../../model/record/PathLayoutModel";
@@ -63,8 +64,6 @@ export class WorkCommand {
     const root = CommandContext.of().rootOrDie(p);
     CommandContext.of().loadOrDie(root);
 
-    const id = CommandArgs.of().flagString(p, "id") || `Q${Math.floor(Date.now() / 1000) % 100000}`;
-
     let shard = (CommandArgs.of().flagString(p, "shard") ?? "").trim();
     if (!shard) {
       const wid = process.env.CAPITALIST_WORKER_ID ?? "";
@@ -78,6 +77,10 @@ export class WorkCommand {
     const kind = options.length > 0 ? "choice" : CommandArgs.of().flagBool(p, "confirm") ? "confirm" : "";
     const dispatch = (CommandArgs.of().flagString(p, "dispatch") ?? process.env.CAPITALIST_DISPATCH_ID ?? "").trim();
     const worker = (process.env.CAPITALIST_WORKER_ID ?? "").trim();
+
+    // 编号规则与消息一致：任务号取自派单；未关联派单的问题记 `S0`。
+    const taskNo = TasksModel.of().taskNoOfDispatchId(dispatch);
+    const id = CommandArgs.of().flagString(p, "id") || MsgIdModel.of().askId(taskNo > 0 ? taskNo : SUPERVISOR_NO);
 
     JsonFileUtils.of().appendJsonl(inboxLoc.qa(root), {
       at: new Date().toISOString(),

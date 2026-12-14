@@ -8,7 +8,6 @@ import {DispatchWriteModel, STALE_SWEEP_LIMIT} from "../../../model/dispatch/Dis
 import {InboxModel} from "../../../model/dispatch/InboxModel";
 import {ReviewService} from "../ReviewService";
 import {TriageService} from "../../judge/TriageService";
-import {AnswerService} from "../AnswerService";
 import {MqService} from "../MqService";
 import {ReapService} from "../worker/ReapService";
 import type {TickPhase, TickContext, TickRuntime, TickOutcome} from "./Types";
@@ -123,11 +122,10 @@ export class WorkersPhase {
     }
 
     /*
-     * 提问的生成排在最后：前面几步登记的是“待生成”，问句要看具体事由，由判定层补。
-     * 答复的落地紧跟其后：新问句先可见，再处理已有答复。上述两项均在后台执行，不占本轮调度。
+     * 提问生成放在最后：前面的步骤只登记“待生成”状态，具体问句由判定层结合事由生成。
+     * 答复落地不在本阶段执行，统一放在待命阶段之前的 `LandingPhase`。
      */
     void TriageService.of().composePendingAsks(rt.root, rt.detail);
-    void AnswerService.of().applyPending(rt.root, rt.detail);
 
     // 等待确认超时的派单自动结束；须排在 reap 之后，reap 与 forceFinishHung 只处理 claimed，不会提前清理这些派单。
     for (const rd of ReviewService.of().sweepReviews(rt.root)) {

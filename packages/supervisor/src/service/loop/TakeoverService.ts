@@ -132,7 +132,7 @@ export class TakeoverService {
     // 挂在同一派单上的问题与答复一并作废：派单终结后监工仍可能为该派单补出问句（消息在取消前入队），
     // 用户答复又会沿“答复后恢复执行”重开一张派单。问题关掉、答复作废，该回路才彻底断开。
 
-    const asks = InboxModel.of().closeAsksFor(root, String(d.id), reason || "派单已取消");
+    const asks = InboxModel.of().closeAsks(root, {dispatch: String(d.id)}, reason || "派单已取消");
     const answers = InboxModel.of().dropAnswersFor(root, String(d.id), reason || "派单已取消");
 
     const held = TakeoverService.of().freezeIdleShard(root, d.shard, reason, opts.by ?? ACTOR.user);

@@ -319,6 +319,9 @@ test("同一次追加只生成一张卡片：directive_amended 与插话记录�
     target: "D-append1",
     lineage: "D-append1",
     via: "capitalist",
+    /* 追加发送给工作进程：气泡正文携带转告前缀，去重不能仅比对字面。 */
+    audience: "worker",
+    action: "amend",
   });
   LedgerModel.of().recordEvent(root, "directive_amended", {
     dispatch: "D-append1",
@@ -334,6 +337,34 @@ test("同一次追加只生成一张卡片：directive_amended 与插话记录�
   );
   assert.equal(hits.length, 1, `同一次追加应仅保留一张卡片，实际 ${hits.length} 条：${hits.map((h) => h.kind).join(" / ")}`);
   assert.equal(hits[0].kind, "say", "保留消息卡片，丢弃带“追加内容”标签的原始记录");
+});
+
+test("短追加同样仅保留一张卡片：去重按记录匹配键，不受正文长度影响", () => {
+  const root = sandbox();
+  seedDispatch(root);
+  /* 正文短于正文比对下限：旧实现按字面去重会遗漏该记录，只能依靠目标派单和批次键匹配。 */
+  const text = "改成中文";
+  DirectivesService.of().appendDirective(root, {
+    text,
+    shard: "a",
+    target: "D-append1",
+    lineage: "D-append1",
+    via: "capitalist",
+    audience: "worker",
+    action: "amend",
+  });
+  LedgerModel.of().recordEvent(root, "directive_amended", {
+    dispatch: "D-append1",
+    stage: "S0",
+    shard: "a",
+    status: "claimed",
+    text,
+  });
+
+  const {messages} = MessageStreamService.of().messages(root, "shard:a", "a", {limit: 400});
+  const hits = messages.filter((m) => String(m.text ?? "").includes(text));
+  assert.equal(hits.length, 1, `短追加也应仅保留一张卡片，实际 ${hits.length} 条：${hits.map((h) => h.kind).join(" / ")}`);
+  assert.equal(hits[0].kind, "say", "保留的是插话气泡");
 });
 
 async function runSupervisorDirectives(root) {

@@ -7,7 +7,8 @@ import {t} from "../../../lib/i18n.js";
  * 待用户确认：监工或工作进程提出的问题。
  *
  * 与权限确认分开：本弹窗的答复会作为要求送回原派单，派单已取消时重开新派单。
- * 弹窗不自动弹出，由输入区上方的提示条唤起，避免打断正在阅读的对话。
+ * 弹窗由输入区上方的提示条唤起。只有带挂起对象的问题自动弹出，无挂起对象的问题保留在提示条中，
+ * 避免打断当前对话。确认类问题必须选择选项，其他问题可以只填写文字。
  */
 const props = defineProps({
   // 当前要处理的问题；为空时不渲染。
@@ -24,11 +25,12 @@ const error = ref("");
 const options = computed(() => (Array.isArray(props.ask?.options) ? props.ask.options : []));
 // 监工提出的问题不属于任何派单，答复回到监工会话，由监工决定挂起还是继续。
 const bySupervisor = computed(() => props.ask?.standalone === true);
-const allowNote = computed(() => options.value.length === 0 || props.ask?.allow_note === true);
+// 确认类问题（如允许、拒绝、补派）必须选择选项，补充说明不能替代选择。
+const mustChoose = computed(() => String(props.ask?.kind || "") === "confirm" && options.value.length > 0);
 const canSubmit = computed(() => {
   if (busy.value) return false;
-  if (options.value.length > 0 && !choice.value) return false;
-  return options.value.length > 0 || note.value.trim() !== "";
+  if (mustChoose.value) return choice.value !== "";
+  return choice.value !== "" || note.value.trim() !== "";
 });
 // 提问方与所属派单只作说明，不参与提交。
 const source = computed(() => {
@@ -78,6 +80,7 @@ async function submit() {
     busy.value = false;
   }
 }
+
 </script>
 
 <template src="./template.html"></template>

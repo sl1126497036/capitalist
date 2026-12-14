@@ -5,6 +5,7 @@
  */
 
 import {BLANK_LABEL, isSupervisorSpeech, msgRef} from "./fmt.js";
+import {RELAY_PREFIX} from "../../../src/service/context/TermsService.ts";
 import {dedupeMessages, isBlankMessage} from "./msgDedup.js";
 import {isLog} from "./msgNoise.js";
 import {dirOf, isProcNo, noLabel, refNo, refableOf} from "./no.js";
@@ -159,11 +160,9 @@ export function isRedispatch(m) {
 }
 
 /*
- * 监工在进程面板里转给工作进程的话，服务端会带上「已转告工作进程：」前缀。
- * 进程面板里这类消息靠右排布，收件人由位置说明，前缀显示时去除。
+ * 监工在进程面板转发给工作进程的发言带有转告前缀，前缀常量与服务端术语表共用。
+ * 这类消息在进程面板中靠右展示，收件人已由位置表达，展示时移除前缀。
  */
-export const RELAY_PREFIX = "已转告工作进程：";
-
 export const isRelayToWorker = (m) =>
   Boolean(m) &&
   m.role === "supervisor" &&

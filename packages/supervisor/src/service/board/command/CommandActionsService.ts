@@ -20,6 +20,7 @@ import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {DirectService} from "../../channel/DirectService";
 import {TasksModel} from "../../../model/record/TasksModel";
 import {TakeoverService} from "../../loop/TakeoverService";
+import {AskLifecycleService} from "../../loop/AskLifecycleService";
 import {PauseService} from "../../loop/PauseService";
 import {WRITE_CODE} from "../../../model/record/DispatchModel";
 import {LedgerModel} from "../../../model/record/LedgerModel";
@@ -292,12 +293,14 @@ export class CommandActionsService {
   // ---- 新建会话 ----
 
   /**
-   * 换一代监工会话，返回新会话标识与同步换代的派单会话条数。
+   * 换一代监工会话，返回新会话标识、同步换代的派单会话条数，以及随之关闭的上一代问题数。
    *
-   * 只换会话，不改动任务卡与记录。换监工会话失败必须抛出：静默保留旧会话会让用户以为
-   * 上下文已经清空。派单会话换代失败只影响条数，不回滚监工已完成的换代。
+   * 换会话不改动任务卡和派单记录，但上一代无归属问题会随会话关闭：新会话缺少回答所需上下文，
+   * 继续显示只会占用提示条。关联派单的问题由派单清空或结束流程关闭。
+   * 换监工会话失败时必须抛出：静默保留旧会话会让用户误以为上下文已经清空。派单会话换代失败只影响计数，
+   * 不回滚监工已完成的换代。
    */
-  startNewSession(root: string): { session: string; lanes: number; effective: string } {
+  startNewSession(root: string): { session: string; lanes: number; asks: number; effective: string } {
     const session = ReloadContractService.of().rotateChatSession(root, "gen", {cause: "user_new_session"}).session_id;
     /*
      * 上一代的压缩简报不再注入：压缩简报属于上一代会话的摘要，保留会让新会话首轮提示继续带
@@ -316,9 +319,11 @@ export class CommandActionsService {
     } catch {
       lanes = 0;
     }
+    const asks = AskLifecycleService.of().closeStandalone(root, "session_rotated");
     const bits = [`监工对话已换新会话（${session}）`];
     if (lanes) bits.push(`${lanes} 条派单会话同步换代`);
-    return {session, lanes, effective: bits.join("，")};
+    if (asks) bits.push(`关闭上一代遗留问题 ${asks} 个`);
+    return {session, lanes, asks, effective: bits.join("，")};
   }
 }
 

@@ -24,6 +24,7 @@ const {ChatDirectionService, SUPERVISOR_THREAD, SUPERVISOR_VIA} = require(join(
   "dist/service/board/chat/ChatDirectionService.js",
 ));
 const {MsgIdModel} = require("../dist/model/message/MsgIdModel.js");
+const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
 const {MessageWriteService} = require("../dist/service/board/chat/MessageWriteService.js");
 const {IdentityService} = require("../dist/service/board/message/IdentityService.js");
 const {DirectService} = require("../dist/service/channel/DirectService.js");
@@ -97,6 +98,25 @@ test("回复编号：归属取触发消息的任务号，方向取发送方", ()
   // 无触发消息（结束总结）归监工面板占位；任务号取不到时同样回落 S0。
   assert.match(MsgIdModel.of().replyMsgIdOf("supervisor"), /^S0-S2U-\d+(?:-\d+)?$/);
   assert.match(MsgIdModel.of().replyMsgIdOf("worker", "不是编号"), /^S0-W2U-\d+(?:-\d+)?$/);
+});
+
+test("提问编号：段位固定 Q，归属任务号取派单，无归属归 S0", () => {
+  const root = sandbox();
+  mkdirSync(join(root, ".capitalist", "inbox"), {recursive: true});
+  const standalone = InboxModel.of().appendAsk(root, {question: "这一轮补派做到什么结果就算完成？", by: "supervisor"});
+  const scoped = InboxModel.of().appendAsk(root, {
+    question: "这一处按哪种口径改？",
+    dispatch: "191-1",
+    shard: "s1",
+  });
+  assert.match(standalone, /^S0-Q-\d+(?:-\d+)?$/, "监工的提问归 S0");
+  assert.match(scoped, /^191-Q-\d+(?:-\d+)?$/, "工作进程的提问归所属派单的任务号");
+  // 时间戳段与消息编号同源，可按同一套规则取归属任务号。
+  assert.strictEqual(MsgIdModel.of().msgTaskNo(scoped), "191");
+  // 同一毫秒连发时追加序号，与消息编号的处理一致。
+  const ms = 1797254000000;
+  assert.strictEqual(MsgIdModel.of().askId("S0", ms), `S0-Q-${ms}`);
+  assert.strictEqual(MsgIdModel.of().askId("S0", ms), `S0-Q-${ms}-1`);
 });
 
 test("工作进程会话里：模型作答记 W2U，监工侧答复记 S2U", () => {

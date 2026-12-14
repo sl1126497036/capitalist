@@ -43,6 +43,20 @@ interface WrapUpResult {
   count?: number;
 }
 
+
+// 一条已认领的补派答复：用户的选择、拟补内容，以及答复后写回的补派状态。
+export interface GapClaim {
+  ask: string;
+  // 答复首行，用于记录用户放弃时的原话。
+  answer: string;
+  // 用户要求继续补派；`false` 表示放弃。
+  fill: boolean;
+  why: string;
+  items: WrapUpPendingItem[];
+  // 只清除待确认状态，已补轮次保持原值。
+  kept: WrapUpState;
+}
+
 export class WrapUpService {
   private static instance: WrapUpService | null = null;
 
@@ -158,7 +172,7 @@ export class WrapUpService {
   }
 
   /**
-   * 登记一轮待确认的补派：不建派单、不改派单状态，用户选「补派」后由 {@link answerGapAsk} 下发。
+   * 登记一轮待确认的补派：不建派单、不改派单状态，用户选「补派」后由 {@link landGapAsk} 下发。
    * 问句如实写明已补轮次。
    */
   private askRound(
@@ -245,41 +259,48 @@ export class WrapUpService {
   }
 
   /**
-   * 用户答复了收尾补派的确认问题：选「补派」按原拟订内容下发一轮，其余按放弃处理并写总结。
-   * 这条答复只决定是否补派，不写下一步、不重开派单，由本模块认领，`AnswerService` 不再转发。
-   * @returns 认领并处理了这条答复时为 true；不是收尾补派的待确认问题时为 false。
+   * 认领收尾补派答复。本方法只读取状态；不是补派确认答复时返回 `null`。
+   * 调用方应先将结论写入答复行，再执行 {@link landGapAsk}，否则答复会停留在“已作答、无结论”状态，下一轮重新进入判定。
    */
-  answerGapAsk(root: string, askId: string, input: { choice?: string; text?: string }): boolean {
+  claimGapAsk(root: string, askId: string, input: { choice?: string; text?: string }): GapClaim | null {
     const state = WrapUpStateModel.of().read(root);
     const pending = state.pending;
-    if (!pending || pending.ask !== askId) return false;
+    if (!pending || pending.ask !== askId) return null;
     // 只认第一行：界面提交的是选项原文，命令行可能带补充说明。
     const answer = String(input.choice || input.text || "").split("\n")[0]?.trim() ?? "";
-    const items = pending.items;
-    // 无论选择哪种答复，都只清除待确认：用户确认的补派不计入自动轮次，已补轮次保持原值。
-    const kept: WrapUpState = state.filled_batch
-      ? {filled_batch: state.filled_batch, filled_rounds: state.filled_rounds ?? 1}
-      : {};
-    if (answer === GAP_CHOICES[0] && items.length > 0) {
-      const ids = WrapUpService.of().queueRound(root, items, pending.why);
-      // 答复待确认问题后清除待确认；已补轮次保留，后续缺口仍按轮次上限判定。
-      WrapUpStateModel.of().save(root, kept);
+    return {
+      ask: askId,
+      answer,
+      fill: answer === GAP_CHOICES[0] && pending.items.length > 0,
+      why: pending.why,
+      items: pending.items,
+      // 无论选择哪种答复，都只清除待确认：用户确认的补派不计入自动轮次，已补轮次保持原值。
+      kept: state.filled_batch ? {filled_batch: state.filled_batch, filled_rounds: state.filled_rounds ?? 1} : {},
+    };
+  }
+
+  /**
+   * 执行已认领的补派答复：确认补派时按原计划下发一轮，否则按放弃处理并生成总结。
+   * 调用前必须已写入答复结论，避免进程中断后落地流程重新判定。
+   */
+  landGapAsk(root: string, claim: GapClaim): void {
+    WrapUpStateModel.of().save(root, claim.kept);
+    if (claim.fill) {
+      const ids = WrapUpService.of().queueRound(root, claim.items, claim.why);
       LedgerModel.of().recordEvent(root, "wrapup_gap_confirmed", {
-        ask: askId,
+        ask: claim.ask,
         directives: ids,
         count: ids.length,
-        why: pending.why
+        why: claim.why,
       });
-      return true;
+      return;
     }
-    WrapUpStateModel.of().save(root, kept);
-    LedgerModel.of().recordEvent(root, "wrapup_gap_declined", {ask: askId, answer});
-    // 用户决定不补派，这一轮就此收尾；总结在后台写，答复接口先返回。
+    LedgerModel.of().recordEvent(root, "wrapup_gap_declined", {ask: claim.ask, answer: claim.answer});
+    // 用户选择不补派后结束本轮；总结在后台生成，答复接口先返回。
     void SummaryService.of().summarizeRun(root, () => {
     }).catch((err) => {
       LedgerModel.of().recordEvent(root, "wrapup_summary_failed", {error: TextUtils.errText(err)});
     });
-    return true;
   }
 
   /**

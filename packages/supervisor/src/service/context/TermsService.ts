@@ -4,6 +4,11 @@
  * 未知事件、指令、状态回退到“其他事件”/“其他指令”/“未知状态”，不回退到英文枚举。
  */
 
+// 监工发给工作进程的发言会在气泡正文前添加此前缀。收件人已由气泡位置和动作标签表达，前缀只用于
+// 将正文改为转述语气；看板展示和追加记录匹配前都需要先移除该前缀。
+export const RELAY_PREFIX = "已转告工作进程：";
+
+
 // 事件名 -> 标签；分类标签与消息正文共用。
 export const EVENT_ZH: Readonly<Record<string, string>> = Object.freeze({
   dispatch_open: "派发任务",

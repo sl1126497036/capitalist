@@ -22,6 +22,7 @@ import {MessageRenderService} from "./MessageRenderService";
 import type {WorkerLogResult, WorkerLogStep} from "../../worker/WorkerLogService";
 import {SourcesService, LIMITS as SOURCES_LIMITS} from "./SourcesService";
 import {ThreadStateService} from "../thread/ThreadStateService";
+import {RELAY_PREFIX} from "../../context/TermsService";
 import {IdentityService, PROC_SEGMENTS, type ProcNoScope, type ProcSegment} from "./IdentityService";
 import {statSync} from "node:fs";
 
@@ -89,6 +90,14 @@ export const batchKeyOf = (r: { batch_id?: unknown; batch_seq?: unknown }): stri
   return batch && Number.isFinite(seq) && seq > 0 ? `${batch}|${Math.trunc(seq)}` : "";
 };
 
+// 同一次追加的匹配键，由目标派单和批次键组成。结构记录与插话气泡来自同一次追加，且都携带
+// 目标派单和批次，可直接按键匹配，无需比较正文；缺少目标派单时返回空串，由调用方改用正文匹配。
+export const amendKeyOf = (target: unknown, batchId: unknown, batchSeq: unknown): string => {
+  const t = String(target ?? "").trim();
+  if (!t) return "";
+  return `${t}|${batchKeyOf({batch_id: batchId, batch_seq: batchSeq})}`;
+};
+
 // 工作进程视图块：占位说明、工具行、思考、输出与引擎记录共用的时间轴。
 interface WorkerView {
   worker: WorkerRecord;
@@ -122,6 +131,9 @@ export class ThreadMessageProjection {
   private readonly segSeq = new Map<string, number>();
   // 流式日志的工具行只从日志步骤投影；为真时记录中的 tool 事件不再重复显示。
   private streamTools = false;
+  // 本会话待展示的追加要求：分别保存匹配键和正文键，用于结构记录去重。
+  private readonly amendCards = new Set<string>();
+  private readonly amendBodies: string[] = [];
 
   /**
    * 选出会话对应的进程。依次按进程 id、会话键、派生链尾号、同分片最近进程匹配。
@@ -147,6 +159,8 @@ export class ThreadMessageProjection {
   /** 投影出这条会话的消息，按时间重排后交给出口改写。 */
   build(): { messages: ThreadMessage[]; total: number; next_since: number } {
     const related = this.relatedDispatches();
+    // 先收集待展示的追加要求；事件卡去重依赖该集合，收集顺序与卡片推送顺序无关。
+    this.collectAmendCards();
     this.pushDispatchCards(related);
     this.pushSupersedeNotices(related);
     this.pushWorkerViewCards();
@@ -610,6 +624,8 @@ export class ThreadMessageProjection {
       }
       if (name === "dispatch_open") continue;
       if (this.reportEchoed(e, reported, reportedIds)) continue;
+      // 同一次追加已有插话气泡时，不再单独展示结构记录。
+      if (this.amendEchoed(e)) continue;
       this.pushVerdictEvent(e, name);
     }
   }
@@ -652,6 +668,17 @@ export class ThreadMessageProjection {
     const note = TextUtils.bodyKey(e.note ?? e.text ?? "");
     if (note.length < 30) return false;
     return reported.some((b) => b.length >= 30 && (b.startsWith(note) || note.startsWith(b)));
+  }
+
+  // 同一次追加已有插话气泡时，不再展示结构记录。先按目标派单和批次键匹配：
+  // 转告前缀、附件行和 300 字截断都不影响匹配；旧记录缺少批次字段时，改用正文前缀比较。
+  // 事件正文截断为 300 字（见 AmendAction），长度只会短于气泡，单向比较即可。
+  private amendEchoed(e: Record<string, unknown>): boolean {
+    if (String(e.event ?? e.kind ?? "") !== "directive_amended") return false;
+    const key = amendKeyOf(e.dispatch, e.batch_id, e.batch_seq);
+    if (key && this.amendCards.has(key)) return true;
+    const body = TextUtils.bodyKey(e.text ?? "");
+    return body.length >= 8 && this.amendBodies.some((b) => b.startsWith(body));
   }
 
   // 裁决卡：身份与监工事件流同源，自带消息号优先，可引用事件补号，其余按过程块。
@@ -779,13 +806,34 @@ export class ThreadMessageProjection {
     return "待补投递";
   }
 
+  // 收集本会话待展示的追加要求。结构记录和插话气泡来自同一次追加，同时展示会形成两条记录。
+  // 去重需要判断气泡是否属于当前会话，因此使用与 pushDirectiveCards 相同的归属条件预先收集，不依赖推送顺序。
+  private collectAmendCards(): void {
+    for (const r of this.ctx.directives) {
+      if (this.actionOf(r) !== "amend") continue;
+      if (!this.directiveShown(r)) continue;
+      if (String(r.text ?? "").trim()) this.amendBodies.push(TextUtils.bodyKey(r.text));
+      const key = amendKeyOf(r.target, r.batch_id, r.batch_seq);
+      if (key) this.amendCards.add(key);
+    }
+  }
+
+  // 判断插话是否归属本会话：分片、会话 id 或目标派单派生链任一匹配即可；均不匹配时不展示。
+  private directiveShown(r: { thread?: unknown; shard?: unknown; target?: unknown; lineage?: unknown }): boolean {
+    const keys = this.directiveKeys(r);
+    if (keys.size === 0) return false;
+    return keys.has(this.threadId) || keys.has(this.wantKey) || keys.has(this.tid);
+  }
+
+  // 动作取自记录自身字段；早期记录未写入该字段时，按批次回查同批监工指令卡。
+  private actionOf(r: { action?: unknown; batch_id?: unknown; batch_seq?: unknown }): string {
+    return String(r.action ?? "") || this.ctx.batchActions.get(batchKeyOf(r)) || "";
+  }
+
   // 插话气泡：收件人为工作进程、且确实送达的发言改写为转告表述，用户发言与未送达的保留原文。
   private pushDirectiveCards(): void {
     for (const r of this.ctx.directives) {
-      const keys = this.directiveKeys(r);
-      // 归属无法确定且无匹配项的记录不显示。
-      if (keys.size === 0) continue;
-      if (!keys.has(this.threadId) && !keys.has(this.wantKey) && !keys.has(this.tid)) continue;
+      if (!this.directiveShown(r)) continue;
       const took = r.consumed === true ? String((r as { consumed_by?: unknown }).consumed_by ?? "").trim() : "";
       const tookNo = took ? this.ctx.nos.get(took) ?? "" : "";
       // 收件人为工作进程的发言是调度指令，不直接展示，界面改为转告表述。
@@ -803,7 +851,7 @@ export class ThreadMessageProjection {
       // 技能名单随发送时落盘，气泡按所选名单出标签；正文里的技能行不参与展示。
       const skills = Array.isArray(r.skills) ? r.skills.map((s) => String(s)).filter(Boolean) : [];
       // 动作取自记录自身的字段；早期记录未写入该字段，按批次回查同一批监工指令卡。
-      const action = String(r.action ?? "") || this.ctx.batchActions.get(batchKeyOf(r)) || "";
+      const action = this.actionOf(r);
       // 缺号的旧记录按过程块处理：归属取所指向的派单，取不到时归监工面板。
       let id = dirMsgId;
       if (!id) {
@@ -824,7 +872,7 @@ export class ThreadMessageProjection {
          * 仍写“已转告工作进程”，会让读者以为工作进程收到了答复，实际上没有；未送达的插话按原文显示，
          * 未送达由状态码说明。
          */
-        text: toWorker && delivery !== "bad" ? `已转告工作进程：${body}` : body,
+        text: toWorker && delivery !== "bad" ? `${RELAY_PREFIX}${body}` : body,
         tool: "",
         cmd: "",
         status: this.deliveryLabel(r),
@@ -839,26 +887,6 @@ export class ThreadMessageProjection {
     }
   }
 
-  // 去重与增量的正文归一：去掉附件行与全部空白，只比内容。
-  // 同一句话既在派单正文里又在插话里时只留插话。
-  // 只处理“派单 X 追加内容”一种情形，正文太短不判，避免将正常事件卡误删。
-  private static dropEchoedAmends(msgs: ThreadMessage[]): ThreadMessage[] {
-    const saidBodies = msgs
-      .filter((m) => (m.role === "user" || m.role === "supervisor") && m.kind === "say")
-      .map((m) => TextUtils.bodyKey(m.text))
-      .filter((s) => s.length > 0);
-    return msgs.filter((m) => {
-      if (m.kind !== "verdict") return true;
-      const text = String(m.text ?? "");
-      if (!/^派单 \S+ 追加内容/.test(text)) return true;
-      const body = TextUtils.bodyKey(
-        text.replace(/^派单 \S+ 追加内容(?:（未给出正文）)?[：:]?/, ""),
-      );
-      if (body.length < 8) return true;
-      return !saidBodies.some((saidBody) => saidBody.startsWith(body));
-    });
-  }
-
   // 收尾：排序、去重、筛空、按游标取增量、截断上限，再统一过一遍出口改写。
   private static finalize(
     ctx: ThreadContext,
@@ -869,7 +897,7 @@ export class ThreadMessageProjection {
     // 时间取真实事件时刻；同一毫秒的片段按生成顺序排列，不用正文比较决定先后。
     const order = new Map(msgs.map((m, i) => [m, i] as const));
     msgs.sort((a, b) => SourcesService.of().atTs(a.at) - SourcesService.of().atTs(b.at) || (order.get(a) ?? 0) - (order.get(b) ?? 0));
-    const nonEmpty = ThreadMessageProjection.dropEchoedAmends(msgs).filter((m) => m.text.trim() !== "");
+    const nonEmpty = msgs.filter((m) => m.text.trim() !== "");
     const total = nonEmpty.length;
     const sinceTs = opts.since !== undefined && Number.isFinite(opts.since) && opts.since > 0 ? opts.since : 0;
     // 消息时间全部取自事件，可直接按游标取增量；工具行还看结果时刻，结果晚到也能补发。

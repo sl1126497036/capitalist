@@ -10,6 +10,7 @@ import {HeartbeatPhase} from "./HeartbeatPhase";
 import {BoardReloadPhase} from "./BoardReloadPhase";
 import {StopPhase} from "./StopPhase";
 import {StatePhase} from "./StatePhase";
+import {LandingPhase} from "./LandingPhase";
 import {StandbyPhase} from "./StandbyPhase";
 import {TickMetaPhase} from "./TickMetaPhase";
 import {PolicyPhase} from "./PolicyPhase";
@@ -27,6 +28,8 @@ const TICK_PHASES: readonly TickPhase[] = [
   BoardReloadPhase.entry,
   StopPhase.entry,
   StatePhase.entry,
+  // 答复落地排在待命阶段之前：待命阶段会结束本轮，其后的阶段不再执行。
+  LandingPhase.entry,
   StandbyPhase.entry,
   TickMetaPhase.entry,
   PolicyPhase.entry,

@@ -88,6 +88,7 @@ export class AsksApi {
     if (typeof body.text === "string") input.text = body.text;
     BoardHttp.of().sendJson(ctx, AnswerService.of().answerQuestion(ctx.opts.root, id, input));
   }
+
 }
 
 

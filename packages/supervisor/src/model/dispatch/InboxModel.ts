@@ -4,6 +4,9 @@ import {readdirSync, readFileSync} from "node:fs";
 
 
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
+import {AskScopeRules} from "../../domain/ask/AskScopeRules";
+import {MsgIdModel, SUPERVISOR_NO} from "../message/MsgIdModel";
+import {TasksModel} from "../record/TasksModel";
 import {inbox as inboxLoc} from "../record/PathLayoutModel";
 
 
@@ -28,12 +31,29 @@ export const INBOX_STATUS = Object.freeze({
 type InboxStatus = (typeof INBOX_STATUS)[keyof typeof INBOX_STATUS];
 
 
+/**
+ * 提问前复核的状态。
+ *
+ * 无归属问题登记后先挂起，监工确认仍需提问后再展示给用户；关联派单或分片的问题属于运行中的执行对象，不适用过期复核。
+ */
+export const INBOX_GATE = Object.freeze({
+  pending: "pending",
+  passed: "passed",
+} as const);
+
+
 // 一条通过校验的裁决记录。字段保持原样，只用类型收窄。
 export interface InboxRecord extends Record<string, unknown> {
   id: string;
   type: "ask" | "answer";
   status: InboxStatus;
   text: string;
+  // 提问前复核的状态；缺失表示尚未复核，旧记录与带归属的问题都没有该字段。
+  gate?: "pending" | "passed";
+  // 复核时间。
+  gate_at?: string;
+  // 供判定层使用的提问背景：复核时生成并落库，后续直接读取，不重复生成。
+  background?: string;
   /**
    * 提问方式：自由作答、单选、确认。默认按自由作答处理（兼容旧记录）。
    * 界面据此选择弹窗形态，不从正文推断。
@@ -124,7 +144,15 @@ export interface InboxRead {
 // 允许的 `type` / `status` 取值。校验与提示共用这两处定义。
 const TYPES = new Set(["ask", "answer"]);
 
-const STATUSES: ReadonlySet<string> = new Set([INBOX_STATUS.open, INBOX_STATUS.answered]);
+/*
+ * 问题行允许的状态取值。`superseded` 是本模块写入的关闭标记，读取方必须识别；
+ * 否则已关闭的问题会被当成畸形记录，关闭原因和时间也无法读取。
+ */
+const STATUSES: ReadonlySet<string> = new Set([
+  INBOX_STATUS.open,
+  INBOX_STATUS.answered,
+  INBOX_STATUS.superseded,
+]);
 
 export class InboxModel {
   private static instance: InboxModel | null = null;
@@ -279,7 +307,12 @@ export class InboxModel {
    * @returns 问题 id，供裁决方记录与本条问题的对应关系。
    */
   appendAsk(root: string, input: AskInput): string {
-    const id = `Q${Math.floor(Date.now() / 1000) % 100000}-${Math.random().toString(36).slice(2, 6)}`;
+    /*
+     * 编号规则与消息一致：任务号取自派单；监工发起的无归属提问记 `S0`。
+     * 旧格式 `Q+秒数+随机后缀` 无法体现归属，也不能按任务检索。
+     */
+    const taskNo = input.dispatch ? TasksModel.of().taskNoOfDispatchId(input.dispatch) : 0;
+    const id = MsgIdModel.of().askId(taskNo > 0 ? taskNo : SUPERVISOR_NO);
     /*
      * 单选至少两项：不足两项的选项无法校验答复，留着会让整条问题被判为畸形记录丢弃，
      * 问题消失、派单却仍在等问题。统一在此归一为自由作答，调用方不必各自判断。
@@ -290,7 +323,7 @@ export class InboxModel {
     JsonFileUtils.of().appendJsonl(inboxLoc.qa(root), {
       type: "ask",
       status: INBOX_STATUS.open,
-      // id 加随机后缀，使同一秒内连续登记不重复。
+      // 同一毫秒内连续登记时追加序号，保证编号不重复。
       id,
       at: new Date().toISOString(),
       at_ts: Date.now() / 1000,
@@ -305,6 +338,10 @@ export class InboxModel {
       ...(input.by ? {by: input.by} : {}),
       ...(input.to ? {to: input.to} : {}),
       ...(input.waitRound ? {wait_round: Math.trunc(input.waitRound)} : {}),
+      // 无归属问题先复核，再展示给用户；归属判断统一使用 AskScopeRules。
+      ...(AskScopeRules.of().isStandalone({dispatch: input.dispatch ?? "", shard: input.shard ?? ""})
+        ? {gate: INBOX_GATE.pending}
+        : {}),
     });
     return id;
   }
@@ -379,17 +416,23 @@ export class InboxModel {
     return true;
   }
 
-  // 关闭挂在该派单下、尚未裁决的问题，返回关闭条数。派单已终结，问题不再需要回答；留着会让用户
-  // 识别到一条指向已终结派单的询问，答复该询问仍会沿“答复后恢复执行”的路径把该派单重新拉起。
-  closeAsksFor(root: string, dispatch: string, reason: string): number {
-    const target = String(dispatch ?? "").trim();
-    if (!target) return 0;
+  /**
+   * 关闭尚未裁决的问题：`scope.dispatch` 匹配指定派单下的全部问题，`scope.ask` 匹配一个或一组编号。
+   * 未关闭的问题会在界面反复弹出，并沿“答复后恢复执行”路径重新拉起已结束的派单。
+   */
+  closeAsks(root: string, scope: { dispatch?: string; ask?: string | readonly string[] }, reason: string): number {
+    const dispatch = String(scope.dispatch ?? "").trim();
+    const askIds = new Set(
+      (typeof scope.ask === "string" ? [scope.ask] : scope.ask ?? []).map((x) => String(x).trim()).filter(Boolean),
+    );
+    if (!dispatch && askIds.size === 0) return 0;
     const file = inboxLoc.qa(root);
     const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
     let closed = 0;
     for (const r of rows) {
       if (r.type !== "ask" || r.status !== INBOX_STATUS.open) continue;
-      if (String(r.dispatch ?? "") !== target) continue;
+      if (dispatch && String(r.dispatch ?? "") !== dispatch) continue;
+      if (askIds.size > 0 && !askIds.has(String(r.id ?? ""))) continue;
       r.status = INBOX_STATUS.superseded;
       r.closed_at = new Date().toISOString();
       r.closed_reason = String(reason ?? "").slice(0, 200);
@@ -397,6 +440,23 @@ export class InboxModel {
     }
     if (closed > 0) JsonFileUtils.of().writeJsonl(file, rows);
     return closed;
+  }
+
+  /**
+   * 记录提问前复核通过：将 `gate` 置为 `passed`，并落库提问背景，后续直接读取。
+   * 复核判定过期时不调用本方法，由调用方关闭问题。
+   */
+  markAskGate(root: string, id: string, background: string): boolean {
+    const file = inboxLoc.qa(root);
+    const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(file);
+    const hit = rows.find((r) => r.type === "ask" && r.id === id);
+    if (!hit) return false;
+    hit.gate = INBOX_GATE.passed;
+    hit.gate_at = new Date().toISOString();
+    const text = String(background ?? "").trim().slice(0, 300);
+    if (text) hit.background = text;
+    JsonFileUtils.of().writeJsonl(file, rows);
+    return true;
   }
 
   // 作废挂在该派单下、尚未落地的答复，返回作废条数。派单终结后该派单下的答复已无处送达；留着会在下一轮

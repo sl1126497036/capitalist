@@ -1,6 +1,8 @@
 /**
  * 消息编号：发送方 + 接收方 + 毫秒时间戳，天然携带顺序。全系统一套，落盘不带 `#`。
  *
+ * 提问编号采用同一形态，段位为 `Q`：`归属任务号-Q-毫秒`；无归属时使用 `S0`。
+ *
  * 旧段 `W` / `S` / `SP` 只保留解析，不再生成：旧记录照常显示，不做数据迁移。
  */
 import {IdMapModel} from "../record/IdMapModel";
@@ -48,6 +50,10 @@ export const USER_MSG_DIRECTIONS: readonly MsgDirection[] = ["U2W", "U2S"];
 
 // 监工面板全局消息的单号占位。
 export const SUPERVISOR_NO = "S0";
+
+
+// 提问编号的段位。提问不是两方之间的消息，段位固定为 `Q`，与过程号的 `proc` 一样单独解析。
+export const ASK_SEG = "Q";
 
 
 /**
@@ -117,9 +123,20 @@ export class MsgIdModel {
    * 时间戳取消息创建时刻而非完成时刻：追加写入的取落盘时间 `at`；工作进程的输出块与思考块取块首行日志的 `__timestamp`。
    * 历史行时间不变，重建得到同一个编号。
    */
-  // 编号拼装：`任务号-方向-毫秒`，同一毫秒从第二条起追加后缀 `-序号`。
-  private composeMsgId(taskNo: string | number, dir: MsgDirection, ms: number, seq: number): string {
-    return `${taskNo}-${dir}-${seq > 0 ? `${ms}-${seq}` : ms}`;
+  // 编号拼装：`任务号-段-毫秒`，同一毫秒从第二条起追加后缀 `-序号`。
+  private composeMsgId(taskNo: string | number, seg: string, ms: number, seq: number): string {
+    return `${taskNo}-${seg}-${seq > 0 ? `${ms}-${seq}` : ms}`;
+  }
+
+  // 毫秒时间戳与同毫秒序号。写入路径的计数器只在这里推进。
+  private stampOf(now: number): { ms: number; seq: number } {
+    const ms = Math.max(0, Math.trunc(now));
+    if (ms === state.lastMs) state.lastSeq += 1;
+    else {
+      state.lastMs = ms;
+      state.lastSeq = 0;
+    }
+    return {ms, seq: state.lastSeq};
   }
 
   /**
@@ -130,13 +147,19 @@ export class MsgIdModel {
    * @param now 毫秒时间戳，默认系统时间；传入固定值可使编号可重现。
    */
   msgId(taskNo: string | number, dir: MsgDirection, now = Date.now()): string {
-    const ms = Math.max(0, Math.trunc(now));
-    if (ms === state.lastMs) state.lastSeq += 1;
-    else {
-      state.lastMs = ms;
-      state.lastSeq = 0;
-    }
-    return MsgIdModel.of().composeMsgId(taskNo, dir, ms, state.lastSeq);
+    const {ms, seq} = MsgIdModel.of().stampOf(now);
+    return MsgIdModel.of().composeMsgId(taskNo, dir, ms, seq);
+  }
+
+  /**
+   * 生成提问编号：`归属任务号-Q-毫秒`。
+   *
+   * 提问没有收发方向，段位固定为 `Q`；监工发起的无归属提问传 {@link SUPERVISOR_NO}。
+   * 编号形态与消息一致，同一毫秒冲突时追加序号，可按相同规则解析归属任务号。
+   */
+  askId(taskNo: string | number, now = Date.now()): string {
+    const {ms, seq} = MsgIdModel.of().stampOf(now);
+    return MsgIdModel.of().composeMsgId(taskNo, ASK_SEG, ms, seq);
   }
 
   /**

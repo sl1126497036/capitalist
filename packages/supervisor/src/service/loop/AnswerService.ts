@@ -3,7 +3,7 @@
 // 监工自身的答复（CLI、受理工作进程提问）是指令，写入即送达，不进判定。
 
 import {DispatchPatchModel} from "../../model/dispatch/DispatchPatchModel";
-import {InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
+import {InboxModel, INBOX_STATUS, type InboxRecord} from "../../model/dispatch/InboxModel";
 import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
@@ -18,7 +18,7 @@ import {WrapUpService} from "./WrapUpService";
 import {WORKER_STATUS, WorkersModel} from "../../model/record/WorkersModel";
 import {ANSWER_OUTCOME, AskAnswerRules, type AnswerOutcome, type PendingAnswer} from "../../domain/ask/AskAnswerRules";
 import {REOPEN_GRANT, ReopenRules, type ReopenGrant, type ReopenRefusal} from "../../domain/dispatch/ReopenRules";
-import {TriageService, type AnswerVerdict} from "../judge/TriageService";
+import {TriageService, type AnswerJudgementInput, type AnswerVerdict} from "../judge/TriageService";
 
 
 // 仍在执行的派单状态。其余状态视为已结束，答复需要重开一条派单才能生效。
@@ -28,6 +28,10 @@ const LIVE_STATUS: ReadonlySet<string> = new Set([
   DISPATCH_STATUS.reported,
   DISPATCH_STATUS.review,
 ]);
+
+// 单条答复判定的总时长上限。判定通道自身的超时只能发现长时间无输出的调用，无法覆盖输出中途停滞；
+// 答复落地串行执行，任一调用不返回都会阻塞后续答复，因此另设总超时。
+const JUDGE_TIMEOUT_MS = 120_000;
 
 
 // 一条答复与其结论：判定给出结论后，执行只依赖该答复及其结论。
@@ -176,12 +180,16 @@ export class AnswerService {
     );
   }
 
-  // 答复一条问题。用户答复只落盘，结论由 {@link applyPending} 在调度轮次里给出；监工的答复是指令，
+  // 答复一条问题。用户答复只落盘，结论由 {@link applyPending} 在落地阶段给出；监工的答复是指令，
   // 直接送达并当场给出结果——该答复无需解析。
   // 返回值：是否写入、失败原因、答复送达的派单（用户答复尚未落地时为空）、重置的分片。
   answerQuestion(root: string, id: string, input: AnswerInput): AnswerResult {
     const ask = AnswerService.of().findAsk(root, id);
     if (!ask) return {ok: false, why: `未找到问题 ${id}`, resumed: "", reset: ""};
+    // 已关闭的问题不再接受答复：所属派单或批次已经结束，答复没有投递对象。判定期间重复提交的答复除外，此时问题仍为 answered 状态。
+    if (String(ask.status) === INBOX_STATUS.superseded) {
+      return {ok: false, why: `问题已关闭，不再接受答复：${id}`, resumed: "", reset: ""};
+    }
     const {text, why} = AnswerService.of().composeAnswer(ask, input);
     if (!text) return {ok: false, why, resumed: "", reset: ""};
 
@@ -189,11 +197,24 @@ export class AnswerService {
     const res = InboxModel.of().answerAsk(root, ask.id, text, {by, choice: String(input.choice ?? "")});
     if (!res.ok) return {ok: false, why: `未找到问题 ${id}`, resumed: "", reset: ""};
 
-    // 收尾补派的确认由 WrapUpService 认领：答复只决定补不补，不写下一步，也不重开派单。
+    // 收尾补派的确认由 WrapUpService 认领：答复只决定是否补派，不写下一步，也不重开派单。
     const gap: { choice?: string; text?: string } = {};
     if (input.choice !== undefined) gap.choice = input.choice;
     if (input.text !== undefined) gap.text = input.text;
-    if (WrapUpService.of().answerGapAsk(root, ask.id, gap)) {
+    const claim = WrapUpService.of().claimGapAsk(root, ask.id, gap);
+    if (claim) {
+      /*
+       * 认领后立即写入答复结论，再下发补派。缺少这一步，答复会停留在“已作答、无结论”状态，
+       * 下一轮按普通答复重新判定，并可能再次生成补派问题。
+       */
+      const marked = InboxModel.of().markAnswerOutcome(
+        root,
+        ask.id,
+        claim.fill ? ANSWER_OUTCOME.instruct : ANSWER_OUTCOME.discard,
+        text,
+      );
+      if (!marked) return {ok: false, why: "答复未能落盘，请重试", resumed: "", reset: ""};
+      WrapUpService.of().landGapAsk(root, claim);
       AskHoldService.of().release(root, ask.id);
       LedgerModel.of().recordEvent(root, "ask_answered", {ask: ask.id, text: text.slice(0, 200), by});
       return {ok: true, why: "", resumed: "", reset: ""};
@@ -289,24 +310,15 @@ export class AnswerService {
     return run;
   }
 
-  // 一条答复的落地：定结论、写结论、执行。
+  // 一条答复的落地：核对归属、定结论、写结论、执行。
   private async applyOne(root: string, item: PendingAnswer, out: (s: string) => void): Promise<void> {
-    const rows = InboxModel.of().readInbox(root).rows;
-    const ask = rows.find((r) => r.type === "ask" && String(r.id) === item.qid);
-    if (!ask) return;
-    const target = String(ask.dispatch ?? "");
-    const d = target ? DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === target) : undefined;
-    const verdict = await TriageService.of().judgeAnswer({
-      root,
-      question: String(ask.text ?? ""),
-      kind: String(ask.kind ?? "question"),
-      options: Array.isArray(ask.options) ? ask.options.map((x) => String(x)) : [],
-      answer: item.text,
-      choice: item.choice,
-      dispatch: target,
-      dispatchState: String(d?.status ?? ""),
-      workerAlive: target ? AnswerService.of().workerAlive(root, target) : false,
-    });
+    const located = AnswerService.of().locateAnswer(root, item);
+    if ("refusal" in located) {
+      AnswerService.of().drop(root, item, located.refusal, out);
+      return;
+    }
+    const {ask, target, dispatch} = located;
+    const verdict = await AnswerService.of().judgeWithin(root, ask, item, dispatch);
     if (verdict.fallback) {
       LedgerModel.of().recordEvent(root, "answer_fallback", {
         ask: item.qid,
@@ -346,6 +358,87 @@ export class AnswerService {
       fallback: verdict.fallback === true,
     });
     AnswerService.of().land(root, {ask, item, outcome, verdict}, out);
+  }
+
+  /**
+   * 核对答复归属：依次检查问题记录、问题状态和所属派单。归属核对必须先于判定；
+   * 答复已无投递对象时，判定结论缺少依据，还可能生成新的追问。
+   */
+  private locateAnswer(
+    root: string,
+    item: PendingAnswer,
+  ): { ask: InboxRecord; target: string; dispatch: Dispatch | undefined } | { refusal: { reason: string; dispatch: string } } {
+    const ask = InboxModel.of().readInbox(root).rows.find((r) => r.type === "ask" && String(r.id) === item.qid);
+    if (!ask) return {refusal: {reason: "ask_missing", dispatch: ""}};
+    const target = String(ask.dispatch ?? "");
+    // 问题已关闭（派单终结、任务清空或历史失效），不再接受答复。
+    if (String(ask.status) === INBOX_STATUS.superseded) return {refusal: {reason: "ask_closed", dispatch: target}};
+    const dispatch = target ? DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === target) : undefined;
+    // 派单已清空或归档，答复没有投递对象。
+    if (target && !dispatch) return {refusal: {reason: "dispatch_missing", dispatch: target}};
+    return {ask, target, dispatch};
+  }
+
+  /**
+   * 判定单条答复并限制总耗时。超时后按判定不可用进入兜底路径：优先将答复作为指令送达，
+   * 避免落地流程一直等待。
+   */
+  private async judgeWithin(
+    root: string,
+    ask: InboxRecord,
+    item: PendingAnswer,
+    dispatch: Dispatch | undefined,
+  ): Promise<AnswerVerdict> {
+    const target = String(ask.dispatch ?? "");
+    const input: AnswerJudgementInput = {
+      root,
+      question: String(ask.text ?? ""),
+      kind: String(ask.kind ?? "question"),
+      options: Array.isArray(ask.options) ? ask.options.map((x) => String(x)) : [],
+      answer: item.text,
+      choice: item.choice,
+      dispatch: target,
+      dispatchState: String(dispatch?.status ?? ""),
+      workerAlive: target ? AnswerService.of().workerAlive(root, target) : false,
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<AnswerVerdict>((resolve) => {
+      timer = setTimeout(() => {
+        resolve({outcome: null, why: "", fallback: true, error: `判定超时（${JUDGE_TIMEOUT_MS / 1000} 秒）`});
+      }, JUDGE_TIMEOUT_MS);
+      timer.unref();
+    });
+    try {
+      return await Promise.race([TriageService.of().judgeAnswer(input), expired]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // 作废无投递对象的答复：写入结论、解除挂起并记录原因，避免后续落地流程重复处理。
+  private drop(
+    root: string,
+    item: PendingAnswer,
+    refusal: { reason: string; dispatch: string },
+    out: (s: string) => void,
+  ): void {
+    if (!InboxModel.of().markAnswerOutcome(root, item.qid, ANSWER_OUTCOME.discard, item.text)) return;
+    AskHoldService.of().release(root, item.qid);
+    LedgerModel.of().recordEvent(root, "answer_dropped", {
+      ask: item.qid,
+      dispatch: refusal.dispatch,
+      reason: refusal.reason,
+      by: item.by,
+    });
+    out(`[监工] 答复（问${item.qid}）不再处理：${AnswerService.of().dropReasonText(refusal.reason)}`);
+  }
+
+  // 作废原因的中文说明；未知原因原样返回，便于识别新增分支。
+  private dropReasonText(reason: string): string {
+    if (reason === "ask_missing") return "问题已不在收件箱";
+    if (reason === "ask_closed") return "问题已关闭";
+    if (reason === "dispatch_missing") return "所属派单已不在记录中";
+    return reason;
   }
 
   // 结论归一：追问到上限、或模型未产出结论时，按指令送达——答复必须归入一种结论。
