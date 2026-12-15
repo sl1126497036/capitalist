@@ -13,6 +13,9 @@ const MEMORY_NOTE_MAX = LIMITS.memoryNoteMax;
 const MEMORY_TTL_DAYS = LIMITS.memoryTtlDays;
 const DAY = LIMITS.dayMs;
 const {ClearByBucketService} = require("../dist/service/board/thread/ClearByBucketService.js");
+const {TurnDispatchService} = require("../dist/service/board/chat/TurnDispatchService.js");
+const {ChatSettleService} = require("../dist/service/board/chat/ChatSettleService.js");
+const {ParseReplyService} = require("../dist/service/channel/ParseReplyService.js");
 
 function sandbox(name = "capitalist-mem-") {
   const root = mkdtempSync(join(tmpdir(), name));
@@ -199,4 +202,76 @@ test("与任务记录解耦：清空任务后记忆文件与条目数不变", ()
     MemoryModel.of().memorySnapshot(root).entries.map((e) => e.note).sort(),
     snapshotBefore.entries.map((e) => e.note).sort(),
   );
+});
+
+test("长期习惯不按卡点 TTL 淘汰", () => {
+  const root = sandbox("capitalist-mem-habit-ttl-");
+  const old = new Date(Date.now() - (MEMORY_TTL_DAYS + 1) * DAY).toISOString();
+  writeFileSync(
+    MemoryModel.of().memoryPath(root),
+    JSON.stringify({
+      at: old,
+      entries: [
+        {
+          id: "old-habit",
+          kind: "habit",
+          keys: ["定向测试"],
+          note: "改代码只运行定向测试，不全量回归",
+          count: 1,
+          first_at: old,
+          last_at: old,
+          last_dispatch: "",
+        },
+      ],
+    }),
+    "utf8",
+  );
+
+  const entries = MemoryModel.of().loadMemories(root);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].kind, "habit");
+});
+
+test("通用习惯不依赖当前任务关键词，卡点仍按相关性注入", () => {
+  const root = sandbox("capitalist-mem-habit-inject-");
+  MemoryModel.of().addMemory(root, "改代码只运行定向测试，不全量回归", "habit");
+  MemoryModel.of().rememberLesson(root, "派单附件误带：从会话历史里挑了旧截图", "D-1");
+
+  const action = "修复登录接口的空指针问题";
+  const injected = MemoryService.of().withLessons(root, action);
+  assert.match(injected, /定向测试/);
+  assert.doesNotMatch(injected, /旧截图/);
+
+  const lines = MemoryService.of().memoryLines(root, "完全无关的任务描述");
+  assert.ok(lines.some((line) => line.includes("定向测试")));
+});
+
+test("remember 动作写入习惯记忆，且不进入未处理派单列表", () => {
+  const root = sandbox("capitalist-mem-remember-action-");
+  const parsed = ParseReplyService.of().parseReply("好的。\nDO: remember 以后只跑定向测试");
+  assert.equal(parsed.acts[0]?.action, "remember");
+
+  const outcome = TurnDispatchService.of().dispatchSupervisorReply(
+    root,
+    {text: "以后改代码只跑定向测试"},
+    {},
+    {acts: [{action: "remember", arg: "改代码只运行定向测试，不全量回归"}]},
+    {id: "U-remember-1", atts: []},
+    [],
+    "",
+  );
+
+  assert.equal(outcome.settleAction, "remember");
+  assert.match(outcome.applied, /已记入习惯记忆/);
+  const entries = MemoryModel.of().loadMemories(root);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].kind, "habit");
+
+  const settled = ChatSettleService.of().settleChat(root, {
+    msg_id: "U-remember-1",
+    verdict: "answered_only",
+    text: "以后不要跑全量测试",
+    action: "remember",
+  });
+  assert.equal(settled.unhandled, false);
 });

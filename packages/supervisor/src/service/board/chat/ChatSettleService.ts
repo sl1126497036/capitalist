@@ -129,6 +129,8 @@ export class ChatSettleService {
     });
 
     if (verdict !== "answered_only") return {unhandled: false, hints: []};
+    // remember 动作已经保存记忆；即使正文包含“不要”等词，也不再记为未处理需求。
+    if (input.action === "remember") return {unhandled: false, hints: []};
 
     const hints = ChatSettleService.of().requirementHints(text);
     if (hints.length === 0) return {unhandled: false, hints: []};
