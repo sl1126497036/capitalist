@@ -19,7 +19,7 @@ import {CTX_WINDOW_PRESETS, Limits} from "../../../model/guard/Limits";
 import {API_CODE, ApiError, DomainError, FUNCTION_CODE} from "../../../kernel/Errors";
 import {UsageService} from "../../usage/UsageService";
 import {WindowConfigService} from "../../context/WindowConfigService";
-import {ViewsService} from "./ViewsService";
+import {SupervisorContextService} from "../../context/SupervisorContextService";
 
 
 export const LIMITS = Object.freeze({
@@ -170,13 +170,41 @@ export class SettingsService {
   }
 
   /**
-   * 某作用域当前使用的模型：`supervisor` 与 `default` 取监工模型，其余按工作进程 id 取。
-   * 取不到时返回空串，由调用方区分“无数值”与“参数错误”。
+   * 上下文窗口校验需要的模型与宿主上报窗口。
+   *
+   * `supervisor` 只取监工对话模型；工作进程 id 取该进程自己的用量模型。`default` 是
+   * 监工和未单独配置的工作进程共用的回退窗口，不绑定单一模型，因此返回空模型并跳过
+   * 单模型窗口上限校验。
+   */
+  private scopeModelContext(
+    root: string,
+    scope: string,
+  ): { model: string; reportedWindow: number | null } {
+    if (scope === "supervisor") {
+      const contextService = SupervisorContextService.of();
+      const record = contextService.readSupervisorContext(root);
+      const model = contextService.supervisorContextModel(root, record);
+      return {
+        model,
+        reportedWindow: contextService.supervisorContextModelWindow(root, record, model),
+      };
+    }
+    if (scope === "default") return {model: "", reportedWindow: null};
+
+    const worker = WorkersModel.of().listWorkers(root).find((x) => String(x.id) === scope);
+    if (!worker) return {model: "", reportedWindow: null};
+    const usage = UsageService.of().workerUsageRow(worker);
+    return {
+      model: String(usage.model ?? ""),
+      reportedWindow: usage.context_window ?? null,
+    };
+  }
+
+  /**
+   * 某作用域当前使用的模型。取不到时返回空串，由调用方区分“无数值”与“参数错误”。
    */
   modelOfScope(root: string, scope: string): string {
-    if (scope === "supervisor" || scope === "default") return String(ViewsService.of().buildSupervisorStatus(root).model ?? "");
-    const w = WorkersModel.of().listWorkers(root).find((x) => String(x.id) === scope);
-    return w ? String(UsageService.of().workerUsageRow(w).model ?? "") : "";
+    return SettingsService.of().scopeModelContext(root, scope).model;
   }
 
   // 各预设的显示文案：300k / 600k / 1M。
@@ -186,15 +214,15 @@ export class SettingsService {
 
   // 某作用域的当前窗口、用户选定值、默认值与模型实际窗口。
   ctxWindowView(root: string, scope: string): CtxWindowView {
-    const model = SettingsService.of().modelOfScope(root, scope);
+    const target = SettingsService.of().scopeModelContext(root, scope);
     return {
       scope,
       window: Limits.of().readCtxWindow(root, scope),
       chosen: Limits.of().readCtxWindowChosen(root, scope),
       default: Limits.of().readCtxWindowChosen(root, "default"),
       presets: CTX_WINDOW_PRESETS,
-      model,
-      real: Limits.of().modelRealWindow(model, null),
+      model: target.model,
+      real: Limits.of().modelRealWindow(target.model, target.reportedWindow),
     };
   }
 
@@ -212,19 +240,25 @@ export class SettingsService {
   } {
     const want = Math.round(Number(input.window));
     if (Number.isNaN(want) || !Limits.of().isCtxWindowPreset(want)) throw new ApiError(API_CODE.bad_request, "只能是 300k / 600k / 1M 三种预设");
-    const model = SettingsService.of().modelOfScope(root, input.scope);
-    const check = Limits.of().ctxWindowSupported(model, null, want);
-    if (!check.supported && !input.force) {
-      throw new DomainError(
-        FUNCTION_CODE.rule_rejected,
-        check.real
-          ? `${model} 的窗口是 ${SettingsService.of().windowText(check.real)}，无法设置为 ${SettingsService.of().windowText(want)}。`
-          : `${model} 无窗口数值，无法确认是否支持 ${SettingsService.of().windowText(want)}。`,
-        {extra: {scope: input.scope, window: want, real: check.real, model}},
-      );
+
+    const target = SettingsService.of().scopeModelContext(root, input.scope);
+    let supported = true;
+    if (input.scope !== "default") {
+      const check = Limits.of().ctxWindowSupported(target.model, target.reportedWindow, want);
+      supported = check.supported;
+      if (!check.supported && !input.force) {
+        throw new DomainError(
+          FUNCTION_CODE.rule_rejected,
+          check.real
+            ? `${target.model} 的窗口是 ${SettingsService.of().windowText(check.real)}，无法设置为 ${SettingsService.of().windowText(want)}。`
+            : `${target.model} 无窗口数值，无法确认是否支持 ${SettingsService.of().windowText(want)}。`,
+          {extra: {scope: input.scope, window: want, real: check.real, model: target.model}},
+        );
+      }
     }
+
     const ok = WindowConfigService.of().writeCtxWindow(root, want, input.scope);
     if (!ok) throw new ApiError(API_CODE.internal, "窗口设置未能写入");
-    return {ok, scope: input.scope, window: want, supported: check.supported};
+    return {ok, scope: input.scope, window: want, supported};
   }
 }

@@ -15,10 +15,11 @@ import {LIMITS as GUARD_LIMITS, Limits} from "../../model/guard/Limits";
 import type {Policy} from "../../model/policy/PolicyModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
-import {WorkersModel} from "../../model/record/WorkersModel";
 import {SupervisorRecordModel} from "../../model/record/SupervisorRecordModel";
+import {WorkersModel} from "../../model/record/WorkersModel";
 import {TextUtils} from "../../kernel/util/TextUtils";
 import {LogScanModel} from "../../model/usage/LogScanModel";
+import {SupervisorModelService} from "../judge/SupervisorModelService";
 import {UsageService} from "../usage/UsageService";
 import {ReloadCompareService} from "./ReloadCompareService";
 import {ReloadContractService, LIMITS as RELOADCONTRACT_LIMITS} from "./ReloadContractService";
@@ -350,44 +351,46 @@ export class SupervisorContextService {
     return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
   }
 
-  // 当前监工对话的模型：`--capitalist-model` 显式配置 > 数值自报模型 > 最近一个工作进程的模型（宿主默认锚点）。
+  /**
+   * 当前监工对话使用的模型。
+   *
+   * 顺序：面板或启动参数显式指定的 `supervisor_model` → 最近一次监工会话上报模型 →
+   * 宿主策略解析出的默认模型。不能回退到工作进程：工作进程模型属于派单执行层，
+   * 回退会让监工上下文窗口的展示和校验错用工作进程模型。
+   */
   supervisorContextModel(root: string, rec: SupervisorContextRecord | null = this.readSupervisorContext(root)): string {
     const configured = String(SupervisorRecordModel.of().loadSupervisor(root)?.supervisor_model ?? "").trim();
     if (configured) return configured;
     if (rec?.model) return rec.model;
-    const rows = WorkersModel.of().listWorkers(root).sort((a, b) =>
-      String(b.started_at ?? "").localeCompare(String(a.started_at ?? "")),
-    );
-    for (const w of rows) {
-      const u = UsageService.of().workerUsageRow(w);
-      if (u.model) return u.model;
-    }
-    return "";
+    return SupervisorModelService.of().supervisorModelEffective(root);
   }
 
   /**
-   * 当前模型的上下文窗口（生效值，经 {@link resolveContextWindow}）。
-   * 取窗口的顺序：监工数值、同模型工作进程数值、默认表；均不可用时返回 0，界面仅显示已用。
-   * 工作进程数值的 `context_window` 已在 usage.ts 校正；`capitalist-ctx.json` 可能存有升级前的宿主原值 300k，此处再校正一次。
+   * 当前监工模型的上下文窗口（生效值，经 {@link resolveContextWindow}）。
+   *
+   * 取窗口的顺序：监工自身上报值、同模型工作进程上报值、模型默认表。只有模型名一致时
+   * 才能借用工作进程数值；模型未知时不拿其他工作进程的窗口兜底，避免把派单模型的窗口
+   * 当成监工窗口。均不可用时返回 0，界面仅显示已用。
+   *
+   * 工作进程数值的 `context_window` 已在 usage.ts 校正；`capitalist-ctx.json` 可能存有
+   * 升级前的宿主原值 300k，此处再校正一次。
    */
   supervisorContextModelWindow(
     root: string,
     rec: SupervisorContextRecord | null = this.readSupervisorContext(root),
     model = this.supervisorContextModel(root, rec),
   ): number {
-    const modelRows = WorkersModel.of().listWorkers(root)
-      .map((w) => UsageService.of().workerUsageRow(w))
-      .filter((r) => r.context_window !== null && r.context_window > 0);
     if (model) {
-      const same = modelRows.find((r) => r.model === model);
-      if (same?.context_window) return same.context_window;
+      const sameWorkerWindow = WorkersModel.of().listWorkers(root)
+        .map((worker) => UsageService.of().workerUsageRow(worker))
+        .find((usage) => usage.model === model && usage.context_window !== null && usage.context_window > 0);
+      if (sameWorkerWindow?.context_window) return sameWorkerWindow.context_window;
     }
     if (rec?.window && (!rec.model || !model || rec.model === model)) {
       return Limits.of().resolveContextWindow(model || rec.model, rec.window) ?? 0;
     }
     if (model) return Limits.of().resolveContextWindow(model, null) ?? 0;
-    // 模型未知：取最近有窗口数值的那一行（宿主默认模型的代理）。
-    return modelRows[0]?.context_window ?? 0;
+    return 0;
   }
 
   // 生效上限 = min(配置值, 模型实际上限)；两者均缺时为 0，界面仅显示已用。

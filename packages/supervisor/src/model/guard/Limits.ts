@@ -1,7 +1,4 @@
 // 跨模块共用的上限值与上下文窗口换算；窗口写入的编排在 service/context/windowConfig.ts。
-import {writeFileSync} from "node:fs";
-
-
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {config as configLoc} from "../record/PathLayoutModel";
 
@@ -118,7 +115,7 @@ export class Limits {
   // 整份写窗口配置。合并哪个预设、拒绝哪些值由 Service 决定，这里只落盘。
   writeCtxWindowConfig(root: string, c: CtxWindowConfig): boolean {
     try {
-      writeFileSync(configLoc.ctxWindow(root), JSON.stringify(c, null, 1));
+      JsonFileUtils.of().writeJson(configLoc.ctxWindow(root), c);
       return true;
     } catch {
       return false;
