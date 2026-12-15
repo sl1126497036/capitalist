@@ -229,6 +229,31 @@ test("问题随派单消失而关闭：sweep 仅关闭无所属派单的问题",
   );
 });
 
+test("已完成或已取消派单上的残留问题随结案关闭，失败重试仍保留", () => {
+  const root = sandbox();
+  JsonFileUtils.of().writeJsonl(join(root, ".capitalist", "inbox", "qa.jsonl"), [
+    {type: "ask", id: "Q-DONE", status: "open", at: new Date().toISOString(), text: "已完成旧单的问题", dispatch: "D-DONE"},
+    {type: "ask", id: "Q-CANCELED", status: "open", at: new Date().toISOString(), text: "已取消旧单的问题", dispatch: "D-CANCELED"},
+    {type: "ask", id: "Q-FAILED", status: "open", at: new Date().toISOString(), text: "失败待重试的问题", dispatch: "D-FAILED"},
+    {type: "ask", id: "Q-OPEN", status: "open", at: new Date().toISOString(), text: "进行中的问题", dispatch: "D-OPEN"},
+    {type: "answer", qid: "Q-DONE", status: "new", text: "迟到答复", at: new Date().toISOString()},
+  ]);
+  JsonFileUtils.of().writeJsonl(join(root, ".capitalist", "inbox", "dispatch.jsonl"), [
+    {id: "D-DONE", status: "done", lineage: "D-DONE", at: new Date().toISOString()},
+    {id: "D-CANCELED", status: "canceled", lineage: "D-CANCELED", at: new Date().toISOString()},
+    {id: "D-FAILED", status: "failed", lineage: "D-FAILED", at: new Date().toISOString()},
+    {id: "D-OPEN", status: "claimed", lineage: "D-OPEN", at: new Date().toISOString()},
+  ]);
+
+  const closed = AskLifecycleService.of().sweepSettled(root, () => {});
+  assert.equal(closed, 2);
+  assert.deepStrictEqual(
+    InboxModel.of().openInboxAsks(root).map((a) => a.id).sort(),
+    ["Q-FAILED", "Q-OPEN"],
+  );
+  assert.deepStrictEqual(AskAnswerRules.of().pendingOf(InboxModel.of().readInbox(root).rows), []);
+});
+
 test("清空全部任务：问题与未落地答复一并结束", () => {
   const root = sandbox();
   JsonFileUtils.of().writeJsonl(join(root, ".capitalist", "inbox", "qa.jsonl"), [

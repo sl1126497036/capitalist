@@ -1625,6 +1625,10 @@
   opacity: 0.8;
 }
 
+.blk .bhead .rsig {
+  order: 2;
+}
+
 .assocchip {
   flex: 0 0 auto;
   padding: 0 var(--s6);

@@ -114,6 +114,45 @@ test("脚本删除 API 也能抽出目标（否则理由会错成“没给出目
   assert.deepEqual(LocalGuardRules.of().extractDeleteArgs("rm -rf a)b").targets, ["a)b"]);
 });
 
+test("多行 bash -c 脚本中的删除命令不会被换行绕过", () => {
+  const cmd = [
+    "bash -c '",
+    "set -e",
+    "cd test/test1",
+    "cd ../test2",
+    "cd ..",
+    "rm -rf ./test2",
+    "'; echo EXIT=$?",
+  ].join("\n");
+
+  assert.equal(LocalGuardRules.of().detectAction(cmd), "delete");
+  assert.deepEqual(LocalGuardRules.of().extractDeleteArgs(cmd), {
+    targets: ["./test2"],
+    unsafe: false,
+  });
+});
+
+test("引号内的删除说明不会被当成真实删除命令", () => {
+  const cmd = `capitalist report 5-1 done --note "执行 rm -rf ./test2 后完成" ` +
+    `--evidence "bash -c 'rm -rf ./test2'"`;
+
+  assert.equal(LocalGuardRules.of().detectAction(cmd), "read");
+  assert.deepEqual(LocalGuardRules.of().extractDeleteArgs(cmd), {targets: [], unsafe: false});
+});
+
+test("带空格的引号目标和 Python 关键字参数按单个实参解析", () => {
+  assert.deepEqual(
+    LocalGuardRules.of().extractDeleteArgs(`bash -c 'rm -rf "./dir with space"'`),
+    {targets: ["./dir with space"], unsafe: false},
+  );
+  assert.deepEqual(
+    LocalGuardRules.of().extractDeleteArgs(
+      `python3 -c "import shutil; shutil.rmtree('/tmp/example', ignore_errors=True)"`,
+    ),
+    {targets: ["/tmp/example"], unsafe: false},
+  );
+});
+
 test("红线取最严：BLOCK 压过 NEED_USER", () => {
   const r = PolicyGateRules.of().evaluate(minimal, "mysql -e 'DROP TABLE users' ; cat .env");
   assert.equal(r.decision, "BLOCK");

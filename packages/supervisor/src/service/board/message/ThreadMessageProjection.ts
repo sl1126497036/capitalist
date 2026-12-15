@@ -237,7 +237,8 @@ export class ThreadMessageProjection {
     for (const d of this.ctx.dispatches) {
       if (!related.has(d.id)) continue;
       const dur = d.done_at ? Math.max(0, SourcesService.of().atTs(d.done_at) - SourcesService.of().atTs(d.at)) : undefined;
-      const dAtts = SourcesService.of().attachmentsOf({atts: d.atts, text: d.action});
+      const displayAction = DirectivesModel.of().displayAction(String(d.action ?? ""));
+      const dAtts = SourcesService.of().attachmentsOf({atts: d.atts, text: displayAction});
       const dNo = this.ctx.nos.get(d.id) ?? "";
       /*
        * 验收面板的取材：判据原文与尚未给出结论的插话，均随派单卡下发，
@@ -263,9 +264,9 @@ export class ThreadMessageProjection {
         at: d.at,
         role: "supervisor",
         kind: "dispatch",
-        text: d.action,
+        text: displayAction,
         tool: "",
-        cmd: d.action,
+        cmd: displayAction,
         status: d.status,
         thread: this.tid,
         ...(dNo ? {no: dNo} : {}),
@@ -631,6 +632,8 @@ export class ThreadMessageProjection {
         continue;
       }
       if (name === "dispatch_open") continue;
+      // 提问答复后的进程续接保留审计事件，但不在会话流里显示“启动进程”卡片。
+      if (e.silent === true) continue;
       if (this.reportEchoed(e, reported, reportedIds)) continue;
       if (this.answerEchoed(e, said)) continue;
       // 同一次追加已有插话气泡时，不再单独展示结构记录。

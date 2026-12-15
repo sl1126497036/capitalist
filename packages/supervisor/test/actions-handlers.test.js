@@ -224,6 +224,27 @@ test("cancel：缺编号 / 找不到派单两条拒绝，成功取消并带 disp
   assert.equal(String(row.by), "user", "DO: cancel 记为用户取消");
 });
 
+test("cancel：同一重试链旧派单残留的待确认问题一并关闭", () => {
+  const {CancelAction} = handlers("CancelAction");
+  const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
+  const root = sandbox();
+
+  seed(root, {id: "1-2", lineage: "1-1", status: "done"});
+  seed(root, {id: "1-3", lineage: "1-1", status: "open"});
+  InboxModel.of().appendAsk(root, {question: "旧尝试等待指令", dispatch: "1-2", by: "worker", to: "user"});
+  InboxModel.of().appendAsk(root, {question: "本次取消的问题", dispatch: "1-3", by: "worker", to: "user"});
+
+  const result = CancelAction.of().run(ctxOf(root, "cancel", "#1"));
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(rows(root).find((d) => d.id === "1-3").status, "canceled");
+  assert.deepEqual(InboxModel.of().openInboxAsks(root), []);
+
+  const canceledEvent = JsonFileUtils.of()
+    .readJsonl(LedgerModel.of().eventsPath(root))
+    .find((e) => e.event === "dispatch_canceled" && e.dispatch === "1-3");
+  assert.equal(canceledEvent.asks_closed, 2);
+});
+
 test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加到进行中派单", () => {
   const {AmendAction} = handlers("AmendAction");
   const root = sandbox();

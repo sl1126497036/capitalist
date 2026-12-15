@@ -14,6 +14,7 @@ const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {DispatchPatchModel} = require("../dist/model/dispatch/DispatchPatchModel.js");
 const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
 const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {DirectivesService} = require("../dist/service/loop/DirectivesService.js");
@@ -128,6 +129,29 @@ test("未给结论的插话逐条下发，编号与 --outcome 引用的同一串
     "编号必须是记录自身的编号，界面照抄进 --outcome 才能对上",
   );
   for (const x of rows) assert.ok(!x.text.includes("\n") && !x.text.includes("\t"), "正文压成单行");
+});
+
+test("派单卡不把启动后送达的插话显示为建单正文", () => {
+  const root = scenario();
+  const text = "只删除本次测试创建的临时目录";
+  DirectivesService.of().appendDirective(root, {
+    text,
+    shard: SHARD,
+    target: DISPATCH,
+    lineage: DISPATCH,
+  });
+  const taken = claim(root);
+  const action = DirectivesModel.of().spliceDirectives("改 B", taken);
+  DispatchPatchModel.of().patchDispatch(root, DISPATCH, {action});
+
+  const stream = MessageStreamService.of().messages(root, TID, SHARD, {limit: 400});
+  const card = stream.messages.find((m) => m.kind === "dispatch");
+  assert.equal(card.text, "改 B");
+  assert.equal(card.cmd, "改 B");
+  assert.ok(!card.text.includes(text), "派单卡正文不得包含后产生的插话");
+
+  const say = stream.messages.find((m) => m.kind === "say" && String(m.text).includes(text));
+  assert.ok(say, "插话仍按自身时间生成独立消息气泡");
 });
 
 test("登记结论后判据不再出现在卡片上", () => {

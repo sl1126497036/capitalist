@@ -102,6 +102,7 @@ test("统计唯一来源：四处接口逐字段一致，且总数等于各状�
     assert.deepStrictEqual(counts, {
       total: 4,
       running: 1,
+      held: 0,
       queued: 1,
       review: 0,
       paused: 0,
@@ -157,6 +158,7 @@ test("未知状态归异常，不计入已完成", () => {
   assert.deepStrictEqual(counts, {
     total: 5,
     running: 1,
+    held: 0,
     queued: 0,
     review: 0,
     paused: 0,
@@ -169,6 +171,17 @@ test("未知状态归异常，不计入已完成", () => {
   assertShape(counts);
 });
 
+test("提问挂起保留的槽位单独计数，但不重复增加会话总数", () => {
+  const counts = ThreadBucketService.of().taskCountsOf([
+    {id: "a", status: "paused", bucket: "paused", slot_held: true, ask_state: "waiting"},
+    {id: "b", status: "paused", bucket: "paused", ask_state: "answering"},
+    {id: "c", status: "paused", bucket: "paused"},
+  ]);
+  assert.equal(counts.paused, 3);
+  assert.equal(counts.held, 2);
+  assert.equal(counts.total, 3);
+});
+
 test("同样的 exited 按结束码拆成 done / queue / review / bad", () => {
   const counts = ThreadBucketService.of().taskCountsOf([
     {id: "S0/done", status: "exited", end: "done"},
@@ -179,6 +192,7 @@ test("同样的 exited 按结束码拆成 done / queue / review / bad", () => {
   assert.deepStrictEqual(counts, {
     total: 4,
     running: 0,
+    held: 0,
     queued: 1,
     review: 1,
     paused: 0,

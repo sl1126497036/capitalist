@@ -44,6 +44,10 @@ export interface PauseDispatchOptions {
   holdSlot?: boolean;
   /** 是否立即停止进程。调度暂停由主循环在每轮中停止进程，避免请求内等待进程退出。 */
   stopWorkers?: boolean;
+  /** 即使派单已退回排队，也为人工等待保留并发名额。 */
+  reserveSlot?: boolean;
+  /** 覆盖 claimed 退回 open 时写入的说明。 */
+  note?: string | undefined;
   /** 标记来源，决定谁能解除：不传按调度暂停处理，随门闩一起恢复。 */
   scope?: PauseScope | undefined;
 }
@@ -75,7 +79,9 @@ export class PauseService {
       since: opts.since,
       only: ids,
       holdSlot: opts.holdSlot === true,
+      reserveSlot: opts.reserveSlot === true,
       scope: opts.scope,
+      ...(opts.note ? {note: opts.note} : {}),
     });
   }
 
@@ -127,11 +133,18 @@ export class PauseService {
     root: string,
     id: string,
     by: string,
-  ): (PauseOneResult & { from?: string | undefined; to?: string | undefined }) | null {
+  ): (PauseOneResult & { from?: string | undefined; to?: string | undefined; gateAt?: string }) | null {
     const r = DispatchWriteModel.of().wakeDispatch(root, id);
     if (!r) return null;
-    LedgerModel.of().recordEvent(root, "dispatch_wake", {dispatch: r.id, from: r.from, to: r.to, by});
-    return {ok: true, from: r.from, to: r.to};
+    const gate = PauseModel.of().readPause(root);
+    LedgerModel.of().recordEvent(root, "dispatch_wake", {
+      dispatch: r.id,
+      from: r.from,
+      to: r.to,
+      by,
+      ...(gate ? {step_gate_at: gate.at} : {}),
+    });
+    return {ok: true, from: r.from, to: r.to, ...(gate ? {gateAt: gate.at} : {})};
   }
 
   /**

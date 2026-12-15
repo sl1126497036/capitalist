@@ -163,11 +163,15 @@ export class AnswerService {
         paused_by: undefined,
         paused_reason: undefined,
         paused_scope: undefined,
+        paused_from: undefined,
+        slot_held: undefined,
+        silent_start: true,
       });
       return {resumed: String(d.id), refused: ""};
     }
     const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, d.id, `用户答复 问${askId} 后继续执行`, grant);
     if (!fresh.ok) return {resumed: "", refused: fresh.reason};
+    DispatchPatchModel.of().patchDispatch(root, fresh.dispatch.id, {silent_start: true});
     return {resumed: String(fresh.dispatch.id), refused: ""};
   }
 
@@ -245,7 +249,7 @@ export class AnswerService {
 
   // 监工答复的送达：按原路径送回派单，或写入下一步。
   private deliverNow(root: string, ask: InboxRecord, text: string): AnswerResult {
-    AskHoldService.of().release(root, ask.id);
+    AskHoldService.of().release(root, ask.id, `答复 问${ask.id}`, {silentOwnWake: true});
     const reset = AnswerService.of().resetRetryCap(root, AnswerService.of().questionOf(ask));
     const target = String(ask.dispatch ?? "");
     if (!target) {
@@ -453,7 +457,7 @@ export class AnswerService {
   // 执行结论：结束派单、送达工作进程、或再问一句。
   private land(root: string, plan: Landing, out: (s: string) => void): void {
     // 结论已定，本次提问带来的挂起到此解除；再问的情形由新问题重新挂起该任务。
-    AskHoldService.of().release(root, String(plan.ask.id));
+    AskHoldService.of().release(root, String(plan.ask.id), `答复 问${plan.ask.id}`, {silentOwnWake: true});
     if (plan.outcome === ANSWER_OUTCOME.discard) AnswerService.of().discard(root, plan, out);
     else if (plan.outcome === ANSWER_OUTCOME.wait && plan.verdict.ask) AnswerService.of().askAgain(root, plan, out);
     else AnswerService.of().deliver(root, plan, out);
@@ -540,6 +544,9 @@ export class AnswerService {
       by: "supervisor",
       waitRound: round,
     });
+    if (target && !AnswerService.of().workerAlive(root, target)) {
+      AskHoldService.of().holdWaitingDispatch(root, target, id);
+    }
     LedgerModel.of().recordEvent(root, "answer_asked_again", {ask: ask.id, next: id, dispatch: target, round});
     out(`[监工] 答复尚无法确定下一步，再问一句（问${id}）：${askedQuestion.replace(/\s+/g, " ").slice(0, 60)}`);
   }

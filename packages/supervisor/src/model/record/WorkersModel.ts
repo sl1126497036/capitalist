@@ -138,6 +138,8 @@ export interface WorkerRecord {
    * 旧记录无该字段时按未知处理，不以 `session` 代替。
    */
   ai_session?: string;
+  /** 当前进程最近一次登记的提问，用于区分“提问后正常结束回合”和其他退出路径。 */
+  last_ask_id?: string;
 }
 
 

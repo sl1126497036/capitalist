@@ -17,6 +17,7 @@ const {join, resolve} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const {AnswerService} = require("../dist/service/loop/AnswerService.js");
+const {AskHoldService} = require("../dist/service/loop/AskHoldService.js");
 const {TriageService} = require("../dist/service/judge/TriageService.js");
 const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
 const {AskAnswerRules} = require("../dist/domain/ask/AskAnswerRules.js");
@@ -218,6 +219,63 @@ test("结论为继续追问：登记新问题并带上追问轮次", async () =>
     assert.strictEqual(next[0].dispatch, "D-1", "新问题仍挂在同一条派单");
     assert.strictEqual(next[0].wait_round, 1, "追问轮次从 1 起");
     assert.strictEqual(directs(root).length, 0, "追问期间不投递");
+  } finally {
+    restore();
+  }
+});
+
+test("提问后退出的派单答复后原地续接，不重开也不写唤醒事件", async () => {
+  const root = sandbox();
+  seedAsk(root);
+  seedDispatch(root, {status: "claimed", worker: "W1"});
+  assert.equal(AskHoldService.of().holdWaitingDispatch(root, "D-1", "Q1"), true);
+
+  const restore = stubJudge(async () => ({outcome: "instruct", why: "答复是可执行要求", fallback: false}));
+  try {
+    AnswerService.of().answerQuestion(root, "Q1", {text: "按这个方案继续"});
+    await AnswerService.of().applyPending(root, () => {});
+
+    const rows = DispatchReadsModel.of().readDispatches(root);
+    assert.equal(rows.length, 1, "不得新建派单");
+    assert.equal(rows[0].id, "D-1");
+    assert.equal(rows[0].status, "open", "答复后回到排队，由原会话领取");
+    assert.equal(rows[0].paused_reason, undefined);
+    assert.equal(rows[0].slot_held, undefined);
+    assert.equal(rows[0].silent_start, true, "下一次启动按提问续接处理，不显示唤起痕迹");
+    assert.equal(directs(root).length, 1, "答复写入原派单的投递记录");
+
+    const ledger = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
+    for (const name of ["dispatch_failed", "dispatch_retry", "dispatch_reaped", "dispatch_wake"]) {
+      assert.equal(ledger.some((e) => e.event === name), false, `不应产生 ${name} 事件`);
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("提问后继续追问时，原派单延续等待标记和名额", async () => {
+  const root = sandbox();
+  seedAsk(root);
+  seedDispatch(root, {status: "claimed", worker: "W1"});
+  AskHoldService.of().holdWaitingDispatch(root, "D-1", "Q1");
+
+  const restore = stubJudge(async () => ({
+    outcome: "wait",
+    why: "还需要确认具体位置",
+    ask: {question: "具体改哪一处", options: ["左栏", "右栏"]},
+    fallback: false,
+  }));
+  try {
+    AnswerService.of().answerQuestion(root, "Q1", {text: "再看看"});
+    await AnswerService.of().applyPending(root, () => {});
+
+    const next = InboxModel.of().openInboxAsks(root)[0];
+    const row = DispatchReadsModel.of().readDispatches(root)[0];
+    assert.equal(next.dispatch, "D-1");
+    assert.equal(row.status, "open");
+    assert.equal(row.paused_reason, `asked:${next.id}`);
+    assert.equal(row.slot_held, true, "追问期间继续保留并发名额");
+    assert.equal(directs(root).length, 0);
   } finally {
     restore();
   }

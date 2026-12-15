@@ -112,6 +112,8 @@ export const TASK_BUCKETS: readonly TaskBucket[] = [
 export interface TaskCounts {
   total: number;
   running: number;
+  // 进程已退出但仍为人工提问保留的并发槽。
+  held: number;
   queued: number;
   // 待裁决：进程已上报、等监工结论。与排队分开计，两者等待的对象不同。
   review: number;

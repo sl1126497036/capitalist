@@ -8,6 +8,7 @@
 import {InboxModel} from "../../model/dispatch/InboxModel";
 import {AskScopeRules} from "../../domain/ask/AskScopeRules";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
+import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {AskHoldService} from "./AskHoldService";
 
@@ -37,6 +38,40 @@ export class AskLifecycleService {
     if (closed === 0) return 0;
     LedgerModel.of().recordEvent(root, "asks_closed", {reason: "dispatch_missing", count: closed});
     out(`[监工] 已关闭 ${closed} 个失效问题：所属派单已不在记录中`);
+    return closed;
+  }
+
+  /**
+   * 关闭已结案派单上残留的问题。
+   *
+   * 正常收工闸会阻止带未答问题的派单完成，但旧版本、人工改状态或取消重试链可能留下不一致记录。
+   * `failed` 不在这里处理：失败后仍可能自动重试或由失败级联转人工，问题仍有恢复路径。
+   */
+  sweepSettled(root: string, out: (s: string) => void): number {
+    const asks = InboxModel.of().openInboxAsks(root);
+    if (asks.length === 0) return 0;
+
+    const settled = new Set(
+      DispatchReadsModel.of()
+        .readDispatches(root)
+        .filter((d) => d.status === DISPATCH_STATUS.done || d.status === DISPATCH_STATUS.canceled)
+        .map((d) => String(d.id ?? "")),
+    );
+    const dispatchIds = [...new Set(
+      asks
+        .map((a) => String(a.dispatch ?? ""))
+        .filter((id) => id && settled.has(id)),
+    )];
+    if (dispatchIds.length === 0) return 0;
+
+    let closed = 0;
+    for (const id of dispatchIds) {
+      closed += InboxModel.of().closeAsks(root, {dispatch: id}, "dispatch_settled");
+      InboxModel.of().dropAnswersFor(root, id, "dispatch_settled");
+    }
+    if (closed === 0) return 0;
+    LedgerModel.of().recordEvent(root, "asks_closed", {reason: "dispatch_settled", count: closed});
+    out(`[监工] 已关闭 ${closed} 个随派单结案失效的问题`);
     return closed;
   }
 

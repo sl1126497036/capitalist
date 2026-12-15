@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {IdFormatUtils} from "../../../kernel/util/IdFormatUtils";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {Lang} from "../../../kernel/Lang";
-import {INBOX_LEDGER, INBOX_STATUS, InboxModel} from "../../../model/dispatch/InboxModel";
+import {INBOX_LEDGER, INBOX_STATUS, InboxModel, type InboxRecord} from "../../../model/dispatch/InboxModel";
 import {MsgIdModel, SUPERVISOR_NO} from "../../../model/message/MsgIdModel";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
 import {PathsModel} from "../../../model/record/PathsModel";
@@ -17,6 +17,11 @@ import {TASK_STATE, type TaskRecordState, TasksModel} from "../../../model/recor
 import {IdMapModel} from "../../../model/record/IdMapModel";
 import {WorkersModel} from "../../../model/record/WorkersModel";
 import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
+import {AskWaitRules, type AskWaitSnapshot} from "../../../domain/ask/AskWaitRules";
+import {SleepUtils} from "../../../kernel/util/SleepUtils";
+import {DirectivesService} from "../../../service/loop/DirectivesService";
+import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
+import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
@@ -56,7 +61,7 @@ export class WorkCommand {
     return 0;
   }
 
-  // 登记待裁决问题。登记后收工闸放行，是唯一的合法停顿出口。
+  // 登记待裁决问题。监工能在线答复时，ask 命令直接带回答复；转用户后才让工作进程结束回合，由退出回收挂起。
   // 带 --choice 的问题按单选处理，带 --confirm 的按确认处理；两者均不带时为自由作答。
   cmdAsk(p: Parsed): number {
     const text = (CommandArgs.of().positionalText(p) || CommandArgs.of().flagString(p, "text") || "").trim();
@@ -82,8 +87,9 @@ export class WorkCommand {
     const taskNo = TasksModel.of().taskNoOfDispatchId(dispatch);
     const id = CommandArgs.of().flagString(p, "id") || MsgIdModel.of().askId(taskNo > 0 ? taskNo : SUPERVISOR_NO);
 
+    const at = new Date().toISOString();
     JsonFileUtils.of().appendJsonl(inboxLoc.qa(root), {
-      at: new Date().toISOString(),
+      at,
       at_ts: Date.now() / 1000,
       type: "ask",
       id,
@@ -101,13 +107,110 @@ export class WorkCommand {
       session: process.env.CAPITALIST_SESSION_ID ?? "",
     });
 
+    if (worker) {
+      const workerRecord = WorkersModel.of().loadWorker(root, worker);
+      if (workerRecord) {
+        WorkersModel.of().saveWorker(root, {
+          ...workerRecord,
+          last_ask_id: id,
+        });
+      }
+
+      const decision = WorkCommand.of().waitForAskDecision(root, id);
+      if (decision.state === "answered" && decision.outcome === "instruct") {
+        const dispatchRow = dispatch
+          ? DispatchReadsModel.of().readDispatches(root).find((d) => String(d.id) === dispatch)
+          : undefined;
+        const lineage = String((dispatchRow as {lineage?: string} | undefined)?.lineage ?? dispatch);
+        const directives = dispatch
+          ? DirectivesService.of().claimDirectives(root, {
+              shard,
+              dispatchId: dispatch,
+              lineage,
+              workerId: worker,
+              lane: DirectiveRefRules.of().laneKeyOf({shard, lineage}),
+              via: "ask_wait",
+            })
+          : [];
+        const directiveBlock = DirectivesModel.of().spliceDirectives("", directives);
+        OutputUtils.write(
+          directiveBlock ||
+            Lang.of().t(
+              `Supervisor answer to ${id}:\n${decision.answerText}\nContinue with this answer. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
+              `问${id} 的监工答复：\n${decision.answerText}\n按答复继续执行；只有工作确实完成并通过收工闸时才调用 report。\n`,
+            ),
+        );
+        if (directiveBlock) {
+          OutputUtils.write(
+            Lang.of().t(
+              `Continue with the answer above. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
+              `按上述答复继续执行；只有工作确实完成并通过收工闸时才调用 report。\n`,
+            ),
+          );
+        }
+        return 0;
+      }
+      if (decision.state === "closed") {
+        OutputUtils.write(
+          Lang.of().t(
+            `Question ${id} was closed. Continue only if the current work can proceed; register a new ask if blocked again.\n`,
+            `问${id} 已关闭。若当前工作可继续就继续执行；仍受阻时重新提问。\n`,
+          ),
+        );
+        return 0;
+      }
+      if (decision.state === "answered") {
+        OutputUtils.write(
+          Lang.of().t(
+            `Question ${id} reached outcome ${decision.outcome}. End this turn now and do not call report.\n`,
+            `问${id} 已按“${decision.outcome}”落地。现在结束当前回合，不要调用 report。\n`,
+          ),
+        );
+        return 0;
+      }
+    }
+
     OutputUtils.write(
       Lang.of().t(
-        `Question registered as ${id}\nStopping here is allowed. The supervisor handles it first; if it cannot decide, the question is passed to the user. To return: capitalist inbox ${id}\n`,
-        `问题已登记 问${id}。可就此停止；问题先交监工处理，监工无法判断时再转用户。恢复后可用 capitalist inbox ${id} 查看答复。\n`,
+        `Question registered as ${id} and escalated for user input.\nEnd this turn now and do not call report. The dispatch keeps its concurrency slot and resumes in the same session after the answer.\n`,
+        `问题 ${id} 已转用户答复。现在结束当前回合，不要调用 report；等待期间派单保留并发名额，答复后沿用同一会话继续。\n`,
       ),
     );
     return 0;
+  }
+
+  /**
+   * 工作进程同步等待监工受理。监工判定通常在一轮内返回；只有转用户后才放行进程退出，
+   * 避免用户长时间不在电脑旁时仍占用一个活进程。受理通道异常时兜底转用户，由退出挂起接管。
+   */
+  private waitForAskDecision(root: string, askId: string): AskWaitSnapshot {
+    const timeoutMs = 120_000;
+    const intervalMs = 1_000;
+    const deadline = Date.now() + timeoutMs;
+    let snapshot = AskWaitRules.of().snapshot(
+      InboxModel.of().readInbox(root).rows as InboxRecord[],
+      askId,
+    );
+
+    while (snapshot.state === "waiting_supervisor") {
+      if (Date.now() >= deadline) {
+        InboxModel.of().escalateAsk(root, askId, "监工受理超时，转用户决定");
+        break;
+      }
+      SleepUtils.of().sleepSync(intervalMs);
+      snapshot = AskWaitRules.of().snapshot(
+        InboxModel.of().readInbox(root).rows as InboxRecord[],
+        askId,
+      );
+    }
+
+    if (snapshot.state === "waiting_supervisor") {
+      snapshot = AskWaitRules.of().snapshot(
+        InboxModel.of().readInbox(root).rows as InboxRecord[],
+        askId,
+      );
+    }
+    return snapshot;
   }
 
   // 查看待裁决问题。

@@ -354,3 +354,46 @@ test("唤醒清除暂停来源，不留旧标记", () => {
   assert.strictEqual(d.paused_at, undefined);
   assert.strictEqual(d.paused_scope, undefined);
 });
+
+test("全局暂停期间唤醒的派单按单步放行处理，暂停补偿不停止其进程", () => {
+  const root = sandbox();
+  put(root, "D-step", {status: "claimed", worker: "W-step"});
+  put(root, "D-wait", {});
+  worker(root, "W-step", "D-step", "running", 4_999_999);
+
+  const gate = PauseService.of().pauseAll(root, "board", "全局暂停");
+  const woken = PauseService.of().wakeDispatch(root, "D-step", "user(board)");
+  assert.ok(woken.gateAt, "全局门闩存在时，唤醒结果应带门闩时间");
+
+  // 单步放行后调度器可能已经拉起进程；暂停补偿不能再把它当成普通暂停进程停止。
+  WorkersModel.of().saveWorker(root, {
+    ...WorkersModel.of().loadWorker(root, "W-step"),
+    status: "running",
+  });
+  require("../dist/service/loop/LoopTestHooks.js").__testing.pauseRun(root, gate, () => {});
+
+  const step = rowOf(root, "D-step");
+  assert.strictEqual(step.paused_at, undefined);
+  assert.ok(PauseModel.of().releasedForGate(step, gate.at));
+  assert.strictEqual(WorkersModel.of().loadWorker(root, "W-step").status, "running");
+
+  const waiting = rowOf(root, "D-wait");
+  assert.ok(waiting.paused_at, "未显式放行的派单仍保持全局暂停");
+  assert.strictEqual(waiting.paused_scope, "all");
+});
+
+test("恢复调度后再次暂停，上一轮单步放行不跨门闩生效", () => {
+  const root = sandbox();
+  put(root, "D-a", {});
+
+  const first = PauseService.of().pauseAll(root, "board", "第一次暂停");
+  PauseService.of().wakeDispatch(root, "D-a", "user(board)");
+  assert.ok(PauseModel.of().releasedForGate(rowOf(root, "D-a"), first.at));
+
+  PauseService.of().resumeAll(root, "board");
+  const second = PauseService.of().pauseAll(root, "board", "第二次暂停");
+
+  const d = rowOf(root, "D-a");
+  assert.ok(d.paused_at);
+  assert.equal(PauseModel.of().releasedForGate(d, second.at), false);
+});

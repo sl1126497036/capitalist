@@ -130,12 +130,15 @@ export class ThreadBucketService {
       status?: string | null;
       bucket?: string | null;
       end?: EndKind | "";
+      slot_held?: boolean | null;
+      ask_state?: "waiting" | "answering" | null;
     }>,
     acceptedKeys?: ReadonlySet<string>,
   ): TaskCounts {
     const out: TaskCounts = {
       total: 0,
       running: 0,
+      held: 0,
       queued: 0,
       review: 0,
       paused: 0,
@@ -162,6 +165,9 @@ export class ThreadBucketService {
       else {
         out.done += 1;
         if (acceptedKeys?.has(key)) out.accepted += 1;
+      }
+      if (t.slot_held === true || t.ask_state === "waiting" || t.ask_state === "answering") {
+        out.held += 1;
       }
     }
     return out;

@@ -10,6 +10,7 @@ import {inbox as inboxLoc, runtime as runtimeLoc} from "../../../model/record/Pa
 import {SupervisorRowRules} from "../../../model/rules/SupervisorRowRules";
 import {DirectivesModel, DIRECTIVE_OUTCOMES, type DirectiveOutcome} from "../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../../../service/loop/DirectivesService";
+import {AskHoldService} from "../../../service/loop/AskHoldService";
 import {TakeoverService} from "../../../service/loop/TakeoverService";
 import {WorkerControlService} from "../../../service/worker/WorkerControlService";
 import {ThreadNoService} from "../../../service/usage/ThreadNoService";
@@ -184,9 +185,22 @@ export class ProcCommand {
     }
   }
 
-  // 派单是否挂有未答问题：挂有表示等待用户答复，并非监工尚未轮到。
+  // 派单是否仍有问题等待用户答复或答复结论落地：此时不能按完成/失败上报收尾。
   private waitsForUser(root: string, id: string): boolean {
-    return InboxModel.of().openInboxAsks(root).some((q) => String(q.dispatch ?? "") === id);
+    return Boolean(AskHoldService.of().decisionForDispatch(root, id));
+  }
+
+  // 报告前的提问闸：问题未落地时，工作进程应结束回合，由退出回收把派单挂到答复上。
+  private reportAskGate(root: string, id: string): number | null {
+    const ask = AskHoldService.of().decisionForDispatch(root, id);
+    if (!ask) return null;
+    OutputUtils.write(
+      Lang.of().t(
+        `Cannot report yet: question ${ask.id} is still waiting for an answer. End this turn now and do not call report. The dispatch keeps its slot and resumes in the same session after the answer arrives.\n`,
+        `暂不能上报结束：问题 ${ask.id} 仍在等待答复。现在结束当前回合，不要调用 report；派单会原地等待，答复后沿用同一会话继续。\n`,
+      ),
+    );
+    return 1;
   }
 
   // 打回的原因：就地打回时用刚读到的答复，否则读取派单 note；两者均无时如实说明未提供原因。
@@ -291,7 +305,7 @@ export class ProcCommand {
     }
     OutputUtils.write(Lang.of().t("Report one outcome per directive, then run capitalist report --outcome \"<ref>=done\":\n", "逐条回报结论后再执行 capitalist report --outcome \"<编号>=done\"：\n"));
     OutputUtils.write(Lang.of().t("For directives owned elsewhere, use not_mine and state the owner; for ones you cannot complete, use blocked and name the blocker.\n", "不属于本派单的要求填写 not_mine 并注明归属；无法执行的要求填写 blocked 并说明卡点。\n"));
-    OutputUtils.write(Lang.of().t("If one is hard to judge, register it with capitalist ask; the gate lets registered questions pass.\n", "难以判断的，用 capitalist ask 登记说明；收工闸对已登记的问题放行。\n"));
+    OutputUtils.write(Lang.of().t("If one is hard to judge, register it with capitalist ask and end the turn; an unanswered question blocks the final report.\n", "难以判断的，用 capitalist ask 登记后结束回合；问题未答复前不能上报结束。\n"));
     return 1;
   }
 
@@ -445,11 +459,11 @@ export class ProcCommand {
     if (verdict === "suspended") {
       /*
        * 等待用户答复：监工已将问题挂给用户，本进程继续占用终端无意义。
-       * 退出后派单仍占一个并发名额，用户答复到达时监工会重开一单并继续执行。
+       * 退出后原派单保留名额，用户答复到达时在同一会话上继续拉起。
        */
       OutputUtils.write(Lang.of().t(
-        "Waiting for the user's answer; this process stops here. The dispatch keeps its slot and resumes when the answer arrives.\n",
-        "等用户答复，本进程到此停下。派单继续占一个并发名额，答复到达后自动重开并继续执行。\n",
+        "Waiting for the user's answer; this process stops here. The dispatch keeps its slot and resumes in the same session when the answer arrives.\n",
+        "等用户答复，本进程到此停下。派单继续占一个并发名额，答复到达后沿用同一会话继续执行。\n",
       ));
       return 0;
     }
@@ -501,6 +515,10 @@ export class ProcCommand {
 
     const selfWorkerId = process.env.CAPITALIST_WORKER_ID ?? "";
     if (selfWorkerId) FileLockModel.of().releaseAll(root, selfWorkerId);
+    if (status === DISPATCH_STATUS.done) {
+      const askGateCode = this.reportAskGate(root, id);
+      if (askGateCode !== null) return askGateCode;
+    }
     if (status !== DISPATCH_STATUS.done) return this.reportFailed(root, id, status, note);
 
     // 报“完成”不直接结束，先挂成待确认。

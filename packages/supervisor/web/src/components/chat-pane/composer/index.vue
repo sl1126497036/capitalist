@@ -41,6 +41,8 @@ const props = defineProps({
   held: {type: Boolean, default: false},
   // 派单正在等待用户答复：输入区不可用，避免答复被普通消息覆盖。
   waiting: {type: Boolean, default: false},
+  // 用户已答复，监工正在判定并恢复原派单。
+  answering: {type: Boolean, default: false},
   // 'capitalist' | 'worker'。
   mode: {type: String, default: "capitalist"},
   // 引用条：{ref, text} | null。
@@ -222,6 +224,7 @@ function openSupervisor() {
 
 const placeholder = computed(() => {
   if (props.readonly) return tr("没有可发送的进程：先在左栏选择");
+  if (props.answering) return tr("答复已收到，正在恢复执行…");
   if (props.waiting) return tr("该派单正在等待答复：请在上方提交答复，提交后自动继续");
   if (!isSupervisor.value) {
     const st = String(props.thread?.status || "");

@@ -87,7 +87,12 @@ export class AsksApi {
     const input: { by: "user"; choice?: string; text?: string } = {by: "user"};
     if (typeof body.choice === "string") input.choice = body.choice;
     if (typeof body.text === "string") input.text = body.text;
-    BoardHttp.of().sendJson(ctx, AnswerService.of().answerQuestion(ctx.opts.root, id, input));
+    const result = AnswerService.of().answerQuestion(ctx.opts.root, id, input);
+    // 用户答复需要经过结论判定。接口先返回，判定在后台立即开始，避免看板空等下一轮轮询。
+    if (result.ok && result.pending) {
+      void AnswerService.of().applyPending(ctx.opts.root, () => {}).catch(() => {});
+    }
+    BoardHttp.of().sendJson(ctx, result);
   }
 
   // 处理看板的“不再提醒”请求：关闭问题并记录事件，供监工后续读取。

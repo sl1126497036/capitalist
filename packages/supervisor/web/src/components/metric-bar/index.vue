@@ -277,6 +277,9 @@ const taskStats = computed(() => props.capitalist?.tasks || {});
 const stat = (k) => (Number.isFinite(Number(taskStats.value?.[k])) ? Number(taskStats.value[k]) : null);
 
 const run = computed(() => stat("running"));
+// 人工提问等待期间进程会退出，但并发槽仍保留；并行数按“运行进程 + 等待答复占槽”展示。
+const held = computed(() => stat("held") ?? 0);
+const occupied = computed(() => (run.value === null ? null : run.value + held.value));
 
 // 并行度上限取监工写入的 max_workers（--workers 或面板指令值）。
 const par = computed(() => {
@@ -346,15 +349,19 @@ async function submitConc() {
 const cells = computed(() => [
   {
     k: t("并行"),
-    // 由模板的 vparts 分段渲染，分子（当前运行数）与分母（并行度上限）分别配色。
-    v: par.value === null ? "—" : `${run.value === null ? "—" : run.value}/${par.value}`,
+    // 由模板的 vparts 分段渲染，分子（运行中与等待答复保留的槽位）与分母分别配色。
+    v: par.value === null ? "—" : `${occupied.value === null ? "—" : occupied.value}/${par.value}`,
     vparts:
-      par.value === null || run.value === null
+      par.value === null || occupied.value === null
         ? null
-        : [{t: String(run.value), cls: "run"}, {t: `/${par.value}`}],
+        : [{t: String(occupied.value), cls: "run"}, {t: `/${par.value}`}],
     na: par.value === null,
     btn: par.value !== null,
-    tip: par.value === null ? t("并行度不可用") : t("调整并行度"),
+    tip: par.value === null
+      ? t("并行度不可用")
+      : held.value > 0
+        ? t("运行中 {run}，等待答复保留 {held} 个槽位；点击调整并行度", {run: run.value ?? 0, held: held.value})
+        : t("调整并行度"),
   },
   {
     k: t("排队中"),

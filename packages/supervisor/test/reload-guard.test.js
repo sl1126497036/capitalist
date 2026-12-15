@@ -100,7 +100,7 @@ test("T10 失败感知进对话上下文：hold / orphan / reaped / 根因诊断
   assert.ok(lines[1].includes("判定失败重派"), "orphan 进严重段");
   assert.ok(lines[2].includes("回收进程") && lines[2].includes("没有输出就退出"), "无产出收尾带现象");
   /* 诊断事件只有 cause / summary / evidence，不使用常见的 text / reason；根因字段必须被读取。 */
-  assert.ok(lines[3].includes("级联失败根因"), "诊断事件用中文名");
+  assert.ok(lines[3].includes("级联失败原因"), "诊断事件用中文名");
   assert.ok(lines[3].includes("proxy"), "带根因分类");
   assert.ok(lines[3].includes("网络中断"), "带可展示结论，不只显示事件名");
 });

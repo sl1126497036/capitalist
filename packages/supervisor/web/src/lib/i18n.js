@@ -101,6 +101,7 @@ const EN = {
   "监工 {n}": "Supervisor {n}",
   "运行中": "Running",
   "已完成": "Done",
+  "正在续接": "Resuming",
   "暂停中": "Paused",
   // 会话区的动作按钮：暂停结束进程但保留并发名额，继续从原会话运行。
   "暂停": "Pause",
@@ -193,8 +194,8 @@ const EN = {
   "确认取消": "Confirm cancel",
   "暂不取消": "Keep it",
   "取消该派单": "Cancel the dispatch",
-  "结束该派单，监工不再重新派单；运行中的进程会先终止。是否确认？":
-    "This ends the dispatch and stops the supervisor from reissuing it; a running process is terminated first. Continue?",
+  "结束该派单，监工不再重新派单。是否确认？":
+    "This ends the dispatch and stops the supervisor from reissuing it. Continue?",
   "将该任务单标记为已完成，监工不再验收。是否确认？":
     "Mark the dispatch done; the supervisor stops reviewing it. Continue?",
   "手动完成": "Mark done",
@@ -545,6 +546,7 @@ const EN = {
   "心跳稀疏": "Sparse heartbeats",
   "重建派单树": "Dispatch tree rebuilt",
   "其他事件": "Other event",
+  "事件": "Event",
   "监工记录": "Supervisor record",
   "插队派单": "Priority dispatch",
   "已派单": "Dispatched",
@@ -661,6 +663,11 @@ const EN = {
   "已置顶": "Pinned",
   "上下文窗口": "Context window",
   "调度暂停中": "Scheduling paused",
+  "单步执行": "Run this task",
+  "全局调度仍暂停，仅允许当前派单进入调度；结束后不自动启动后续派单":
+    "Global scheduling remains paused. Only this dispatch is eligible to start; downstream dispatches do not start automatically after it finishes.",
+  "可在暂停派单上选择“单步执行”，或点击右上角“恢复调度”恢复全部调度":
+    "Choose Run this task on a paused dispatch, or click Resume scheduling in the top right to resume all scheduling.",
   "点击右上角“恢复调度”继续": "Click Resume scheduling in the top right to continue",
   "重启监工": "Restart supervisor",
   "关停监工": "Stop supervisor",
@@ -693,8 +700,8 @@ const EN = {
   "历史折叠": "History folded",
   "历史淘汰": "History evicted",
   "折叠失败": "Fold failed",
-  "失败根因": "Root cause of failure",
-  "级联失败根因": "Root cause of cascaded failure",
+  "失败原因": "Root cause of failure",
+  "级联失败原因": "Root cause of cascaded failure",
   "已失联": "Lost",
   "已退出": "Exited",
   "待执行": "Pending",

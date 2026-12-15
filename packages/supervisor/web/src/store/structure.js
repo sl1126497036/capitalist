@@ -121,8 +121,13 @@ async function onGuardDecided(store, verdict) {
  * 问题裁决提交成功后的回调：重新获取问题队列，并提示答复是否恢复了执行。
  */
 async function onAskDecided(store, res) {
-  await store.loadAsks();
-  const text = res?.resumed ? t("已答复，派单 {id} 恢复执行", {id: res.resumed}) : t("已答复");
+  // 同时刷新会话行：问题关闭后到答复落地前，界面要显示“正在续接”，不能回跳成普通暂停。
+  await Promise.all([store.loadAsks(), store.loadThreads()]);
+  const text = res?.resumed
+    ? t("已答复，派单 {id} 恢复执行", {id: res.resumed})
+    : res?.pending
+      ? t("答复已提交，正在恢复执行")
+      : t("已答复");
   store.setNotice({text, bad: false});
 }
 

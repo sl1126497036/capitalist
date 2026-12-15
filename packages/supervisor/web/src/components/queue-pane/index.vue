@@ -18,7 +18,7 @@ import {get as apiGet, post as apiPost} from "../../api/client.js";
 import {numberQueue} from "../../lib/shortId.js";
 import {noLabel, bareNoLabel, stripHash} from "../../lib/no.js";
 // 结局词与状态条、详情面板共用 lib/status.js。
-import {endOf, settled} from "../../lib/status.js";
+import {askHoldWord, endOf, settled} from "../../lib/status.js";
 import {taskTitle} from "../../lib/taskTitle.js";
 // 单位与模型名的换算统一在 lib/usage.js。
 import {fmtCtx, modelOf, spendOf, totalUsageText} from "../../lib/usage.js";
@@ -36,6 +36,7 @@ const props = defineProps({
   // counts 为服务端全量聚合，不受筛选、搜索与折叠影响。
   counts: {type: Object, default: () => ({})},
   capitalist: {type: Object, default: () => ({})},
+  paused: {type: Boolean, default: false},
   supervisorUnread: {type: Number, default: 0},
   collapsed: {type: Boolean, default: false},
   root: {type: String, default: ""},
@@ -99,6 +100,9 @@ function cell(t) {
    */
   const end = endOf(t);
   if (end.kind) return {tone: end.tone, kind: "word", text: end.word};
+  // 用户已提交答复时，后端还要完成结论判定和原派单恢复；这不是普通手动暂停。
+  const askHold = askHoldWord(t);
+  if (askHold) return {tone: "run", kind: "word", text: askHold};
   /*
    * 暂停先于动作词判定：调度暂停后进程不再推进，`doing` 只是暂停前最后一帧，
    * 据此显示会被误读为“还在汇报”，与右侧详情里的“暂停中”不一致。
@@ -463,6 +467,16 @@ function canPromote(t) {
 // 只有暂停任务能唤醒：其余状态没有暂停标记，调用后端会按 409 拒绝。
 function canWake(t) {
   return String(t?.status || "") === "paused";
+}
+
+function wakeLabel() {
+  return props.paused ? t("单步执行") : t("唤醒");
+}
+
+function wakeTip() {
+  return props.paused
+    ? t("全局调度仍暂停，仅允许当前派单进入调度；结束后不自动启动后续派单")
+    : t("只解除该派单，转为待调度");
 }
 
 // 同一后端动作在排队行称“取消”、运行中行称“关闭”。

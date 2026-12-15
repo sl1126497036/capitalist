@@ -29,6 +29,14 @@ test("actionTail：取最靠前的标记，无标记返回空串", () => {
   assert.equal(TailPromptService.of().actionTail(body), "");
 });
 
+test("actionTail：识别当前插话标题与旧版间隔号标题", () => {
+  const current = "正文\n\n【用户插话，只对本次派单生效】\n- 新要求";
+  assert.equal(TailPromptService.of().actionTail(current), "\n\n【用户插话，只对本次派单生效】\n- 新要求");
+
+  const legacy = "正文\n\n【用户插话 · 只对本次派单生效】\n- 旧要求";
+  assert.equal(TailPromptService.of().actionTail(legacy), "\n\n【用户插话 · 只对本次派单生效】\n- 旧要求");
+});
+
 test("actionTail：标记互相包含时不误命中", () => {
   const action = "正文\n\n【验收清单";
   assert.equal(TailPromptService.of().actionTail(action), "\n\n【验收清单");

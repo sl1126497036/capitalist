@@ -208,14 +208,14 @@
                   stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span v-if="canWake(r.t)" class="racts" @click.stop>
+        <span v-if="canWake(r.t) && !r.needConfirm && !r.t.ask_state" class="racts" @click.stop>
           <template v-if="waking !== r.t.id">
             <span
               class="ract"
               role="button"
               tabindex="0"
-              :aria-label="`${t('唤醒')} ${r.title}`"
-              :data-tip="t('只解除该派单，转为待调度')"
+              :aria-label="`${wakeLabel()} ${r.title}`"
+              :data-tip="wakeTip()"
               @click.stop="wakeTap(r)"
               @keydown.enter.stop.prevent="wakeTap(r)"
             >

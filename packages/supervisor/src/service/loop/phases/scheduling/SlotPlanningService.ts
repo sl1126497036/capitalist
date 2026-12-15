@@ -100,6 +100,8 @@ export interface FillSlotsInput {
   capacity: number;
   wopts: WorkerSpawnOpts;
   throttle: SchedulingThrottle;
+  /** 全局暂停门闩时间。传入时只调度用户在该门闩下单步放行的派单。 */
+  manualGateAt?: string;
 }
 
 export class SlotPlanningService {
@@ -287,7 +289,7 @@ export class SlotPlanningService {
   }
 
   fillSlots(input: FillSlotsInput): void {
-    const {root, policy, state, host, capacity, wopts, throttle} = input;
+    const {root, policy, state, host, capacity, wopts, throttle, manualGateAt} = input;
     const hold = TakeoverModel.of().activeTakeover(root);
     // 未答问题的挂起范围本轮只读取一次：填槽期间不会新增答复，重复读取只会增加磁盘开销。
     const askHold = AskHoldService.of().blockedTaskNos(root);
@@ -310,7 +312,10 @@ export class SlotPlanningService {
         ForestAnomaliesService.of().reportForestAnomalies(root, allRows, ActionLogService.of().detail);
         forestChecked = true;
       }
-      const open = this.readyOpenOf(allRows, gidx, hold, askHold, this.chainBusyTaskNos(allRows));
+      let open = this.readyOpenOf(allRows, gidx, hold, askHold, this.chainBusyTaskNos(allRows));
+      if (manualGateAt) {
+        open = open.filter((d) => PauseModel.of().releasedForGate(d, manualGateAt));
+      }
       if (open.length === 0) return;
       const d = this.pickUnblocked(root, this.orderedOf(open), throttle);
       if (!d) return;

@@ -48,17 +48,18 @@ export class PrecheckCommand {
 
     const mode = root ? TaskStateModel.of().resolveMode(root, policy) : "default";
     const gate = PolicyGateRules.of().evaluate(policy, text);
+    const act = LocalGuardRules.of().detectAction(text);
     gate.rule_decision = gate.decision;
     gate.mode = mode;
     gate.tightened = false;
 
     // 删除类红线带 defer：仅用于标识删除动作，实际判定交由更具体的路径检查先行完成。
-    if (gate.hits.some((h) => h.defer === "local_delete")) {
+    // 静态动作解析也作为入口，避免换行或内联脚本导致红线正则未命中时跳过删除检查。
+    if (act === "delete" || gate.hits.some((h) => h.defer === "local_delete")) {
       const blocked = PrecheckCommand.of().localDeleteBlocked({p, policy, root, text, mode});
       if (blocked !== null) return blocked;
     }
 
-    const act = LocalGuardRules.of().detectAction(text);
     // 与 hook 同一规则：技能目录内的读取不算越界，预检不能比实际拦截更严。
     const extra = root ? PrecheckCommand.of().skillExtraOf(root) : {};
     const local = root ? LocalGuardRules.of().localCheck(policy, root, LocalGuardRules.of().extractLocalPaths(text, root), act, extra) : null;

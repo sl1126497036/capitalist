@@ -179,7 +179,9 @@ export class CommandActionsService {
       from: r.from,
       to: r.to,
       detail: r.from === r.to ? "已恢复" : `${r.from} 改为 ${r.to}`,
-      effective: "已解除目标派单的暂停，按原顺序参与调度",
+      effective: r.gateAt
+        ? `已放行 ${target} 单独进入调度。全局调度仍暂停；依赖、待答复事项、并发名额等条件满足后启动，结束后不自动启动后续派单`
+        : "已解除目标派单的暂停，按原顺序参与调度",
     };
   }
 

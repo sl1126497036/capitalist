@@ -280,6 +280,10 @@ export interface ThreadSummary {
   last: string;
   unread: number;
   held: boolean;
+  // 人工提问挂起期间保留并发槽；看板并行数需要把它与存活进程一并计入。
+  slot_held?: boolean;
+  // waiting：等待用户答复；answering：答复已提交，监工正在判定落地方式。
+  ask_state?: "waiting" | "answering";
   started_at?: string;
   heartbeat_age_sec?: number;
   alive?: boolean;
@@ -467,7 +471,9 @@ export class MessageSnapshotService {
       case "dispatch_closed":
         return `取消 ${d}（原状态 ${zh.status(e.from) || "未知状态"}${e.worker ? "，执行中" : "，排队中"}${e.killed ? "，进程已结束" : ""}，操作者：${e.by === "user" ? "用户" : "监工"}）：${String(e.reason ?? "")}`;
       case "dispatch_wake":
-        return `消息唤醒 ${d}（原状态 ${zh.status(e.from) || "未知状态"}）`;
+        return e.step_gate_at
+          ? `单步放行 ${d}（全局调度保持暂停，仅运行当前派单）`
+          : `消息唤醒 ${d}（原状态 ${zh.status(e.from) || "未知状态"}）`;
       case "dispatch_retry": {
         const attempt = Number(e.attempt) || 1;
         const failed = Number(e.previous_failures) || 0;

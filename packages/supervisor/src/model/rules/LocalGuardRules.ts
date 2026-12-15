@@ -10,6 +10,7 @@ import type {Policy} from "../policy/PolicyModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {PathsModel} from "../record/PathsModel";
 import {ledger as ledgerLoc} from "../record/PathLayoutModel";
+import {ShellSyntaxRules} from "./ShellSyntaxRules";
 import type {ActionKind, LocalDecision, LocalHit} from "../../kernel/Types";
 
 
@@ -51,25 +52,36 @@ interface SensitiveVerdict {
 
 
 /**
- * 动作粗判。必须与归档的 Python 实现 `detect_action()` 的正则逐字一致，
- * 该判定决定权限模式是否介入，两边不一致会导致同一个命令在两套实现下得到不同处理。
+ * 写动作粗判。删除动作由命令位置解析，避免把上报文本里引用的删除命令当成真实调用。
  */
-const DELETE_RX =
-  /(?:^|[;&|]\s*)(?:rm\s|rmdir\s|del\s|erase\s|Remove-Item|rmtree|os\.remove|os\.unlink|unlink\s)/i;
-
 const WRITE_RX =
   /(?:>{1,2}\s*\S|tee\s|touch\s|mkdir\s|cp\s|mv\s|write_text|\.write\(|Set-Content|Out-File)/i;
 
+const DELETE_COMMAND_RX = /^(?:rm|rmdir|del|erase|remove-item|unlink)$/i;
 
-/**
- * 删除命令的参数段（截到下一个命令分隔符）。
- */
-const DEL_ARG_RX =
-  /(?:^|[;&|]\s*)(?:rm|rmdir|del|erase|Remove-Item|unlink)\s+([^;&|<>]*)/gi;
+const WINDOWS_DELETE_RX = /^(?:del|erase|rmdir)$/i;
 
+const DELETE_API_RX = /\b(?:shutil\.rmtree|os\.remove|os\.unlink)\s*\(\s*([^)]*)/gi;
 
-const DEL_API_RX = /(?:shutil\.rmtree|os\.remove|os\.unlink)\s*\(\s*([^)]*)/gi;
+const DELETE_API_HEAD_RX = /^(?:shutil\.rmtree|os\.remove|os\.unlink)\s*\(/i;
 
+const SHELL_INTERPRETER_RX = /^(?:bash|sh|zsh|dash|ksh|fish|cmd)$/i;
+
+const PYTHON_INTERPRETER_RX = /^(?:python|python2|python3|py)$/i;
+
+const CODE_EVAL_RX = /^(?:node|nodejs|ruby|perl)$/i;
+
+const SHELL_CODE_OPTION_RX = /^(?:-[A-Za-z]*c|\/c)$/i;
+
+const PYTHON_CODE_OPTION_RX = /^-[A-Za-z]*c$/;
+
+const EVAL_CODE_OPTION_RX = /^-[A-Za-z]*e$/;
+
+const POWERSHELL_RX = /^(?:powershell|pwsh)$/i;
+
+const POWERSHELL_CODE_OPTION_RX = /^(?:-command|-c)$/i;
+
+const SHELL_CONTROL_WORD_RX = /^(?:if|then|else|elif|do|while|until|!|\{|\})$/i;
 
 // 目标里出现这些字符就无法确认具体路径：通配符、变量、大括号展开、家目录简写。
 const DEL_UNSAFE_RX = /[*?[\]$%{}~]/;
@@ -411,55 +423,160 @@ export class LocalGuardRules {
    */
   detectAction(text: string): ActionKind {
     const s = String(text ?? "");
-    if (DELETE_RX.test(s)) return "delete";
+    if (LocalGuardRules.of().parseDelete(s).matched) return "delete";
     if (WRITE_RX.test(s)) return "write";
     return "read";
   }
 
   /**
-   * 去掉参数外层的引号与括号。
-   *
-   * `shutil.rmtree('/home')` 里目标被括号和引号一起包着；只剥引号会剩下 `('/home')`，
-   * 归一后变成一个不存在的异常路径。只在首字符确实是包裹符号时才剥离尾部，否则
-   * `a)b` 这种真实路径会被截短，而“截短”的方向恰好是“看起来在任务根内”，属于漏判。
-   */
-  private cleanToken(raw: string): string {
-    const t = raw.trim();
-    if (!t) return "";
-    if (/^[("']/.test(t)) return t.replace(/^[("']+/, "").replace(/[)"']+$/, "");
-    return t.replace(/^["']|["']$/g, "");
-  }
-
-  /**
    * 提取删除目标。三种结果语义不同，不能合并：`rm -rf a/b c/d` 目标明确，逐个判断是否在任务根内；
    * `rm -rf *` 目标不确定，直接拒绝（无法说明删除目标即无法界定范围）；`rm -rf` 未给目标，同样拒绝。
+   *
+   * 解析按命令位置进行，上报参数或说明文字里引用的删除命令不会被当成真实调用。解释器的内联脚本
+   * （如 `bash -c`）会递归解析，避免多行脚本绕过外层命令的换行识别。
    * @returns 目标路径列表与是否含无法确认的目标；`unsafe` 为 true 时目标列表不可用。
    */
   extractDeleteArgs(text: string): { targets: string[]; unsafe: boolean } {
-    const targets: string[] = [];
-    let unsafe = false;
+    const parsed = LocalGuardRules.of().parseDelete(String(text ?? ""));
+    return {targets: parsed.targets, unsafe: parsed.unsafe};
+  }
+
+  // 删除命令的静态解析结果。
+  private parseDelete(text: string, depth = 0): { matched: boolean; targets: string[]; unsafe: boolean } {
+    const result = {matched: false, targets: [] as string[], unsafe: false};
     const src = String(text ?? "");
+    if (depth > 3 || !src.trim()) return result;
 
-    const consume = (args: string): void => {
-      for (const tokRaw of args.split(/\s+/)) {
-        const t = LocalGuardRules.of().cleanToken(tokRaw);
-        if (!t || t.startsWith("-")) continue; // 命令行开关
-        if (/^\/[A-Za-z]{1,2}$/.test(t)) continue; // Windows 风格开关 /s /q /f
-        if (DEL_UNSAFE_RX.test(t)) {
-          unsafe = true;
-          continue;
-        }
-        targets.push(t);
+    for (const segment of ShellSyntaxRules.of().segments(src)) {
+      const tokens = ShellSyntaxRules.of().tokens(segment);
+      const headIndex = LocalGuardRules.of().commandHeadIndex(tokens);
+      if (headIndex < 0) continue;
+
+      const head = tokens[headIndex] ?? "";
+      const name = ShellSyntaxRules.of().baseName(head);
+      if (DELETE_COMMAND_RX.test(name)) {
+        result.matched = true;
+        LocalGuardRules.of().collectCommandTargets(name, tokens.slice(headIndex + 1), result);
       }
-    };
 
-    DEL_ARG_RX.lastIndex = 0;
-    for (let m = DEL_ARG_RX.exec(src); m; m = DEL_ARG_RX.exec(src)) consume(m[1] ?? "");
+      const inlineCode = LocalGuardRules.of().inlineCode(name, tokens, headIndex);
+      if (inlineCode) {
+        const nested = LocalGuardRules.of().parseDelete(inlineCode, depth + 1);
+        result.matched ||= nested.matched;
+        result.unsafe ||= nested.unsafe;
+        result.targets.push(...nested.targets);
+      }
 
-    DEL_API_RX.lastIndex = 0;
-    for (let m = DEL_API_RX.exec(src); m; m = DEL_API_RX.exec(src)) consume(m[1] ?? "");
+      if (DELETE_API_HEAD_RX.test(head)) {
+        result.matched = true;
+        LocalGuardRules.of().collectApiTargets(segment, result);
+      }
+    }
 
-    return {targets, unsafe};
+    return result;
+  }
+
+  // 跳过环境变量赋值与 shell 控制词，找到本段第一个实际命令名。
+  private commandHeadIndex(tokens: readonly string[]): number {
+    let i = 0;
+    while (i < tokens.length) {
+      const token = tokens[i] ?? "";
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) {
+        i += 1;
+        continue;
+      }
+      if (SHELL_CONTROL_WORD_RX.test(token)) {
+        i += 1;
+        continue;
+      }
+      break;
+    }
+    return i < tokens.length ? i : -1;
+  }
+
+  // 收集 rm、del、Remove-Item 等命令的位置参数。选项值本身就是目标，因此只跳过选项词。
+  private collectCommandTargets(
+    name: string,
+    args: readonly string[],
+    result: {targets: string[]; unsafe: boolean},
+  ): void {
+    let optionsEnded = false;
+    for (const raw of args) {
+      if (!optionsEnded && raw === "--") {
+        optionsEnded = true;
+        continue;
+      }
+      if (!optionsEnded && LocalGuardRules.of().isDeleteOption(name, raw)) continue;
+      if (DEL_UNSAFE_RX.test(raw)) {
+        result.unsafe = true;
+        continue;
+      }
+      if (raw) result.targets.push(raw);
+    }
+  }
+
+  private isDeleteOption(name: string, token: string): boolean {
+    if (token.startsWith("-") && token !== "-") return true;
+    return WINDOWS_DELETE_RX.test(name) && /^\/[A-Za-z]{1,2}$/.test(token);
+  }
+
+  // 找到解释器 `-c`、`-e` 等参数后的内联代码。只处理明确的代码选项，不扫描普通字符串参数。
+  private inlineCode(name: string, tokens: readonly string[], headIndex: number): string {
+    for (let i = headIndex + 1; i < tokens.length; i += 1) {
+      const option = tokens[i] ?? "";
+      const code = tokens[i + 1] ?? "";
+      if (!code) continue;
+
+      if (SHELL_INTERPRETER_RX.test(name) && SHELL_CODE_OPTION_RX.test(option)) return code;
+      if (PYTHON_INTERPRETER_RX.test(name) && PYTHON_CODE_OPTION_RX.test(option)) return code;
+      if (CODE_EVAL_RX.test(name) && EVAL_CODE_OPTION_RX.test(option)) return code;
+      if (POWERSHELL_RX.test(name) && POWERSHELL_CODE_OPTION_RX.test(option)) return code;
+    }
+    return "";
+  }
+
+  // 收集 Python 删除 API 的第一个实参。其余关键字参数不是删除目标。
+  private collectApiTargets(
+    code: string,
+    result: {targets: string[]; unsafe: boolean},
+  ): void {
+    DELETE_API_RX.lastIndex = 0;
+    for (let m = DELETE_API_RX.exec(code); m; m = DELETE_API_RX.exec(code)) {
+      const firstArg = LocalGuardRules.of().firstCallArgument(m[1] ?? "");
+      if (!firstArg.trim()) continue;
+
+      const target =
+        ShellSyntaxRules.of().tokens(firstArg)[0] ??
+        firstArg.trim().replace(/^[("']+/, "").replace(/[)"']+$/, "");
+      if (!target) continue;
+
+      if (DEL_UNSAFE_RX.test(target)) result.unsafe = true;
+      else result.targets.push(target);
+    }
+  }
+
+  // 按顶层逗号截取第一个实参，跳过引号、括号和泛型中的逗号。
+  private firstCallArgument(args: string): string {
+    let depth = 0;
+    let quote = "";
+    const text = String(args ?? "");
+
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i] as string;
+      if (quote) {
+        if (ch === "\\" && quote === '"') i += 1;
+        else if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") {
+        quote = ch;
+        continue;
+      }
+      if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") depth -= 1;
+      else if (ch === "," && depth === 0) return text.slice(0, i);
+    }
+    return text;
   }
 
   /**

@@ -21,8 +21,9 @@ export class LandingPhase {
 
   async run(ctx: TickContext): Promise<TickOutcome> {
     const rt = ctx.rt;
-    // 先关闭所属对象已消失的问题：后续落地流程会按“问题已关闭”作废对应答复，不再进入判定。
+    // 先关闭所属对象已消失或派单已结案的问题：后续落地流程会按“问题已关闭”作废对应答复，不再进入判定。
     AskLifecycleService.of().sweep(rt.root, rt.detail);
+    AskLifecycleService.of().sweepSettled(rt.root, rt.detail);
     // 提问前复核与答复落地互不依赖，各自在后台执行，任一任务耗时较长都不会阻塞本轮。
     void InboxService.of().reviewPending(rt.root, rt.detail);
     void AnswerService.of().applyPending(rt.root, rt.detail);

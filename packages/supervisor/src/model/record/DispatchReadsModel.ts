@@ -105,6 +105,11 @@ export interface Dispatch {
    */
   slot_held?: boolean;
   /**
+   * 下一次启动工作进程属于提问答复后的原地续接。
+   * 仅用于抑制看板上的“启动进程”痕迹，进程真正拉起后立即清除。
+   */
+  silent_start?: boolean;
+  /**
    * 暂停前所处的执行态，恢复调度时据此还原。
    *
    * `running` 的派单在暂停时退回 `open`（进程已停，保留 `claimed` 会让回收判定视为进程丢失），

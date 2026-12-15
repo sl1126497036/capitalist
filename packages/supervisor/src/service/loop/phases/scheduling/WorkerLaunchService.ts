@@ -18,6 +18,8 @@ import {AgentRegistry} from "../../../../adapter/agent/AgentRegistry";
 import {AUTH_REQUIRED_TEXT, FaultService} from "../../../channel/FaultService";
 import {DirectivesModel} from "../../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../../DirectivesService";
+import {AskHoldService} from "../../AskHoldService";
+import {canHibernateAfterAskExit} from "../../../../domain/ask/AskExitRules";
 import {TakeoverModel} from "../../../../model/dispatch/TakeoverModel";
 import {StuckService, LIMITS as STUCK_LIMITS} from "../../../worker/StuckService";
 import {type Policy, PolicyModel} from "../../../../model/policy/PolicyModel";
@@ -324,7 +326,12 @@ export class WorkerLaunchService {
       shard: claimed.shard ?? "",
       model: model ?? "",
       mode: record.mode ?? "background",
+      // 提问答复后的续接仍会启动新的 OS 进程，但看板不展示“启动进程”事件，避免把原地等待显示成重新唤起。
+      ...(claimed.silent_start === true ? {silent: true, resume_reason: "ask_answer"} : {}),
     });
+    if (claimed.silent_start === true) {
+      DispatchPatchModel.of().patchDispatch(root, claimed.id, {silent_start: false});
+    }
     ActionLogService.of().detail(
       `[监工] 启动工作进程 ${record.id}（pid ${record.pid}，${host}${
         record.mode === "visible" ? "，可见窗口" : ""
@@ -336,12 +343,32 @@ export class WorkerLaunchService {
   // 进程退出：改写工作进程状态、写回会话占用，并立即判定进行中派单结束。
   onWorkerExit(root: string, claimed: Dispatch, id: string, code: number | null): void {
     const rec = WorkersModel.of().loadWorker(root, id);
+    const exitingDispatch = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === claimed.id);
+    const latestAsk =
+      exitingDispatch && String(exitingDispatch.status ?? "") === DISPATCH_STATUS.claimed
+        ? AskHoldService.of().decisionForDispatch(root, claimed.id)
+        : undefined;
+    const latestAskId = String(latestAsk?.id ?? "");
+    // 只承接“转人工后当前进程正常结束回合”。监工在线答复、强杀、非零退出、停滞回收、让位和用户暂停仍走原退出逻辑。
+    const askExit = canHibernateAfterAskExit({
+      exitCode: code,
+      workerActive: rec?.status === WORKER_STATUS.running,
+      stopReason: rec?.stop_reason,
+      recordedAskId: rec?.last_ask_id,
+      currentAskId: latestAskId,
+      awaitingUser: AskHoldService.of().isUserRoutedAsk(latestAsk),
+    });
+    const hibernateAskId = askExit ? latestAskId : "";
     if (rec) {
-      // suspended 是让位而非退出，不按退出码改写状态，否则与失败混淆。
+      // 提问后结束回合属于等待答复，不写成异常退出；suspended 同样表示进程已结束但会话保留。
       if (rec.status !== WORKER_STATUS.suspended) {
         WorkersModel.of().saveWorker(root, {
           ...rec,
-          status: code === 0 ? WORKER_STATUS.exited : WORKER_STATUS.failed,
+          status: hibernateAskId
+            ? WORKER_STATUS.suspended
+            : code === 0
+              ? WORKER_STATUS.exited
+              : WORKER_STATUS.failed,
           exit_code: code ?? -1
         });
       }
@@ -361,6 +388,10 @@ export class WorkerLaunchService {
     // 退出时立即结束：等待下一轮收割期间，该派单仍视为进行中，会阻止完成判定与重派。
     const cur = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === claimed.id);
     if (cur?.status !== DISPATCH_STATUS.claimed) return;
+    if (hibernateAskId && AskHoldService.of().hibernateAfterAskExit(root, claimed.id, hibernateAskId) === hibernateAskId) {
+      ActionLogService.of().detail(`[监工] 工作进程 ${id} 已在提问后停下，派单 ${claimed.id} 等待答复，答复后沿用原会话继续`);
+      return;
+    }
     const why = FailureCascadeService.of().workerExitReason(root, id, code);
     if (FaultService.of().isQuotaText(why)) QuotaService.of().markQuotaExhausted(root, why);
     FailureCascadeService.of().failDispatchAndJudge(root, claimed, why, ActionLogService.of().detail);

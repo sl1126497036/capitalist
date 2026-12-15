@@ -202,6 +202,22 @@ test("未启动的派单：启动时领取并并入 action，consumed_via=launch
   assert.ok(spliced.includes("启动时一起带入"));
 });
 
+test("派单卡展示正文剥离插话段，但保留后续系统追加段", () => {
+  const directive = {id: "3-S2W-1797330438122", text: "删除刚创建的临时目录"};
+  const spliced = DirectivesModel.of().spliceDirectives("原派单正文", [directive]);
+  const stored = `${spliced}\n\n【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】\n- 只删除自己创建的目录。`;
+
+  assert.equal(
+    DirectivesModel.of().displayAction(stored),
+    "原派单正文\n\n【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】\n- 只删除自己创建的目录。",
+  );
+  assert.equal(
+    DirectivesModel.of().displayAction("原派单正文\n\n【用户插话 · 只对本次派单生效】\n- 旧版本插话"),
+    "原派单正文",
+    "旧版本间隔号标题也应剥离",
+  );
+});
+
 test("看板会话流可查：送达答复与消息状态区分两种生效方式", () => {
   const root = sandbox();
   seedDispatch(root);

@@ -101,6 +101,8 @@ interface RetryCandidate {
   lastAt: number;
   // 已达重派硬上限：不再自动补派，需要用户改写要求或介入。
   exhausted: boolean;
+  // 阻塞自动重试的裁决原因；空串表示可按退避补派。
+  blockReason: "" | "pending" | "hold" | "give_up";
 }
 
 export class RetryService {
@@ -226,13 +228,12 @@ export class RetryService {
 
 
   /**
-   * 等待补派的失败链。
+   * 汇总仍停在失败态的派单链。
    *
-   * 判据：链上有失败派单、链上无存活派单、未被判定为放弃或暂停、无暂停标记。
-   * 退避窗口内的链也算在内：补派确实要等退避窗口结束，但对“任务是否已完成”来说这条链仍属未完成。
-   * 少了这一条，监工会在退避窗口里判任务完成并转待命，失败派单将不再被重派。
+   * 链上有暂停、后续结果或存活派单时不参与失败恢复。裁决结论保留在 verdict 中，
+   * 由自动补派和待命判断分别筛选，避免两处各扫一遍派单而产生口径漂移。
    */
-  pendingRetryChains(root: string): RetryCandidate[] {
+  private failureChains(root: string): RetryCandidate[] {
     // 复验派单由重载流程按批次回填，不参与自动重派。
     const rows = DispatchReadsModel.of().readDispatches(root).filter((d) => d.source !== "reverify");
     if (rows.length === 0) return [];
@@ -255,17 +256,17 @@ export class RetryService {
       if (failed.length === 0) continue;
       // 链上仍有暂停派单：用户未唤醒，不补派；否则会绕过暂停而重复执行。
       if (chain.some((x) => LoopQueriesService.of().isHeldUnsettled(x))) continue;
-      const alive = chain.some((x) => LoopQueriesService.of().chainHasOutcomeOrLive(x));
-      if (alive) continue;
-      // give_up、pending、hold 的链不再自动补派。
-      if (
-        chain.some((x) => {
-          const v = (x as DispatchEx).retry_verdict;
-          return v === "give_up" || v === "pending" || v === "hold";
-        })
-      ) {
-        continue;
-      }
+      if (chain.some((x) => LoopQueriesService.of().chainHasOutcomeOrLive(x))) continue;
+
+      const hasVerdict = (verdict: string): boolean =>
+        chain.some((x) => String((x as DispatchEx).retry_verdict ?? "") === verdict);
+      const blockReason = hasVerdict("pending")
+        ? "pending"
+        : hasVerdict("hold")
+          ? "hold"
+          : hasVerdict("give_up")
+            ? "give_up"
+            : "";
 
       const last = failed.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] as Dispatch;
       const lastAt = Math.max(...failed.map((x) => Date.parse(String(x.done_at ?? x.at ?? "")) || 0));
@@ -276,9 +277,35 @@ export class RetryService {
         failures: failed.length,
         lastAt,
         exhausted: failed.length >= FailureCascadeService.LIMITS.hardStopFailures,
+        blockReason,
       });
     }
     return out;
+  }
+
+  /**
+   * 等待补派的失败链。
+   *
+   * 判据：链上有失败派单、链上无存活派单、未被判定为放弃或暂停、无暂停标记。
+   * 退避窗口内的链也算在内：补派确实要等退避窗口结束，但对“任务是否已完成”来说这条链仍属未完成。
+   * 少了这一条，监工会在退避窗口里判任务完成并转待命，失败派单将不再被重派。
+   */
+  pendingRetryChains(root: string): RetryCandidate[] {
+    return this.failureChains(root).filter((c) => c.blockReason === "");
+  }
+
+  /**
+   * 待命阶段是否还有失败恢复工作。
+   *
+   * 模型裁决期间结论为 pending；裁决为 retry 后还要等退避窗口。这两种情况都不能转入只处理
+   * 插话的待命分支，否则退避结束后没有调度轮次调用 requeueFailed，看板会一直显示待重派。
+   * hold/give_up 已转人工或等待级联提问，由提问、阻塞或用户操作唤醒。
+   */
+  hasPendingRecovery(root: string): boolean {
+    return this.failureChains(root).some((c) => {
+      if (c.blockReason === "pending") return true;
+      return c.blockReason === "" && !c.exhausted;
+    });
   }
 
   requeueFailed(root: string, out: (s: string) => void): void {

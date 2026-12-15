@@ -221,6 +221,7 @@
           <div class="bhead">
             <i class="bdot"/>
             <span class="btag">{{ blockTag(v) }}</span>
+            <span v-if="v.c === 'sys'" class="rsig">{{ t("事件") }}</span>
             <span v-if="v.tone === 'bad'" class="bmark">{{ t("错误") }}</span>
             <span v-if="v.note" class="tnote">{{ t(v.note) }}</span>
             <span v-if="v.m.event === 'supervisor_cmd' && v.m.action"

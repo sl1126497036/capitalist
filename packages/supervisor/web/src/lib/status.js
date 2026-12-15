@@ -27,6 +27,15 @@ const END_WORD = {
 };
 
 /**
+ * 用户答复已提交、监工尚未完成判定和恢复时的过渡状态。
+ *
+ * 此时派单记录可能仍停在 paused，但语义不是手动暂停；左栏卡片和消息流状态条共用此文案。
+ */
+export function askHoldWord(t) {
+  return t?.ask_state === "answering" ? tr("正在续接") : "";
+}
+
+/**
  * 会话的结局：`{kind, word, tone}`，未到结局时 `kind` 为空串。
  *
  * `judging` 与 `retry` 已停跑但没结案：前者等监工裁决，后者等下一轮重派。

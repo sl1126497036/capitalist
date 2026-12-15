@@ -148,3 +148,25 @@ test("⑩ 已完成会话续接期间显示过程文案，不回落到结局词"
   assert.equal(row.text, "正在续接会话");
   assert.equal(row.run, undefined);
 });
+
+test("⑪ 答复判定期间与左栏一致显示正在续接，不回落成暂停中", () => {
+  const row = state.stateRowBase(ctx({
+    thread: {status: "paused", ask_state: "answering"},
+  }));
+  assert.equal(row.text, "正在续接");
+  assert.equal(row.run, true);
+  assert.equal(row.dots, true);
+  assert.equal(row.warn, false);
+
+  const stalePauseTip = state.stateRowBase(ctx({
+    thread: {status: "paused", ask_state: "answering"},
+    live: {text: "暂停中", tone: "warn", final: false},
+  }));
+  assert.equal(stalePauseTip.text, "正在续接");
+});
+
+test("⑫ 普通手动暂停仍显示暂停中", () => {
+  const row = state.stateRowBase(ctx({thread: {status: "paused"}}));
+  assert.equal(row.text, "暂停中");
+  assert.equal(row.warn, true);
+});

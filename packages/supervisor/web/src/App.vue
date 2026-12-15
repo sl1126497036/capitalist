@@ -191,6 +191,7 @@ const queuePane = store.queuePane;
             :total="threadTotal"
             :counts="threadCounts"
             :capitalist="capitalist || {}"
+            :paused="pausedView"
             :root="root"
             :asks="askQueue"
             :guard-queue="guardQueue"
