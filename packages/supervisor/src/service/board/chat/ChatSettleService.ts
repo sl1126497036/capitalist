@@ -5,8 +5,8 @@ import {LedgerModel} from "../../../model/record/LedgerModel";
 import {NowMarkerRules} from "../../../model/rules/NowMarkerRules";
 
 
-// 一轮指令最终进入的分支：四种动作分支与只回答。
-export type ChatVerdict = "dispatched" | "amended" | "queued" | "promoted" | "answered_only";
+// 一轮指令最终进入的分支：四种动作分支、只回答与用户撤回。
+export type ChatVerdict = "dispatched" | "amended" | "queued" | "promoted" | "answered_only" | "revoked";
 
 
 export const CHAT_VERDICTS: readonly ChatVerdict[] = [
@@ -15,6 +15,7 @@ export const CHAT_VERDICTS: readonly ChatVerdict[] = [
   "queued",
   "promoted",
   "answered_only",
+  "revoked",
 ];
 
 
@@ -188,5 +189,27 @@ export class ChatSettleService {
   // 读取完整事件记录，列出待处理的指令（时间倒序）。
   listUnhandled(root: string): UnhandledChat[] {
     return ChatSettleService.of().unhandledFromEvents(JsonFileUtils.of().readJsonl<Record<string, unknown>>(LedgerModel.of().eventsPath(root)));
+  }
+
+  /**
+   * 一条用户消息的对话轮次状态，供撤回判定使用：
+   * - `asked`：存在 `supervisor_chat_ask`，说明消息已落盘（区别于完全未知的编号）；
+   * - `settled`：已写 `chat_settled`，对话层本轮结束，之后不会再派生新指令；
+   * - `at`：消息落盘时间，调用方据此给异常中断的轮次加时效上限。
+   */
+  askStateOf(root: string, msgId: string): { asked: boolean; settled: boolean; at: string } {
+    const id = String(msgId ?? "").trim();
+    const empty = {asked: false, settled: false, at: ""};
+    if (!id) return empty;
+    const rows = JsonFileUtils.of().readJsonl<Record<string, unknown>>(LedgerModel.of().eventsPath(root));
+    let at = "";
+    let settled = false;
+    for (const e of rows) {
+      if (String(e.msg_id ?? "") !== id) continue;
+      const name = String(e.event ?? e.kind ?? "");
+      if (name === "supervisor_chat_ask" && !at) at = String(e.at ?? "");
+      if (name === "chat_settled") settled = true;
+    }
+    return {asked: Boolean(at), settled, at};
   }
 }

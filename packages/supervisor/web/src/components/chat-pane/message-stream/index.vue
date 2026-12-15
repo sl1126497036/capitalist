@@ -120,13 +120,17 @@ const rdupOpen = reactive({});
 const revokeOpen = reactive({});
 
 function canRevoke(v) {
-  // 撤回只给派单类消息，且派单尚未收尾：可撤与否由服务端按记录判定，界面不重算。
+  // 可撤与否由服务端按派单状态和对话结算状态判定；本地回声在发送瞬间临时放行。
   return (v.c === "user" || v.c === "human") && v.m.revocable === true && !v.m.revoked;
 }
 
-// 浮层里的一句话：已生成派单的需说明将作废哪张派单，仅含指令的只询问是否撤回。
+// 确认浮层按影响分类说明：已派单会停进程并留下半成品文件；未派单只阻止后续派发。
 function revokeAsk(v) {
-  return v.m.dispatched ? t("已派单，是否撤回") : t("是否撤回这条消息");
+  const m = v.m || {};
+  if (m.revoke_scope === "dispatch" || (!m.revoke_scope && m.dispatched)) {
+    return t("将取消对应派单并停止执行进程；中断前已写入的文件会保留，可能只完成一部分。确认撤回？");
+  }
+  return t("撤回后不再派单。确认撤回？");
 }
 
 function revokeTap(v) {

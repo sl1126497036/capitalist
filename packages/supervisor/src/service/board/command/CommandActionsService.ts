@@ -2,7 +2,7 @@
 
 import {ReloadPathsModel} from "../../../model/context/ReloadPathsModel";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
-import {RevokeRules} from "../../../model/rules/RevokeRules";
+import {RevokeRules, REVOKE_IN_FLIGHT_TTL_MS} from "../../../model/rules/RevokeRules";
 import {CommandWorkerActionsService} from "./CommandWorkerActionsService";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {existsSync, writeFileSync} from "node:fs";
@@ -35,6 +35,7 @@ import {RootRebuildUsecase} from "../../../domain/root/RootRebuildUsecase";
 import {ThreadStateService} from "../thread/ThreadStateService";
 import {ThreadsService} from "../thread/ThreadsService";
 import {RemoveScopeService} from "../thread/RemoveScopeService";
+import {ChatSettleService} from "../chat/ChatSettleService";
 
 
 // 一个命令的上下文：入参解析与校验在 runCommand 中完成，处理器只消费。
@@ -214,63 +215,114 @@ export class CommandActionsService {
     };
   }
 
-  // revoke：撤回一条用户消息带出的派单。未派单的即时结案；已建单的走 cancelTask，
-  // 运行中的进程一并停止。撤回与建单同时发生时，由指令行上的撤回标记处理。
-  // 只撤回派单：控制类指令执行即生效，派单收尾之后也没有可撤回的对象。
+  // revoke：撤回一条用户消息。
+  // - 对话轮次仍在进行、尚未派生指令：落撤回墓碑，后到的指令落盘即结案，不再派单；
+  // - 指令排队未执行：当场结案，监工循环跳过；
+  // - 已建派单：走 cancelTask，运行中的进程停止、排队中的移出队列。
+  // 控制类指令执行即生效，派单到终态后无单可撤，这两类在入口处拒绝。
   cmdRevoke(c: CommandCtx): Record<string, unknown> {
     const {root, action, thread} = c;
     if (!thread) return CmdArgsService.of().rejectCommand("id 必填（消息 id）");
-    const mine = DirectService.of().directivesOfMessage(DirectService.of().listSupervisorDirectives(root), thread);
-    const orders = mine.filter((r) => RevokeRules.of().isDispatchOf(r));
-    if (!orders.length) {
-      throw new DomainError(FUNCTION_CODE.rule_rejected, "只有派单可以撤回：这条消息没有带出派单", {
-        extra: {action, id: thread},
-      });
-    }
+    const direct = DirectService.of();
+    const rules = RevokeRules.of();
+    const mine = direct.directivesOfMessage(direct.listSupervisorDirectives(root), thread);
     const status = new Map(DispatchReadsModel.of().readDispatches(root).map((d) => [String(d.id), String(d.status)]));
-    // 时效：派单完成或取消后不可撤回，保留入口只会报错。
-    if (!orders.some((r) => RevokeRules.of().isLiveOf(r, status))) {
-      throw new DomainError(FUNCTION_CODE.conflict, "派单已结束，无法撤回", {extra: {action, id: thread}});
+
+    const hasLiveDispatch = mine.some((r) => rules.isDispatchOf(r) && rules.isLiveDispatch(r, status));
+    const hasPendingIntent = mine.some((r) => rules.isPendingIntent(r));
+    const tombstoned = direct.revokedMessageIds(root).has(thread);
+
+    // 门禁：没有活派单、也没有待消费的派单意图时，区分“在途对话”与各类不可撤终态。
+    // 在途对话（消息已落盘、本轮未结算且未超时效）允许落到统一撤回：此时可能还没有指令行，
+    // revokeSupervisorDirectives 会先写墓碑，拦住随后由模型回复派生的指令。
+    if (!hasLiveDispatch && !hasPendingIntent) {
+      if (tombstoned) {
+        // 重复撤回保持幂等：墓碑与撤回事件已在，不再重复落账。
+        return {ok: true, action, id: thread, revoked: true, scope: "pending", detail: "已撤回，不再派单。"};
+      }
+      if (!mine.length) {
+        const ask = ChatSettleService.of().askStateOf(root, thread);
+        const fresh = Boolean(ask.at) && Date.now() - Date.parse(ask.at) < REVOKE_IN_FLIGHT_TTL_MS;
+        if (ask.asked && !ask.settled && fresh) {
+          // 允许继续执行下面的统一撤回。
+        } else if (ask.settled || (ask.asked && !fresh)) {
+          throw new DomainError(FUNCTION_CODE.rule_rejected, "这条消息已经处理完，没有可撤回的派单", {
+            extra: {action, id: thread},
+          });
+        } else {
+          throw new DomainError(FUNCTION_CODE.rule_rejected, "消息不存在或尚未保存，暂时无法撤回", {
+            extra: {action, id: thread},
+          });
+        }
+      } else if (mine.some((r) => rules.dispatchOf(r))) {
+        throw new DomainError(FUNCTION_CODE.conflict, "派单已结束，无法撤回", {extra: {action, id: thread}});
+      } else {
+        throw new DomainError(FUNCTION_CODE.rule_rejected, "只有派单可以撤回：控制类指令执行即生效", {
+          extra: {action, id: thread},
+        });
+      }
     }
-    const rev = DirectService.of().revokeSupervisorDirectives(root, thread);
+
+    const rev = direct.revokeSupervisorDirectives(root, thread);
     if (!rev.ok) throw new DomainError(FUNCTION_CODE.rule_rejected, rev.reason || "撤回失败", {
       extra: {action, id: thread},
     });
+
     const closed: string[] = [];
-    const stuck: string[] = [];
+    const ended: string[] = [];
     for (const it of rev.items ?? []) {
       if (!it.dispatch) continue;
       // 走与 `capitalist cancel` 同一条出口：运行中的先停进程，排队中的直接撤下。
+      // 撤回标记落盘与取消之间派单可能刚好收尾，cancelTask 返回空时按“已结束”记录，不当成撤回失败。
       const r = TakeoverService.of().cancelTask(root, it.dispatch, {reason: "用户撤回", by: ACTOR.user});
       if (r) closed.push(String(r.dispatch ?? it.dispatch));
-      else stuck.push(it.dispatch);
+      else ended.push(it.dispatch);
     }
+    return CommandActionsService.of().finishRevoke(root, action, thread, closed, ended);
+  }
+
+  // 撤回结果的统一落账与答复：未取消任何派单时按“不再派单”告知；取消了派单时说明进程中断与工作区影响。
+  private finishRevoke(
+    root: string,
+    action: string,
+    thread: string,
+    closed: string[],
+    ended: string[],
+  ): Record<string, unknown> {
     LedgerModel.of().recordEvent(root, "directive_revoke", {
       id: thread,
       by: "user(board)",
       closed,
-      ...(stuck.length ? {stuck} : {}),
+      ...(ended.length ? {ended} : {}),
     });
-    if (!closed.length && !stuck.length) {
-      // 指令尚未执行：撤回只将指令结案，派单由监工按撤回标记自行放弃。
-      return {ok: true, action, id: thread, revoked: true, detail: "已撤回：这条指令还没有派单"};
+
+    if (!closed.length) {
+      return {
+        ok: true,
+        action,
+        id: thread,
+        revoked: true,
+        scope: "pending",
+        detail: "已撤回，不再派单。",
+      };
     }
-    if (stuck.length) {
-      throw new DomainError(FUNCTION_CODE.conflict, `指令已撤回，但派单 ${stuck.join("、")} 已结束，无法取消`, {
-        extra: {action, id: thread, dispatch: stuck[0]},
-      });
-    }
+
     const labels = closed.map((id) => {
       const n = TasksModel.of().taskNoOfDispatchId(id);
       return n > 0 ? `#${String(n).padStart(2, "0")}` : id;
     });
+    // 运行中与排队中的取消出口不同，但对用户的影响说明统一为：进程会停、队列不再发、已落盘改动保留。
+    const impact = "运行中的进程会被停止，排队中的派单不再派发；中断前已写入的文件会保留在工作区，可能只完成了一部分。";
+    const tail = ended.length ? ` 另有 ${ended.join("、")} 已结束，未取消。` : "";
     return {
       ok: true,
       action,
       id: thread,
       ...(closed.length === 1 ? {dispatch: closed[0]} : {}),
       revoked: true,
-      detail: `已撤回：派单 ${labels.join("、")} 已取消（用户撤回）`,
+      scope: "dispatch",
+      closed,
+      detail: `已撤回：派单 ${labels.join("、")} 已取消。${impact}${tail}`,
     };
   }
 

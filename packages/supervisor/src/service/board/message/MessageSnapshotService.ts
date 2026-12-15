@@ -230,10 +230,13 @@ export interface ThreadMessage {
   delivery?: Delivery;
   // 用户已撤回这条指令：气泡尾标改为“已撤回”，撤回按钮隐藏。
   revoked?: boolean;
-  // 用户自己发的派单类消息，且其中还有可作废的派单：界面提供撤回。控制类指令与对话消息不提供入口。
+  // 消息仍可撤回：对话轮次在途、指令尚未消费，或带出的派单未到终态。
+  // 控制类指令、已结算的纯对话与已收尾的派单不提供入口。
   revocable?: boolean;
   // 消息已建出派单：撤回会作废对应派单，确认提示要写明。
   dispatched?: boolean;
+  // 撤回影响类型：`dispatch` 会停止运行进程或移出排队派单；`pending` 只阻止后续派单。
+  revoke_scope?: "dispatch" | "pending";
 }
 
 

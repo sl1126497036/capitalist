@@ -66,6 +66,10 @@ async function withEnv(patch, fn) {
  * 每次运行都会重新生成，逐字对照时换成占位符；其余字段照原样比对。
  */
 function frameOf(f) {
+  if (f.kind === "accepted") {
+    // 用户消息编号每次运行重新生成，只固定“首帧回传编号”这一协议行为。
+    return f.id ? {kind: "accepted", id: "<msg>"} : {kind: "accepted"};
+  }
   if (f.kind === "status") {
     const {reply, ...rest} = f;
     return reply ? {...rest, reply: "<reply>"} : rest;

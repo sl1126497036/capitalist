@@ -4,6 +4,10 @@
     "reply": "收到，当前没有在跑的单。",
     "frames": [
       {
+        "kind": "accepted",
+        "id": "<msg>"
+      },
+      {
         "kind": "status",
         "text": "正在思考",
         "from": "supervisor",
@@ -155,6 +159,10 @@
     "reason": "被更新的用户消息打断，本条消息未执行",
     "frames": [
       {
+        "kind": "accepted",
+        "id": "<msg>"
+      },
+      {
         "kind": "status",
         "text": "正在思考",
         "from": "supervisor",
@@ -194,6 +202,10 @@
   "quota": {
     "question": "还有额度吗",
     "frames": [
+      {
+        "kind": "accepted",
+        "id": "<msg>"
+      },
       {
         "kind": "status",
         "text": "正在思考",

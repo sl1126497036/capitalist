@@ -751,6 +751,11 @@ export class SupervisorLogService {
         ...(m.link ? {link: m.link} : {}),
         ...(m.revoked ? {revoked: true} : {}),
       });
+      // 撤回投影按消息编号写在合并前的各自身上，合并时以最后一条记录的判定为准，
+      // 否则后到的指令卡收尾后，首条对话气泡仍可能保留旧的可撤回标记。
+      if (m.revocable !== undefined) prev.revocable = m.revocable;
+      if (m.dispatched !== undefined) prev.dispatched = m.dispatched;
+      if (m.revoke_scope !== undefined) prev.revoke_scope = m.revoke_scope;
     }
     return out;
   }
@@ -773,7 +778,7 @@ export class SupervisorLogService {
     this.pushDispatchMessages(msgs, ctx);
     const directives = DirectService.of().listSupervisorDirectives(root) as SupervisorDirective[];
     this.pushDirectiveMessages(msgs, directives, ctx);
-    RevokedMessageService.of().apply(root, msgs, directives, ctx.dispatchRows);
+    RevokedMessageService.of().apply(root, msgs, directives, ctx.dispatchRows, rows);
     const value = this.assembleLog(msgs, rows, ctx);
     if (fp) this.supervisorLogCache = {root, key: fp, value};
     return value;

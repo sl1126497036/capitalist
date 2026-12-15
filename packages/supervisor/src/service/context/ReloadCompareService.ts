@@ -10,6 +10,7 @@ import {InboxModel} from "../../model/dispatch/InboxModel";
 import {NewDispatchModel} from "../../model/dispatch/NewDispatchModel";
 import type {Policy} from "../../model/policy/PolicyModel";
 import {HistoryBriefService} from "./HistoryBriefService";
+import {DirectService} from "../channel/DirectService";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {inbox as inboxLoc, ledger as ledgerLoc} from "../../model/record/PathLayoutModel";
@@ -681,12 +682,19 @@ export class ReloadCompareService {
 
   recentUserLines(root: string, max = 6): string[] {
     const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    const revokedIds = DirectService.of().revokedMessageIds(root);
     const out: string[] = [];
     for (let i = rows.length - 1; i >= 0 && out.length < max; i -= 1) {
       const e = rows[i]!;
       const name = String(e.event ?? e.kind ?? "");
       if (name !== "supervisor_chat_ask") continue;
       if (String(e.from ?? "user") !== "user") continue;
+      const msgId = String(e.msg_id ?? "");
+      if (msgId && revokedIds.has(msgId)) {
+        // 不回放撤回原文：只留不含诉求内容的撤回标记，避免被监工当成仍需执行的要求。
+        out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户消息已撤回（未派单的不再派单，已派单的已取消），不要按该消息继续处理`);
+        continue;
+      }
       const text = TextUtils.oneLine(String(e.text ?? "").replace(/\[附件\][^\n]*/g, " ")).slice(0, 100);
       if (!text) continue;
       out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户消息：${text}`);
