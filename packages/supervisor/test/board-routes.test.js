@@ -95,9 +95,9 @@ const BOARD_HEADERS = {"x-capitalist-client": "board"};
 
 /* ---------- T1 结构：表本身 ---------- */
 
-test("路由表：35 条、路径唯一、除历史详情外全部精确匹配", () => {
+test("路由表：36 条、路径唯一、除历史详情外全部精确匹配", () => {
   const routes = BoardHttp.of().boardRoutes(deps);
-  assert.equal(routes.length, 35, "条目数与路由约定一致");
+  assert.equal(routes.length, 36, "条目数与路由约定一致");
   const paths = routes.map((r) => r.path);
   assert.equal(new Set(paths).size, paths.length, "path 不允许重复");
   for (const r of routes) {
@@ -109,7 +109,7 @@ test("路由表：35 条、路径唯一、除历史详情外全部精确匹配",
   }
 });
 
-test("路由表：仅本机 14 条，准入取值与约定一致", () => {
+test("路由表：仅本机 15 条，准入取值与约定一致", () => {
   const got = BoardHttp.of().boardRoutes(deps)
     .filter((r) => r.localOnly)
     .map((r) => `${r.path}=${r.localOnly}`)
@@ -117,6 +117,7 @@ test("路由表：仅本机 14 条，准入取值与约定一致", () => {
   const want = [
     "/api/asks=all",
     "/api/asks/decision=all",
+    "/api/asks/dismiss=all",
     "/api/capitalist-chat=all",
     "/api/capitalist-command=all",
     "/api/command=all",
@@ -133,13 +134,14 @@ test("路由表：仅本机 14 条，准入取值与约定一致", () => {
   assert.deepEqual(got, want);
 });
 
-test("路由表：体档 10 条，数值取自 BODY_LIMIT 四档", () => {
+test("路由表：体档 11 条，数值取自 BODY_LIMIT 四档", () => {
   const got = BoardHttp.of().boardRoutes(deps)
     .filter((r) => r.body)
     .map((r) => `${r.path}=${r.body}`)
     .sort();
   const want = [
     "/api/asks/decision=prose",
+    "/api/asks/dismiss=prose",
     "/api/capitalist-chat=prose",
     "/api/capitalist-command=control",
     "/api/command=command",
@@ -155,7 +157,7 @@ test("路由表：体档 10 条，数值取自 BODY_LIMIT 四档", () => {
     assert.equal(typeof BODY_LIMIT[tier], "number", `${tier} 是四档之一`);
   }
   const empty = BoardHttp.of().boardRoutes(deps).filter((r) => r.empty);
-  assert.deepEqual(empty.map((r) => `${r.path}=${r.empty}`), ["/api/guard/decision=reject", "/api/asks/decision=reject"]);
+  assert.deepEqual(empty.map((r) => `${r.path}=${r.empty}`).sort(), ["/api/asks/decision=reject", "/api/asks/dismiss=reject", "/api/guard/decision=reject"].sort());
 });
 
 test("源码：处理器不再自判来源与读体，装配文件无地址分支", () => {

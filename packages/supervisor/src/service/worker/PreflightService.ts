@@ -1,3 +1,5 @@
+import {ClockUtils} from "../../kernel/util/ClockUtils";
+
 /**
  * 执行前核对现状的附加块：随派单下发，附建单时刻供工作进程与目标文件 mtime 比较。
  *
@@ -15,12 +17,15 @@ export class PreflightService {
   }
 
   // 派单创建时刻；读取失败或解析失败时返回 null，块内不写具体时刻。
-  preflightAtOf(d: { at?: string } | null | undefined): { iso: string; epoch: number } | null {
+  // `text` 是本机时区的完整时刻，提示文案和比较命令使用同一字符串，避免同一段出现两种时区。
+  preflightAtOf(d: { at?: string } | null | undefined): { text: string; epoch: number } | null {
     const raw = String(d?.at ?? "").trim();
     if (!raw) return null;
     const ms = Date.parse(raw);
     if (!Number.isFinite(ms)) return null;
-    return {iso: new Date(ms).toISOString(), epoch: Math.floor(ms / 1000)};
+    const text = ClockUtils.dateTimeOf(ms);
+    if (!text) return null;
+    return {text, epoch: Math.floor(ms / 1000)};
   }
 
   // 生成附加块正文；`at` 可用时写入建单时刻供 mtime 比较，否则只保留通用条款。
@@ -35,11 +40,11 @@ export class PreflightService {
       "    同一会话已结束任务的 `note`（记的是当时上报或结束时的说明，不等同于裁决结论），按本派单最新要求做，",
       "    并在结束报告里写明推翻了哪一条，不留两套实现。",
       at
-        ? `  · 目标文件的修改时间（mtime）晚于本派单创建时刻 ${at.iso} 时，按最新内容处理，不按旧快照覆盖。`
+        ? `  · 目标文件的修改时间（mtime）晚于本派单创建时刻 ${at.text} 时，按最新内容处理，不按旧快照覆盖。`
         : "  · 目标文件在本派单创建之后有改动时，按最新内容处理，不按旧快照覆盖。",
       ...(at
         ? [
-          `    核对方法：在提供 GNU coreutils 的环境，用 \`stat -c %Y <文件>\` 与 \`date -d "${at.iso}" +%s\` 比较，前者更大表示文件在本派单创建后有改动；其他平台用等价命令做同一比较。`,
+          `    核对方法：如果环境提供 GNU coreutils，可比较 \`stat -c %Y <文件>\` 与 \`date -d "${at.text}" +%s\`；前者更大，表示文件在本派单创建后被修改。其他平台使用等价命令比较。`,
         ]
         : []),
     ];

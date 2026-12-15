@@ -45,6 +45,8 @@ export interface ContextBlocks {
   amendCandidates: readonly string[];
   workerRuntime: readonly string[];
   recentUser: readonly string[];
+  // 用户关闭的问题：问题已从提示条消失，不再等待答复。
+  dismissed: readonly string[];
   preempted: readonly string[];
   settled: readonly string[];
   memory: readonly string[];
@@ -181,6 +183,13 @@ export class ChatPromptService {
           "",
           "【最近收到的消息（正序，最后一条为当前消息）】派单前先核对：所提事项是否已派发、上一轮派单是否针对同一对象。",
           ...blocks.recentUser,
+        ]
+        : []),
+      ...(blocks.dismissed.length
+        ? [
+          "",
+          "【用户关闭的问题】以下问题已关闭，不再等待答复；如需继续推进，由监工决定下一步，不要重复提问。",
+          ...blocks.dismissed,
         ]
         : []),
       ...blocks.preempted,

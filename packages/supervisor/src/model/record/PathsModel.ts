@@ -153,3 +153,9 @@ export class PathsModel {
     }
   }
 }
+
+/** 归档目录路径：`.capitalist_<时间戳>`，与 `.capitalist` 同级。
+ *  `stamp` 由界面在打开弹窗时生成，展示的目录名即最终目录名；这里只拼接路径，不校验或改写时间戳。
+ *  归档目录不在现有读写路径内；默认数据写入失败时，由重建流程尝试回滚。 */
+export const archivedSupervisorDir = (root: string, stamp: string): string =>
+  `${PathsModel.of().supervisorDir(root)}_${stamp}`;

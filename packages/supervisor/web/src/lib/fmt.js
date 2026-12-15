@@ -28,6 +28,15 @@ export function hhmm(iso) {
   return d.toLocaleTimeString(locale(), {hour12: false, hour: "2-digit", minute: "2-digit"});
 }
 
+// 日期（`2026-12-15`）：按本机时区取，直接截 ISO 会得到 UTC 日期，本地凌晨会显示成前一天。
+export function day(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+
 // 秒 -> 12:34 / 1:02:03，用于进程行右侧时长（等宽数字）。
 export function dur(sec) {
   const n = Math.max(0, Math.floor(Number(sec) || 0));

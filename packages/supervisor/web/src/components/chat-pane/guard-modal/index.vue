@@ -1,6 +1,7 @@
 <script setup>
 import {computed, ref, watch} from "vue";
 import {post as apiPost} from "../../../api/client.js";
+import {guardNo} from "../../../lib/no.js";
 import {t} from "../../../lib/i18n.js";
 
 /*

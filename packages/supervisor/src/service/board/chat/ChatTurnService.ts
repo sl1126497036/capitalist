@@ -740,6 +740,7 @@ export class ChatTurnService {
       amendCandidates: thread ? [] : CmdContextService.of().amendCandidateLines(root),
       workerRuntime: CmdContextService.of().workerRuntimeLines(root),
       recentUser: ReloadCompareService.of().recentUserLines(root),
+      dismissed: ReloadCompareService.of().dismissedAskLines(root),
       preempted: ChatPreemptService.of().preemptedPromptLines(root),
       settled: CmdContextService.of().settledLines(root),
       memory: MemoryService.of().memoryLines(root, `${text} ${mine.join(" ")}`),

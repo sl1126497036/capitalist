@@ -2,6 +2,7 @@
  *  负责守卫文件的新鲜度与变更（`policy-seen.json` 的唯一写入）与工作进程偏离痕迹（严重异常事件尾部筛选）；
  *  判定某条派单是否违规属新增功能，当前未实现。边界：只读 `state.json` 与 `events.jsonl` 尾部。 */
 
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {ReloadPathsModel} from "../../model/context/ReloadPathsModel";
 import {statSync} from "node:fs";
 
@@ -109,7 +110,7 @@ export class ReloadGuardService {
       const dedupeKey = `${name}|${who}|${shown}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
-      const at = String(e.at ?? "").slice(5, 16).replace("T", " ");
+      const at = ClockUtils.dateTimeOf(e.at).slice(5, 16);
       // `repeat` 记录节流写入累计的次数：连续发生 N 次仅记录一条，此处按原值标注。
       const rep = Number(e.repeat ?? 0);
       const times = Number.isFinite(rep) && rep > 1 ? ` ×${rep}` : "";

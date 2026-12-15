@@ -8,6 +8,8 @@ import {
   ScriptPayload,
 } from "./GuardRequestsModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
+import {MsgIdModel, SUPERVISOR_NO} from "../message/MsgIdModel";
+import {TasksModel} from "../record/TasksModel";
 import {guard as guardLoc} from "../record/PathLayoutModel";
 import type {ActionKind} from "../../kernel/Types";
 import {LocalGuardRules} from "../rules/LocalGuardRules";
@@ -48,13 +50,24 @@ export class GuardLedgerModel {
     return (GuardLedgerModel.instance ??= new GuardLedgerModel());
   }
 
-  newGuardId(): string {
-    return `G-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  /**
+   * 生成守卫申请编号：`归属任务号-G-毫秒`，编号规则与消息一致。
+   *
+   * @param dispatch 申请所属派单；为空表示面板或监工直接发起，归属 `S0`。
+   */
+  newGuardId(dispatch: string): string {
+    return MsgIdModel.of().guardId(GuardLedgerModel.of().taskNoOf(dispatch));
   }
 
-  // 脚本审核使用独立编号前缀，便于在队列与台账里与越界、删除申请区分。
-  newScriptId(): string {
-    return `S-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  // 脚本审核使用独立段位 `S`，便于在队列与台账里与越界、删除申请区分。
+  newScriptId(dispatch: string): string {
+    return MsgIdModel.of().reviewId(GuardLedgerModel.of().taskNoOf(dispatch));
+  }
+
+  // 归属任务号取自派单号；无派单的申请由监工或面板提出，归 `S0`。
+  private taskNoOf(dispatch: string): string {
+    const no = TasksModel.of().taskNoOfDispatchId(String(dispatch ?? ""));
+    return no > 0 ? String(no) : SUPERVISOR_NO;
   }
 
   /**

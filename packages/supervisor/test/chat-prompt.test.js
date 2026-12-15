@@ -133,6 +133,7 @@ function blocksOn(i) {
     amendCandidates: ["AMENDCAND"],
     workerRuntime: ["WORKERRUNTIME"],
     recentUser: ["RECENTUSER"],
+    dismissed: [],
     preempted: ["PREEMPTED"],
     settled: ["SETTLED"],
     memory: ["MEMORY"],
@@ -152,6 +153,7 @@ function blocksOff(i) {
     amendCandidates: ["AMENDCAND"],
     workerRuntime: ["WORKERRUNTIME"],
     recentUser: [],
+    dismissed: [],
     preempted: ["PREEMPTED"],
     settled: ["SETTLED"],
     memory: ["MEMORY"],
@@ -168,6 +170,7 @@ function blocksVia(i) {
     amendCandidates: ["AMENDCAND"],
     workerRuntime: ["WORKERRUNTIME"],
     recentUser: [],
+    dismissed: [],
     preempted: ["PREEMPTED"],
     settled: ["SETTLED"],
     memory: ["MEMORY"],
@@ -270,6 +273,16 @@ test("supervisorContextLines：各段顺序按既有约定", () => {
     assert.ok(next > at, `${marker} 的顺序不对`);
     at = next;
   }
+});
+
+test("supervisorContextLines：关闭的问题单独成段，排在最近消息之后", () => {
+  const i = inputOn();
+  const blocks = {...blocksOn(i), dismissed: ["- 问S0-Q-1 已由用户关闭，不再提醒"]};
+  const text = ChatPromptService.of().supervisorContextLines(i, blocks);
+  assert.ok(text.includes("【用户关闭的问题】以下问题已关闭，不再等待答复"));
+  assert.ok(text.includes("- 问S0-Q-1 已由用户关闭，不再提醒"));
+  assert.ok(text.indexOf("RECENTUSER") < text.indexOf("【用户关闭的问题】"));
+  assert.ok(text.indexOf("【用户关闭的问题】") < text.indexOf("PREEMPTED"));
 });
 
 test("supervisorContextLines：brief 在监工介入时不出现，空下一步写作（空）", () => {

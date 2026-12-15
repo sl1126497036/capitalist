@@ -8,6 +8,7 @@ import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
 import {AskScopeRules} from "../../domain/ask/AskScopeRules";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {TextUtils} from "../../kernel/util/TextUtils";
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {BrainService} from "../judge/BrainService";
 import {ActionLogService} from "./actions/shared/ActionLogService";
 
@@ -141,9 +142,11 @@ export class InboxService {
     const saved = InboxService.of().clip(String(ask.background ?? ""), GATE_BACKGROUND_MAX);
     const background = saved || InboxService.of().clip(String(ask.context ?? ""), GATE_BACKGROUND_MAX) || "（未记录）";
     const at = String(ask.at ?? "");
+    // 时间按本机时区输出，便于模型判断先后；直接写 ISO 字符串可能被误读为本地时间。
+    const atText = ClockUtils.dateTimeOf(at) || "（未记录）";
     return [
       `提问背景：${background}`,
-      `时间：${at || "（未记录）"}，距今${InboxService.of().agoText(at)}`,
+      `时间：${atText}，距今${InboxService.of().agoText(at)}`,
       `当前进行中的任务需求：${InboxService.of().focusOf(root)}`,
     ];
   }

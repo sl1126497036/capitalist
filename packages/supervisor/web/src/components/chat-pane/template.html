@@ -121,7 +121,7 @@
                     <span class="membadge" :class="e.kind">{{ memKindLabel(e.kind) }}</span>
                     <span class="memtimes">{{
                         e.count > 1 ? `×${e.count}` : ""
-                      }} {{ String(e.last_at || "").slice(0, 10) }}</span>
+                      }} {{ day(e.last_at) }}</span>
                     <button
                       class="memicon"
                       type="button"
@@ -261,7 +261,7 @@
         :paused="paused"
         @pause="$emit('pause', $event)"
         @refresh="$emit('refresh')"
-        @new-session="$emit('new-session')"
+        @new-session="$emit('new-session', $event)"
       >
         <template #end>
           <span
@@ -440,8 +440,10 @@
     <AskModal
       v-if="askOpen && pendingAsk"
       :ask="pendingAsk"
+      :can-dismiss="isSupervisor"
       @close="askOpen = false"
       @decided="emit('askDecided', $event)"
+      @dismissed="emit('askDismissed', $event)"
     />
   </main>
 </XProvider>

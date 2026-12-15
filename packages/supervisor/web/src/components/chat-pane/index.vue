@@ -4,7 +4,7 @@ import {XProvider} from "ant-design-x-vue";
 import theme from "ant-design-vue/es/theme";
 import {DeleteOutlined, EditOutlined, MenuFoldOutlined, MenuUnfoldOutlined} from "@ant-design/icons-vue";
 import {modelOf} from "../../lib/usage.js";
-import {shortRoot} from "../../lib/fmt.js";
+import {day, shortRoot} from "../../lib/fmt.js";
 import {refNo} from "../../lib/no.js";
 import {bucketOf} from "../../lib/thread.js";
 import {nameOf} from "../../lib/chatNames.js";
@@ -91,7 +91,7 @@ const props = defineProps({
    */
   asks: {type: Array, default: () => []},
 });
-const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "new-session", "revoke"]);
+const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "askDismissed", "new-session", "revoke"]);
 
 // 判断问题是否带有可恢复对象：所属派单仍存在，或答复会解除部分任务的挂起。
 // 监工发起的问题没有可恢复对象，答复只进入监工会话，不打断当前工作。

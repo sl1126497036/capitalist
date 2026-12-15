@@ -55,6 +55,7 @@ const {
   load,
   onGuardDecided,
   onAskDecided,
+  onAskDismissed,
   // 消息通道
   shownMessages,
   liveOut,
@@ -262,6 +263,7 @@ const queuePane = store.queuePane;
           :asks="askQueue"
           @guard-decided="onGuardDecided"
           @ask-decided="onAskDecided"
+          @ask-dismissed="onAskDismissed"
           @toggle-queue="toggleQueue"
           @send="onSend"
           @hold="onHoldWorker"

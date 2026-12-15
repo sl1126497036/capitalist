@@ -10,6 +10,7 @@ const assert = require("node:assert");
 const {mkdirSync, mkdtempSync, utimesSync, writeFileSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {join, resolve} = require("node:path");
+const {ClockUtils} = require("../dist/kernel/util/ClockUtils.js");
 
 const PKG = resolve(__dirname, "..");
 const {ReloadGuardService} = require("../dist/service/context/ReloadGuardService.js");
@@ -67,8 +68,10 @@ test("T9 严重异常筛选：只留白名单事件，同名同说明去重，re
   const lines = ReloadGuardService.of().severeSupervisorEventLines(root);
 
   assert.equal(lines.length, 2, "心跳与调度节拍不计入；重复的失败只留最近一条");
-  assert.ok(lines[0].includes("01-01 10:02") && lines[0].includes("任务失败"), "同名同说明只留最近一条（10:02）");
-  assert.ok(lines[1].includes("01-01 10:03") && lines[1].includes("守卫被拒"), "按时间正序排列，10:02 在 10:03 之前");
+  /* 钟点按本机时区显示：期望值随测试机时区算，不写死 UTC 钟点。 */
+  const mmddhhmm = (iso) => ClockUtils.dateTimeOf(iso).slice(5, 16);
+  assert.ok(lines[0].includes(mmddhhmm("2026-01-01T10:02:00.000Z")) && lines[0].includes("任务失败"), "同名同说明只留最近一条");
+  assert.ok(lines[1].includes(mmddhhmm("2026-01-01T10:03:00.000Z")) && lines[1].includes("守卫被拒"), "按时间正序排列");
   assert.ok(lines[1].includes("×3"), "节流写入的累计次数标注出来");
 });
 

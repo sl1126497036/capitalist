@@ -2,6 +2,7 @@
  * 模型回退：连续失败后按策略切换至下一个候选模型。
  */
 
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {TextUtils} from "../../../kernel/util/TextUtils";
@@ -50,9 +51,9 @@ export class RecoverPhase {
       if (cc) {
         rt.detail(
           Lang.of().t(
-            `[supervisor] guard file changed (${cc.from.slice(0, 16).replace("T", " ")} -> ${cc.to.slice(0, 16).replace("T", " ")})` +
+            `[supervisor] guard file changed (${ClockUtils.dateTimeOf(cc.from).slice(0, 16)} -> ${ClockUtils.dateTimeOf(cc.to).slice(0, 16)})` +
             `${cc.gap_hours === null ? "" : `, ${cc.gap_hours}h apart`}; reloaded with the new content`,
-            `[监工] 守卫文件已更新（${cc.from.slice(0, 16).replace("T", " ")} -> ${cc.to.slice(0, 16).replace("T", " ")}` +
+            `[监工] 守卫文件已更新（${ClockUtils.dateTimeOf(cc.from).slice(0, 16)} -> ${ClockUtils.dateTimeOf(cc.to).slice(0, 16)}` +
             `${cc.gap_hours === null ? "" : `，间隔 ${cc.gap_hours} 小时`}），已按新内容重读`,
           ),
         );

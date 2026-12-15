@@ -441,7 +441,7 @@ export class ReloadCompareService {
   buildReloadContext(snap: ReloadSnapshot): ReloadContextResult {
     const L: string[] = [];
     L.push(`# 监工重载简报（gen ${snap.gen}）`);
-    L.push(`生成于 ${snap.at}｜目标：${snap.target}｜守卫：${snap.policy}`);
+    L.push(`生成于 ${ClockUtils.dateTimeOf(snap.at)}｜目标：${snap.target}｜守卫：${snap.policy}`);
     L.push(`下一步：${TextUtils.oneLine(snap.next_action) || "（空）"}`);
     L.push("");
 
@@ -450,16 +450,16 @@ export class ReloadCompareService {
     if (fresh?.stale) {
       L.push(
         `守卫文件已 ${fresh.age_hours} 小时未更新（最后修改 ` +
-        `${String(fresh.mtime).slice(0, 16).replace("T", " ")}）。`,
+        `${ClockUtils.dateTimeOf(fresh.mtime).slice(0, 16)}）。`,
       );
-      L.push("      以下边界与判据可能已经过期。执行前先确认边界与判据是否仍为当前有效规则；");
-      L.push("      若已过期，应先更新守卫文件，勿依据旧规则执行。");
+      L.push("      以下边界与判据可能已经过期。执行前先确认边界与判据是否仍有效；");
+      L.push("      若已过期，先更新守卫文件，不要按旧规则执行。");
       L.push("");
     }
     L.push("## 需求原文（逐字保留，非待办清单）");
     L.push(
       "> 以下为进行中派单与守卫上下文中的原文，不包含本简报生成之后收到的插话（简报生成于 " +
-      String(snap.at ?? "").slice(0, 16).replace("T", " ") +
+      ClockUtils.dateTimeOf(snap.at) +
       "）。",
     );
     L.push("> 当前任务以派单记录为准。若与以下“未完成”一节冲突，以派单为准；");
@@ -690,6 +690,23 @@ export class ReloadCompareService {
       const text = TextUtils.oneLine(String(e.text ?? "").replace(/\[附件\][^\n]*/g, " ")).slice(0, 100);
       if (!text) continue;
       out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户消息：${text}`);
+    }
+    return out.reverse();
+  }
+
+  /** 返回尚未注入监工上下文的关闭事件，只取最后一条用户消息之后的 `ask_dismissed`。
+   *  问题已从提示条移除，不会再收到答复；以用户消息作为注入边界，避免重复返回上一轮已告知的事件。 */
+  dismissedAskLines(root: string, max = 6): string[] {
+    const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    const out: string[] = [];
+    for (let i = rows.length - 1; i >= 0 && out.length < max; i -= 1) {
+      const e = rows[i]!;
+      const name = String(e.event ?? e.kind ?? "");
+      if (name === "supervisor_chat_ask" && String(e.from ?? "user") === "user") break;
+      if (name !== "ask_dismissed") continue;
+      const ask = String(e.ask ?? "").trim();
+      if (!ask) continue;
+      out.push(`- 问${ask} 已由用户关闭，不再提醒`);
     }
     return out.reverse();
   }

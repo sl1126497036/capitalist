@@ -12,6 +12,7 @@ import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {ThreadNoService} from "../../../service/usage/ThreadNoService";
 import {AnswerService} from "../../../service/loop/AnswerService";
+import {AskDismissService} from "../../../service/board/message/AskDismissService";
 import {MessageRenderService} from "../../../service/board/message/MessageRenderService";
 import {SUPERVISOR_THREAD} from "../../../service/board/chat/ChatDirectionService";
 import type {BoardCtx} from "../../../service/board/BoardTypes";
@@ -89,6 +90,14 @@ export class AsksApi {
     BoardHttp.of().sendJson(ctx, AnswerService.of().answerQuestion(ctx.opts.root, id, input));
   }
 
+  // 处理看板的“不再提醒”请求：关闭问题并记录事件，供监工后续读取。
+  handleAskDismiss(ctx: BoardCtx): void {
+    const body = (ctx.body ?? {}) as { id?: string };
+    const id = String(body.id ?? "").trim();
+    if (!id) throw new ApiError(API_CODE.bad_request, "缺少 id 参数");
+    BoardHttp.of().sendJson(ctx, AskDismissService.of().dismiss(ctx.opts.root, id));
+  }
+
 }
 
 
@@ -109,4 +118,14 @@ export const handleAskDecisionRoute: RouteDef = {
   body: "prose",
   empty: "reject",
   handler: AsksApi.of().handleAskDecision,
+};
+
+export const handleAskDismissRoute: RouteDef = {
+  path: "/api/asks/dismiss",
+  exact: true,
+  method: "POST",
+  localOnly: "all",
+  body: "prose",
+  empty: "reject",
+  handler: AsksApi.of().handleAskDismiss,
 };

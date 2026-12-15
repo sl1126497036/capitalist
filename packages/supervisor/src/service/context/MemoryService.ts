@@ -3,6 +3,7 @@
  * 条目本身由 MemoryModel 读写，此处仅处理筛选与文案。
  */
 
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {
   COPY_STANDARD_MARKER,
   LIMITS,
@@ -35,7 +36,7 @@ export class MemoryService {
     const lines = usable
       .slice(0, 8)
       .map((e) => {
-        const n = e.count > 1 ? `（已发生 ${e.count} 次，最近 ${String(e.last_at).slice(0, 10)}）` : "";
+        const n = e.count > 1 ? `（已发生 ${e.count} 次，最近 ${ClockUtils.dateTimeOf(e.last_at).slice(0, 10)}）` : "";
         /*
          * 两类条目性质不同：习惯与环境是既有事实，据此执行；卡点记录要求先核对是否仍成立，
          * 避免在同一处重复失败。

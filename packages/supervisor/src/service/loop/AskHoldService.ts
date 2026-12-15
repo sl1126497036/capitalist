@@ -123,14 +123,15 @@ export class AskHoldService {
     return {tasks, marked: ids, skipped};
   }
 
-  /** 答复后解除本问题添加的暂停标记：仅处理 `asked:<本问题>` 的派单，用户手动暂停不受影响。 */
-  release(root: string, askId: string): string[] {
+  /** 解除本问题添加的暂停标记：仅处理 `asked:<本问题>` 的派单，用户手动暂停不受影响。
+   *  `why` 是唤醒原因；答复时使用默认值，关闭问题时由调用方传入关闭原因。 */
+  release(root: string, askId: string, why = `答复 问${askId}`): string[] {
     const prefix = `${ASK_PAUSE_PREFIX}${askId}`;
     const ids = DispatchReadsModel.of()
       .readDispatches(root)
       .filter((d) => String(d.paused_reason ?? "") === prefix)
       .map((d) => String(d.id));
-    for (const id of ids) PauseService.of().wakeDispatch(root, id, `答复 问${askId}`);
+    for (const id of ids) PauseService.of().wakeDispatch(root, id, why);
     if (ids.length > 0) LedgerModel.of().recordEvent(root, "tasks_released_by_ask", {ask: askId, dispatches: ids});
     return ids;
   }

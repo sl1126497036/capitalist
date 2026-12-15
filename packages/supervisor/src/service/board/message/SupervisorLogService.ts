@@ -45,6 +45,7 @@ const CAPITALIST_LOG_EVENTS: readonly string[] = Object.freeze([
   "mq_message",
   "tree_rebuilt",
   "ask_answered",
+  "ask_dismissed",
   "answer_judged",
 ])
 // 这张表是心跳链路事件不进监工消息流的唯一过滤条件。
@@ -261,6 +262,9 @@ export class SupervisorLogService {
           + `（${e.pending === true ? "已收到，等待监工判定" : d ? `已送达派单 ${d}` : "已记录"}）`;
       case "answer_judged":
         return `答复处置 问${String(e.ask ?? "")}：${AskAnswerRules.of().outcomeLabel(String(e.outcome ?? ""))}${d ? `（${d}）` : ""}`;
+      // 面板“不再提醒”不产生答复，日志只展示用户关闭动作。
+      case "ask_dismissed":
+        return `用户关闭 问${String(e.ask ?? "")}（不再提醒）`;
       case "context_compacted":
         return this.contextCompactedText(e);
       case "supervisor_chat_ask":

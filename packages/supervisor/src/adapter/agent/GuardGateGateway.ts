@@ -100,7 +100,7 @@ export class GuardGateGateway {
     const fp = GuardLedgerModel.of().fingerprintOf(args.kind, args.action, args.paths);
     const open = GuardRequestsModel.of().findOpenByFingerprint(base.root, fp);
     if (open) return {id: open.id, paths: open.paths.length > 0 ? open.paths : args.paths};
-    const id = GuardLedgerModel.of().newGuardId();
+    const id = GuardLedgerModel.of().newGuardId(process.env.CAPITALIST_DISPATCH_ID ?? "");
     GuardLedgerModel.of().appendRequest(base.root, {
       id,
       at: new Date().toISOString(),
@@ -360,7 +360,7 @@ export class GuardGateGateway {
 
   // 提交一条脚本审核请求。同指纹的打开请求已在前面复用，其余只写入新记录。
   private enqueueScript(base: GuardBase, payload: ScriptPayload, group: ReviewGroup, fp: string): string {
-    const id = GuardLedgerModel.of().newScriptId();
+    const id = GuardLedgerModel.of().newScriptId(process.env.CAPITALIST_DISPATCH_ID ?? "");
     GuardLedgerModel.of().appendRequest(base.root, {
       id,
       at: new Date().toISOString(),

@@ -7,7 +7,10 @@ const {FirstPromptService} = require("../dist/service/worker/prompts/FirstPrompt
 const {ResumePromptService} = require("../dist/service/worker/prompts/ResumePromptService.js");
 const {PREFLIGHT_MARKER} = require("../dist/service/worker/PreflightService.js");
 const {PreflightService} = require("../dist/service/worker/PreflightService.js");
+const {ClockUtils} = require("../dist/kernel/util/ClockUtils.js");
 const AT = "2026-11-04T13:09:42.000Z";
+/** 同一时刻的本机时区写法：提示词里只出现这一种，不出现 ISO 原串。 */
+const LOCAL_AT = ClockUtils.dateTimeOf(AT);
 /** 合并后的段落标题（带区块序号）。 */
 const GROUNDING_HEAD = "动手前先核对现状";
 
@@ -32,10 +35,11 @@ test("首次派单提示词带“动手前先核对现状”，并写明五项�
 
 test("有 at 时写进对应派单的创建时刻，并给出 mtime 比较方法", () => {
   const prompt = freshPrompt({at: AT});
-  assert.ok(prompt.includes(AT), "提示词里应能看到该派单 at");
+  assert.ok(prompt.includes(LOCAL_AT), "提示词里应能看到本机时区的建单时刻");
+  assert.ok(!prompt.includes(AT), "不得写入 ISO 原串，避免阅读者误读为本地时间");
   assert.match(prompt, /文件的修改时间晚于本派单创建时刻/);
   assert.ok(!prompt.includes("stat -c %Y"), "A6 已删除 GNU 专有比较命令");
-  /* 能拿到 epoch 秒，用 stat 的秒级时间直接比较。 */
+  /* 返回 epoch 秒，可与文件 mtime 的秒级时间戳直接比较。 */
   assert.equal(PreflightService.of().preflightAtOf({at: AT}).epoch, Math.floor(Date.parse(AT) / 1000));
 });
 
@@ -55,7 +59,7 @@ test("续跑提示词同样带这一段", () => {
     dispatch: {id: "D-1", at: AT, stage: "S0", action: "改重试", status: "open"},
   });
   assert.ok(prompt.includes(GROUNDING_HEAD));
-  assert.ok(prompt.includes(AT));
+  assert.ok(prompt.includes(LOCAL_AT));
   assert.match(prompt, /文件的修改时间晚于本派单创建时刻/);
 });
 

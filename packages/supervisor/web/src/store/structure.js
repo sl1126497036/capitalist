@@ -13,6 +13,7 @@ export function installStructure(store) {
   store.loadAsks = () => loadAsks(store);
   store.onGuardDecided = (verdict) => onGuardDecided(store, verdict);
   store.onAskDecided = (res) => onAskDecided(store, res);
+  store.onAskDismissed = () => onAskDismissed(store);
   store.load = () => load(store);
 }
 
@@ -123,6 +124,15 @@ async function onAskDecided(store, res) {
   await store.loadAsks();
   const text = res?.resumed ? t("已答复，派单 {id} 恢复执行", {id: res.resumed}) : t("已答复");
   store.setNotice({text, bad: false});
+}
+
+/**
+ * 用户点击“不再提醒”后刷新问题队列，并显示关闭成功提示。
+ * 关闭事件由服务端写入记录，界面只负责刷新和回执。
+ */
+async function onAskDismissed(store) {
+  await store.loadAsks();
+  store.setNotice({text: t("已关闭该问题，不再提醒"), bad: false});
 }
 
 async function load(store) {

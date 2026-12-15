@@ -1,3 +1,4 @@
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
@@ -112,8 +113,8 @@ export class ProcCommand {
     }
     if (!Number.isFinite(startedAt) || !Number.isFinite(dispatchedAt) || startedAt <= dispatchedAt) {
       return Lang.of().t(
-        `Same supervisor instance (pid ${capitalist?.pid ?? "?"}, started ${capitalist?.started_at ?? "unknown"}); no restart since this dispatch`,
-        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${capitalist?.started_at ?? "未知"}），本派单创建后未重启`,
+        `Same supervisor instance (pid ${capitalist?.pid ?? "?"}, started ${ClockUtils.dateTimeOf(capitalist?.started_at) || "unknown"}); no restart since this dispatch`,
+        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${ClockUtils.dateTimeOf(capitalist?.started_at) || "未知"}），本派单创建后未重启`,
       );
     }
     return "";

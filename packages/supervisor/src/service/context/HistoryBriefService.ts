@@ -2,6 +2,7 @@
  *  三处预算不同（工作进程 1200 字、监工简报 1500 字、判定脑 800 字），超预算按顺序裁剪并在末尾注明完整摘要位置；
  *  无法获取摘要时返回空串，调用方据此不输出该段。 */
 
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {TextUtils} from "../../kernel/util/TextUtils";
 import {DispatchStatusModel} from "../../model/record/DispatchStatusModel";
 import {SECTION_ORDER, type FoldItemType, type Row, FoldModel} from "../../model/record/FoldModel";
@@ -49,7 +50,7 @@ export class HistoryBriefService {
     for (const row of rows) {
       const rec = FoldModel.of().readFoldRecord(root, row.lane, row.gen, false);
       if (!rec) continue;
-      const lines: string[] = [`第 ${rec.gen} 代（${rec.at.slice(0, 16).replace("T", " ")}，${rec.cause}）`];
+      const lines: string[] = [`第 ${rec.gen} 代（${ClockUtils.dateTimeOf(rec.at).slice(0, 16)}，${rec.cause}）`];
       for (const s of SECTION_ORDER) {
         const list = rec.items.filter((i) => i.type === s.type);
         if (list.length === 0) continue;

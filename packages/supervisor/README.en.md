@@ -3,6 +3,7 @@
 # Capitalist
 
 [![Node 18.17+](https://img.shields.io/badge/node-18.17%2B-blue.svg)](https://nodejs.org/)
+[![npm](https://img.shields.io/npm/v/capitalist.svg)](https://www.npmjs.com/package/capitalist)
 
 [中文](README.md)
 </div>
@@ -10,9 +11,7 @@
 An AI automated task scheduling plugin: long task flows are broken down automatically, multiple tasks are allocated, and
 similar tasks run as concurrent shards. Once a task is issued, a task tree is generated automatically, each task keeps
 its own context, and a supervisor process schedules everything, maintaining its own separate context and memory during
-scheduling. Designed, tested and reviewed by hand; coded with Deepseek.
-
-The project is still in testing and not yet stable.
+scheduling. Designed, tested and reviewed by hand; coded with DeepSeek.
 
 ## What it does
 
@@ -61,8 +60,8 @@ Send these to a host with the plugin installed (selecting the `capitalist` skill
 
 The host runs `capitalist supervise`, which creates the task root in the current directory and starts a resident
 supervisor; "add task" requests are appended with `capitalist say` and merged into the existing dispatch when work has
-not started, or delivered by the hook before the next tool call while it runs. See `skill/SKILL.md` for the trigger
-table.
+not started, or delivered by the hook before the next tool call while it runs. Trigger conditions are defined in the
+`description` frontmatter field of `skill/SKILL.md`.
 
 When a third-party skill is referenced in a host, the supervisor can generate the guard and the task tree automatically
 following that skill's workflow. It can also split the skill into key points by work content and attach the full skill
@@ -132,7 +131,7 @@ only).
 ### Lifecycle of one task
 
 1. In the project directory run `capitalist supervise "<target>" --policy minimal`. The command creates `.capitalist/`,
-   writes `state.json` and `inbox/`, and starts the resident supervisor and the local board.
+   writes `runtime/state.json` and `inbox/`, and starts the resident supervisor and the local board.
 2. Click "resume dispatch" on the board or issue a new task there. The supervisor writes dispatches from the task tree,
    and each dispatch starts a separate work process.
 3. In the work process session the host calls the hook on input submission, injecting in-flight dispatches, unmet items
@@ -155,16 +154,16 @@ task tree:
 
 ### Task root and data
 
-`capitalist supervise` creates `.capitalist/` in the task directory. Main files:
+`capitalist supervise` creates `.capitalist/` in the task directory. Main paths:
 
-| File                                            | Content                                                                |
+| Path                                            | Content                                                                |
 |-------------------------------------------------|------------------------------------------------------------------------|
-| `state.json`                                    | Target, guard, task tree progress, next action                         |
+| `.root/`                                        | Task-root marker and the global index                                   |
+| `runtime/`                                      | Runtime state: `state.json` (target, guard, task tree progress, next action), `supervisor.json` (supervisor heartbeat and board address), `pause.json`, and other runtime files |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | Dispatch queue / pending questions                                     |
-| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | Event log / task pool / items awaiting review                          |
-| `violations.jsonl` / `justify.jsonl`            | Redline hits / registered out-of-bound reasons                         |
-| `supervisor.json` / `workers/`                  | Supervisor heartbeat and board address / work process records and logs |
-| `sessions.json` / `reload/`                     | Session registry / snapshots, compacted context and resume plans       |
+| `ledger/`                                       | Append-only ledger: `events.jsonl` (events), `tasks.jsonl` (task pool), `review.jsonl` (items awaiting review), `violations.jsonl` (redline hits), `justify.jsonl` (registered out-of-bound reasons), `sessions.json` (session registry) |
+| `workers/`                                      | Work process records and logs                                          |
+| `reload/`                                       | Snapshots, compacted context and resume plans                          |
 
 The directory is ignored by the repository `.gitignore`, so task data never enters version control.
 
@@ -172,6 +171,7 @@ The directory is ignored by the repository `.gitignore`, so task data never ente
 
 | Purpose                   | Command                                                                                                            |
 |---------------------------|--------------------------------------------------------------------------------------------------------------------|
+| Create task root          | `capitalist start "<target>" --policy <guard>` (creates the root only, does not start the supervisor)               |
 | Start and stop            | `capitalist supervise "<target>" --policy minimal`, `capitalist supervise-stop`                                    |
 | Pause and resume          | `capitalist pause`, `capitalist resume`                                                                            |
 | Wake old dispatches       | `capitalist wake [<dispatch id\|shard>]` (add `--user` on a non-interactive terminal)                              |
@@ -179,6 +179,7 @@ The directory is ignored by the repository `.gitignore`, so task data never ente
 | Dispatch and adjudicate   | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
 | Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>`                            |
 | Evidence and pre-checks   | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'`   |
+| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>`, keeps target and guard) |
 | Context reload            | `capitalist reload`                                                                                                |
 | Install and remove        | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts`                                    |
 | Login state               | `capitalist auth-check` (whether the host can call models)                                                         |
@@ -191,7 +192,7 @@ work-process side is in section 4 of `skill/SKILL.md`.
 | Term                     | Meaning                                                                                                                                    |
 |--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
 | Host / hook              | The agent CLI providing model calls and login state; the hook is the judging entry point it calls at session lifecycle points              |
-| Task root                | A project directory containing `.capitalist/state.json`; commands search upward for the nearest one                                        |
+| Task root                | A project directory containing the `.capitalist/.root` marker; commands search upward for the nearest one                  |
 | Guard                    | A plain JSON file: redlines, local boundaries and where criteria come from                                                                 |
 | Task tree                | A directed graph formed by each dispatch's `parent` / `after`; the supervisor issues a dispatch only after its prerequisites are delivered |
 | Dispatch / shard         | A work unit written by the supervisor to `inbox/dispatch.jsonl`; dispatches of the same shard share one session and one context            |
@@ -233,39 +234,46 @@ work. The hook only covers agent sessions that have it installed, and redlines o
 
 ```
 packages/supervisor/    npm package: engine, host implementations, CLI, installer
-  src/kernel/           dependency-free helpers: text, time, base types
+  src/kernel/           dependency-free helpers: text, time, JSON, HTTP
   src/domain/           business concepts: one directory per concept; file position defines the role
-    dispatch/           title derivation for a dispatch
-    ask/                which session a question belongs to
-    worker/             process primitives and liveness probing
-    tree/               tree merging and group projection
-  src/model/            data and rules: records, dispatch, guard, messages, platform
-    record/             on-disk protocol, task root state, ledger, paths, file locks
-    dispatch/           dispatch queue, tree rebuild, inbox, preemption
-    policy/             guard loading, redline checks, task root creation
-    guard/              permissions, quotas, context window, local boundaries
-    message/            messages, attachments, channel state
-    platform/           HTTP, launcher channel, auto-adoption
-  src/adapter/          host differences: interface, registry, dispatch; install/ installer
+    dispatch/            title generation rules for a dispatch
+    ask/                 which session a question belongs to
+    worker/              process primitives and liveness checks
+    tree/                tree grouping and group-view projection
+  src/model/            data and rules: records, dispatch, guards, messages, platform
+    record/              on-disk format, task root state, ledger, paths, file locks
+    dispatch/            dispatch queue, tree rebuild, directive delivery, takeover, preemption
+    policy/              guard loading, redline checks, task root creation
+    rules/               cross-cutting rules: prerequisites, permissions, local boundaries, directive references
+    guard/               permissions, quotas, context window, local boundaries
+    message/             messages, attachments, channel state
+    platform/            HTTP, worker launch channel, auto-adoption
+    context/             paths for reload and resume plans
+    usage/               model usage log scanning
+  src/adapter/          host and board differences: interface, registry, dispatch; install/ installer
   src/api/              entry points: cli/ command line, board/ board routes and SSE
   src/service/          orchestration
-    board/              board: thread / message / chat / command / view
-    loop/               supervisor scheduling: phases, actions, failure handling, worker launch
-    judge/              verdicts, lane assignment, model policy
-    usage/              usage, cost, task numbering and titles
-    context/            reload context, project memory, terms
-    channel/            model calls, directive channel, subprocess tokens
-    worker/             worker logs, stuck detection, teardown
+    board/               board: thread / message / chat / command / view
+    loop/                supervisor scheduling: phases, actions, failure handling, worker teardown and reaping
+    judge/               verdicts, session rotation and resumption, model policy
+    worker/              worker launch and termination, logs, stuck detection, wrap-up
+    usage/               usage, cost, task numbering and titles
+    context/             reload context, project memory, terms
+    channel/             model calls, directive channel, subprocess tokens
+    guard/               guard adjudication
+    bootstrap/           migrations and task root creation
+    platform/            auto-adoption
   policies/             built-in guards: minimal
 skill/                  agent manual (installed into each host's skills directory)
+web/                    board frontend source (built into dist/board-web)
 ```
 
 New code goes under `src/domain/`. Inside a concept directory the file's position defines its role: `Types` holds
 entities and contracts; `Rules` makes decisions only and has no access to files, processes or runtime state;
 `Store` is the only place that reads and writes that concept's state; `Usecase` only orchestrates; `View` only
 projects. `src/model` and `src/service` are legacy areas: code may move out of them, not into them. Position
-boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; there is no
-exemption list.
+boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; legacy
+exceptions are listed per entry in `test/structure.whitelist.json`.
 
 ### License
 

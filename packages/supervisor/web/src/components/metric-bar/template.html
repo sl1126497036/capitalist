@@ -91,6 +91,14 @@
         <div class="askhd">{{ confirmAsk.title }}</div>
         <div class="askbd">
           <p>{{ confirmAsk.text }}</p>
+          <!-- 附加选项单独成块；勾选状态由当前组件维护，确认时随事件传出。 -->
+          <div v-if="confirmAsk.option" class="askopt">
+            <label class="askchk">
+              <input v-model="askRebuild" type="checkbox"/>
+              <span>{{ confirmAsk.option.label }}</span>
+            </label>
+            <p class="askhint">{{ confirmAsk.option.hint }}</p>
+          </div>
         </div>
         <div class="askacts">
           <button class="mbtn" type="button" @click="confirmAsk = null">{{ t("取消") }}</button>

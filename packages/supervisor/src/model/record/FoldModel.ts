@@ -8,6 +8,7 @@ import {join} from "node:path";
 import type {FoldKind} from "../../kernel/Types";
 import {LaneUtils} from "../../kernel/util/LaneUtils";
 import {TextUtils} from "../../kernel/util/TextUtils";
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {history as historyLoc, ledger as ledgerLoc, mq as mqLoc, reload as reloadLoc} from "./PathLayoutModel";
 import {DispatchReadsModel, type Dispatch} from "./DispatchReadsModel";
@@ -254,9 +255,9 @@ export class FoldModel {
     const lines = [
       `# ${rec.lane} 第 ${rec.gen} 代摘要`,
       "",
-      `- 折叠时间：${rec.at}`,
+      `- 折叠时间：${ClockUtils.dateTimeOf(rec.at)}`,
       `- 原因：${rec.cause}`,
-      `- 窗口：${rec.window.from} 至 ${rec.window.to}`,
+      `- 窗口：${ClockUtils.dateTimeOf(rec.window.from)} 至 ${ClockUtils.dateTimeOf(rec.window.to)}`,
       `- 条目：${rec.items.length} 条${rec.truncated ? "（已截断）" : ""}`,
       "",
     ];

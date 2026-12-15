@@ -7,7 +7,7 @@ import {ProcessStore} from "../../domain/worker/ProcessStore";
 
 
 // 拉起新监工所需的参数：全部来自监工记录与宿主声明，本模块不自己推导。
-interface SpawnSpec {
+export interface SpawnSpec {
   // 新进程的工作目录，即任务根。
   cwd: string;
   // CLI 入口路径（`process.argv[1]`）。
@@ -21,19 +21,23 @@ interface SpawnSpec {
   declaredHost: string;
   // 被替换的旧进程 pid，拉起器等待其退出后再启动新进程。
   oldPid: number;
+  // 重建任务根的时间戳：拉起器在旧进程退出后先归档旧目录，再启动新监工。
+  rebuild?: { stamp: string } | undefined;
 }
 
 
 /**
- * 拉起器的脚本正文：等旧进程真的退出后再起新进程。
+ * 拉起器脚本：等待旧进程退出后启动新进程。
  *
- * 用内联脚本而不是另建文件：脚本只做“等旧 pid 消失 → spawn → 退出”这一件事，
- * 以目标根为 cwd、不继承宿主端口。等待逻辑必须留在子进程里——宿主里阻塞等待
- * 会一并阻塞 HTTP 响应。
+ * 使用内联脚本而不是额外文件：脚本依次等待旧 pid 退出、按需归档旧任务根并启动新进程，
+ * 以目标根为工作目录，不继承宿主端口。等待逻辑必须放在子进程中，避免阻塞 HTTP 响应。
+ * 归档逻辑也放在拉起器中：旧进程退出前仍可能写入 `.capitalist`，提前改名会使后续写入进入重建目录。
+ * 重建失败时由 `rebuild-root` 自行回滚，拉起器仍启动监工，避免看板长期不可用。
  */
 const RESTART_LAUNCHER = `
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const args = JSON.parse(process.env.CAPITALIST_RELAUNCH_ARGS || "[]");
+const rebuild = JSON.parse(process.env.CAPITALIST_REBUILD_ARGS || "null");
 const oldPid = Number(process.env.CAPITALIST_RELAUNCH_PID || 0);
 const cwd = process.env.CAPITALIST_RELAUNCH_CWD || process.cwd();
 const deadline = Date.now() + 25000;
@@ -41,15 +45,20 @@ function gone() {
   if (!oldPid) return true;
   try { process.kill(oldPid, 0); return false; } catch { return true; }
 }
+function start() {
+  try {
+    const c = spawn(process.execPath, args, { cwd: cwd, detached: true, stdio: "ignore", windowsHide: true });
+    c.unref();
+  } catch (e) {}
+}
 function tick() {
-  if (gone() || Date.now() > deadline) {
-    try {
-      const c = spawn(process.execPath, args, { cwd: cwd, detached: true, stdio: "ignore", windowsHide: true });
-      c.unref();
-    } catch (e) {}
-    return;
+  const exited = gone();
+  if (!exited && Date.now() <= deadline) { setTimeout(tick, 200); return; }
+  // 等待超时且旧进程仍未退出时跳过归档，避免运行中的进程继续写入重建目录。
+  if (exited && rebuild) {
+    try { spawnSync(process.execPath, rebuild, { cwd: cwd, stdio: "ignore" }); } catch (e) {}
   }
-  setTimeout(tick, 200);
+  start();
 }
 setTimeout(tick, 400);
 `;
@@ -107,9 +116,14 @@ export class WorkerProcessService {
 
     const env = {...process.env};
     delete env.SERVER__PORT;
+    delete env.CAPITALIST_REBUILD_ARGS;
     env.CAPITALIST_RELAUNCH_PID = String(spec.oldPid);
     env.CAPITALIST_RELAUNCH_ARGS = JSON.stringify(args);
     env.CAPITALIST_RELAUNCH_CWD = spec.cwd;
+    // 重建任务根：拉起器在旧进程退出后先执行 `rebuild-root`，再启动新监工。
+    if (spec.rebuild) {
+      env.CAPITALIST_REBUILD_ARGS = JSON.stringify([spec.cli, "rebuild-root", "--root", spec.cwd, "--stamp", spec.rebuild.stamp]);
+    }
 
     const launcher = spawn(process.execPath, ["-e", RESTART_LAUNCHER], {
       cwd: spec.cwd,

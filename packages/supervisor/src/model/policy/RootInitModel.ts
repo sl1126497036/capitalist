@@ -19,6 +19,8 @@ export interface CreateRootOptions {
   root: string;
   // 额外的守卫搜索目录（宿主 `skills/`）；由调用方解析，不在此处查找。
   policyDirs?: readonly string[];
+  // 是否回退到通用守卫；省略时按“未指定守卫”推断。重建任务根时沿用原值。
+  policyFallback?: boolean | undefined;
 }
 
 
@@ -81,7 +83,7 @@ export class RootInitModel {
    * @throws 守卫无法解析时抛 `PolicyNotFoundError`；已存在 `state.json` 时抛 `RootExistsError`。
    */
   createTaskRoot(opts: CreateRootOptions): CreateRootResult {
-    const fallback = !opts.policySpec;
+    const fallback = opts.policyFallback ?? !opts.policySpec;
     const spec = opts.policySpec ?? "minimal";
     const policy = PolicyModel.of().loadPolicy(spec, opts.policyDirs ?? []);
     if (!policy) throw new PolicyNotFoundError(spec, PolicyModel.of().policyNames(opts.policyDirs ?? []));

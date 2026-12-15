@@ -258,6 +258,18 @@ export class WrapUpService {
     return `复核发现缺口：${reason}。补派 ${items.length} 条派单：${items.map((x, i) => `${i + 1}. ${x.title}`).join("；")}。`;
   }
 
+  /** 用户关闭收尾确认问题时，清除对应的待确认轮次，避免同一批缺口再次提问。仅清除待确认状态，不补派任务，也不生成总结。 */
+  dropPendingAsk(root: string, askId: string): boolean {
+    const state = WrapUpStateModel.of().read(root);
+    if (!state.pending || state.pending.ask !== askId) return false;
+    const kept: WrapUpState = state.filled_batch
+      ? {filled_batch: state.filled_batch, filled_rounds: state.filled_rounds ?? 1}
+      : {};
+    WrapUpStateModel.of().save(root, kept);
+    LedgerModel.of().recordEvent(root, "wrapup_gap_dismissed", {ask: askId});
+    return true;
+  }
+
   /**
    * 认领收尾补派答复。本方法只读取状态；不是补派确认答复时返回 `null`。
    * 调用方应先将结论写入答复行，再执行 {@link landGapAsk}，否则答复会停留在“已作答、无结论”状态，下一轮重新进入判定。

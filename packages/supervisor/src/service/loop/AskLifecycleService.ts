@@ -9,6 +9,10 @@ import {InboxModel} from "../../model/dispatch/InboxModel";
 import {AskScopeRules} from "../../domain/ask/AskScopeRules";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
+import {AskHoldService} from "./AskHoldService";
+
+// 用户主动关闭问题的原因码：读取方可据此区分主动关闭与派单消失、清空等被动关闭。
+const DISMISSED_REASON = "user_dismissed";
 
 
 export class AskLifecycleService {
@@ -80,6 +84,20 @@ export class AskLifecycleService {
     if (closed === 0) return 0;
     LedgerModel.of().recordEvent(root, "asks_closed", {reason, count: closed});
     return closed;
+  }
+
+  /** 用户关闭一条待答问题且不提交答复。
+   *  关闭后问题不再进入面板和挂起判定；本问题添加的暂停标记一并解除，否则相关派单会一直停留在 `asked:` 暂停原因下。 */
+  dismiss(root: string, id: string): { ok: boolean; why: string; dispatch: string } {
+    const ask = InboxModel.of().openInboxAsks(root).find((a) => String(a.id) === id);
+    if (!ask) return {ok: false, why: `未找到待答问题 ${id}`, dispatch: ""};
+    if (InboxModel.of().closeAsks(root, {ask: id}, DISMISSED_REASON) === 0) {
+      return {ok: false, why: `问题已处理或已关闭：${id}`, dispatch: ""};
+    }
+    AskHoldService.of().release(root, id, `关闭 问${id}`);
+    const dispatch = String(ask.dispatch ?? "");
+    LedgerModel.of().recordEvent(root, "ask_dismissed", {ask: id, dispatch, by: "user"});
+    return {ok: true, why: "", dispatch};
   }
 
   // 无归属问题的 id 列表：归属判断统一由 AskScopeRules 计算，收件箱不重复实现。

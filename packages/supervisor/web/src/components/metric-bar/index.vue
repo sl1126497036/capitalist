@@ -9,6 +9,7 @@ import {numOr} from "../../lib/thread.js";
 import {t} from "../../lib/i18n.js";
 import {get as apiGet, post as apiPost} from "../../api/client.js";
 import {loadModels, setSupervisorModel, setConcurrency} from "../../lib/models.js";
+import {archiveStamp} from "../../lib/stamp.js";
 
 const props = defineProps({
   // `/api/supervisor`：running / queued / tasks / usage 均由本模块读取。
@@ -143,6 +144,8 @@ async function togglePause() {
 
 // 重启按 root 作用于当前监工。
 const confirmAsk = ref(null);
+// “重建任务根”的勾选状态：每次打开确认框时重置为未勾选。
+const askRebuild = ref(false);
 
 function confirmYes() {
   const run = confirmAsk.value?.run;
@@ -241,13 +244,21 @@ function shutdown() {
 
 // 新建会话与清空任务列表互不影响：清空只归档任务卡，会话单独由本面板更换。
 function newSession() {
+  // 归档时间戳在打开弹窗时生成，提示中的目录名与实际归档目录一致。
+  const stamp = archiveStamp();
+  askRebuild.value = false;
   confirmAsk.value = {
-    // 标题与按钮同名，正文只讲影响面：用户不需要知道监工对话与派单会话是两套。
+    // 标题与按钮同名，正文只说明操作影响，不展开监工会话与派单会话的内部实现。
     title: t("新会话"),
     text: t("将新建监工会话，任务和产物不受影响，是否确认？"),
     ok: t("新建"),
     danger: false,
-    run: () => emit("new-session"),
+    // 附加选项默认不勾选，避免扩大常规“新会话”操作的影响范围。
+    option: {
+      label: t("重建任务根"),
+      hint: t("重建会恢复默认任务根，仅保留目标和守卫；旧数据归档到 .capitalist_{stamp}", {stamp}),
+    },
+    run: () => (askRebuild.value ? emit("new-session", {rebuild: true, stamp}) : emit("new-session")),
   };
 }
 

@@ -62,6 +62,14 @@ const HELP_GROUPS: HelpGroup[] = [
         ],
       },
       {
+        cmd: "rebuild-root",
+        brief: ["归档旧 .capitalist 为 .capitalist_<月日时分>，保留目标与守卫并恢复默认数据；失败时自动回滚"],
+        opts: [
+          {f: "--stamp <8 位>", d: ["归档时间戳，默认取当前时间"]},
+          {f: "--root <目录>", d: ["任务根目录"]},
+        ],
+      },
+      {
         cmd: "adopt",
         brief: ["为已有任务根更换守卫（红线、本机边界、判据来源），更换后按新守卫执行。"],
         opts: [{f: "--policy <名|路径>", d: ["新守卫"]}],

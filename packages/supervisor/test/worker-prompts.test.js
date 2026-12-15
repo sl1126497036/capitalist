@@ -15,6 +15,7 @@ const {LIMITS, BLOCKER_MARKER} = require("../dist/service/worker/prompts/Blocker
 const {BlockerPromptService} = require("../dist/service/worker/prompts/BlockerPromptService.js");
 const {AcceptPromptService} = require("../dist/service/worker/prompts/AcceptPromptService.js");
 const {CloseOutPromptService} = require("../dist/service/worker/prompts/CloseOutPromptService.js");
+const {ClockUtils} = require("../dist/kernel/util/ClockUtils.js");
 const {GroundingPromptService} = require("../dist/service/worker/prompts/GroundingPromptService.js");
 const {BoundaryPromptService} = require("../dist/service/worker/prompts/BoundaryPromptService.js");
 const {HelpPromptService} = require("../dist/service/worker/prompts/HelpPromptService.js");
@@ -94,8 +95,11 @@ test("buildGroundingBlock：标题可换，第五条固定；at 决定第 4 条�
 
   assert.equal(GroundingPromptService.of().buildGroundingBlock(null, "【三、动手前先核对现状】")[0], "【三、动手前先核对现状】");
 
-  const withAt = GroundingPromptService.of().buildGroundingBlock({at: "2026-11-06T00:00:00.000Z"});
-  assert.ok(withAt.some((l) => l.includes("2026-11-06T00:00:00.000Z")));
+  const at = "2026-11-06T00:00:00.000Z";
+  const withAt = GroundingPromptService.of().buildGroundingBlock({at});
+  /* 断言只出现本机时区文本，避免阅读者把 UTC ISO 字符串误读为本地时间。 */
+  assert.ok(withAt.some((l) => l.includes(ClockUtils.dateTimeOf(at))));
+  assert.ok(!withAt.some((l) => l.includes(at)));
   const without = GroundingPromptService.of().buildGroundingBlock({});
   assert.ok(without.some((l) => l.includes("在本派单创建之后被修改过")));
 });

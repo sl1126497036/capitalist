@@ -56,6 +56,14 @@ export const SUPERVISOR_NO = "S0";
 export const ASK_SEG = "Q";
 
 
+// 守卫申请段位：越界、删除等申请记 `G`，脚本审核记 `S`。
+// `S` 与旧消息段同形（`185-S-1797…` 会命中 `isMsgNo` 的旧段分支）；申请号不参与消息判定，
+// 不用于消息引用或复制，只在守卫台账和授权弹窗中展示。
+export const GUARD_SEG = "G";
+
+export const REVIEW_SEG = "S";
+
+
 /**
  * 方向段。前六段是“发送方到接收方”：U2W 用户→工作进程，U2S 用户→监工，
  * W2S 工作进程→监工，S2W 监工→工作进程，S2U 监工→用户，W2U 工作进程→用户。
@@ -160,6 +168,27 @@ export class MsgIdModel {
   askId(taskNo: string | number, now = Date.now()): string {
     const {ms, seq} = MsgIdModel.of().stampOf(now);
     return MsgIdModel.of().composeMsgId(taskNo, ASK_SEG, ms, seq);
+  }
+
+  /**
+   * 生成守卫申请编号：`归属任务号-G-毫秒`。
+   *
+   * 归属任务号取申请所属派单的任务号；面板或监工直接发起、没有所属派单时归 {@link SUPERVISOR_NO}。
+   * 编号规则和同毫秒序号与消息编号一致，可按相同规则解析归属任务号。
+   */
+  guardId(taskNo: string | number, now = Date.now()): string {
+    return MsgIdModel.of().segId(GUARD_SEG, taskNo, now);
+  }
+
+  /** 生成脚本审核编号：`归属任务号-S-毫秒`，归属规则与 {@link guardId} 相同。 */
+  reviewId(taskNo: string | number, now = Date.now()): string {
+    return MsgIdModel.of().segId(REVIEW_SEG, taskNo, now);
+  }
+
+  // 两个申请段位仅段名不同，编号生成和序号规则一致。
+  private segId(seg: string, taskNo: string | number, now: number): string {
+    const {ms, seq} = MsgIdModel.of().stampOf(now);
+    return MsgIdModel.of().composeMsgId(taskNo, seg, ms, seq);
   }
 
   /**

@@ -3,6 +3,7 @@
  */
 
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
 import {InboxModel} from "../../../model/dispatch/InboxModel";
@@ -699,7 +700,9 @@ export class FailureCascadeService {
         x.claimed_at && x.done_at
           ? Math.round((Date.parse(String(x.done_at)) - Date.parse(String(x.claimed_at))) / 1000)
           : null;
-      facts.push(`第 ${i + 1} 次：${note}${dur !== null ? `（进程运行了 ${dur} 秒）` : ""}`);
+      // 补充本机时区的结束时刻；仅提供运行时长时，模型可能直接引用日志中的 UTC 时间戳并产生时区偏差。
+      const ended = x.done_at ? ClockUtils.dateTimeOf(x.done_at) : "";
+      facts.push(`第 ${i + 1} 次：${note}${dur !== null ? `（进程运行了 ${dur} 秒）` : ""}${ended ? `，结束于 ${ended}` : ""}`);
     });
     const wid = String(d.worker ?? "");
     if (wid) {
@@ -709,7 +712,7 @@ export class FailureCascadeService {
         const clean = WorkerLogService.of().withoutThinking(raw.split(/\r?\n/).filter((l: string) => l.trim()));
         const tail = WorkerLogService.of().tailWithinChars(clean.lines, 1800);
         facts.push(
-          `进程退出前日志的末尾部分${clean.dropped ? `（另有 ${clean.dropped} 行思考过程，已略去）` : ""}：\n${tail}`,
+          `进程退出前日志的末尾部分${clean.dropped ? `（另有 ${clean.dropped} 行思考过程，已略去）` : ""}（日志时间戳均为 UTC，引用前需换算为本地时间）：\n${tail}`,
         );
       } else {
         facts.push("进程退出前未留下可读日志（进程被强制终止或启动即失败）");

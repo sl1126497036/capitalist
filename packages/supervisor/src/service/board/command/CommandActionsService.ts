@@ -31,6 +31,7 @@ import {SessionLaneService} from "../../judge/SessionLaneService";
 import {ClearByBucketService} from "../thread/ClearByBucketService";
 import {CmdArgsService} from "./CmdArgsService";
 import {CmdQuoteService} from "./CmdQuoteService";
+import {RootRebuildUsecase} from "../../../domain/root/RootRebuildUsecase";
 import {ThreadStateService} from "../thread/ThreadStateService";
 import {ThreadsService} from "../thread/ThreadsService";
 import {RemoveScopeService} from "../thread/RemoveScopeService";
@@ -348,6 +349,13 @@ export const COMMAND_HANDLERS: Record<string, (c: CommandCtx) => Record<string, 
     return {...ClearByBucketService.of().clearThreadsByBucket(c.root, c.body.bucket), action: c.action};
   },
   "new-session": (c) => {
+    /*
+     * 勾选“重建任务根”后，改为归档旧根并由拉起器重启监工，不再单独轮换会话。
+     * 新根不继承旧会话，会话状态恢复默认。
+     */
+    if (c.body.rebuild === true || c.body.rebuild === "true" || c.body.rebuild === "1") {
+      return RootRebuildUsecase.of().request(c.root, c.body.stamp);
+    }
     // 只换会话不改动记录，实现见 startNewSession；失败时返回错误，不静默保留旧会话。
     try {
       return {ok: true, action: c.action, ...CommandActionsService.of().startNewSession(c.root)};

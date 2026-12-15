@@ -27,6 +27,7 @@ export const COMMANDS: Record<string, CommandHandler> = {
   start: (p) => RootCommand.of().cmdStart(p),
   init: (p) => RootCommand.of().cmdInit(p),
   restart: (p) => RootCommand.of().cmdRestart(p),
+  "rebuild-root": (p) => RootCommand.of().cmdRebuildRoot(p),
   adopt: (p) => RootCommand.of().cmdAdopt(p),
   migrate: (p) => RootCommand.of().cmdMigrate(p),
   "set-next": (p) => RecordsCommand.of().cmdSetNext(p),

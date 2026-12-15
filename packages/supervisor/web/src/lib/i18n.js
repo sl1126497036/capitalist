@@ -452,6 +452,14 @@ const EN = {
     "This starts a new supervisor session. Tasks and artifacts are unaffected. Continue?",
   "新建": "Create",
   "新建失败": "Failed to start session",
+  // 重建任务根是确认框中的附加选项；勾选后，操作从轮换会话扩大为归档并重建任务根。
+  "重建任务根": "Rebuild task root",
+  "重建会恢复默认任务根，仅保留目标和守卫；旧数据归档到 .capitalist_{stamp}":
+    "Rebuild restores the task root to defaults while keeping the target and guard; old data is archived to .capitalist_{stamp}",
+  "正在重建任务根，完成后自动恢复。":
+    "Rebuilding the task root; the board recovers automatically when it finishes.",
+  "已开始重建任务根": "Task root rebuild started",
+  "重建失败": "Rebuild failed",
   "清空": "Clear",
   "清空“{label}”": "Clear “{label}”",
   "状态": "Status",
@@ -887,6 +895,7 @@ const EN = {
   "答复会作为要求送回该派单；派单已取消时重开派单继续执行。":
     "Your answer goes back to the dispatch as a requirement; a canceled dispatch is reopened to continue.",
   "稍后处理": "Later",
+  "不再提醒": "Don't remind again",
   // 挂起：答复前输入区不可用，界面需显示挂起了哪些任务
   "该派单正在等待答复：请在上方提交答复，提交后自动继续":
     "This task is waiting for your answer: answer above first, and it resumes after that",
@@ -894,6 +903,7 @@ const EN = {
   "挂起 {nos}": "Held: {nos}",
   "提交中…": "Submitting…",
   "提交失败": "Submit failed",
+  "关闭失败": "Failed to dismiss",
   "派单 #{no}": "Dispatch #{no}",
   "工作进程请求执行一次范围外的操作":
     "The worker asks to run one operation outside its scope",
@@ -917,6 +927,7 @@ const EN = {
   "对话中断": "Chat interrupted",
   "已答复": "Answered",
   "已答复，派单 {id} 恢复执行": "Answered; dispatch {id} resumed",
+  "已关闭该问题，不再提醒": "Question closed; it won't be shown again",
 
   // 会话历史：面板入口暂时下线（web/src/lib/features.js），词条先补齐，恢复时英文界面不留中文
   "lane": "lane",
