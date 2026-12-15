@@ -69,7 +69,7 @@ test("整页蒙版副标题优先使用当前动作传入的说明", () => {
 test("英文词条齐全", () => {
   assert.ok(i18nSrc.includes('"重建任务根": "Rebuild task root"'));
   assert.ok(
-    i18nSrc.includes("Rebuild restores the task root to defaults while keeping the target and guard"),
+    i18nSrc.includes("clears everything under .capitalist (including the goal and guard)"),
     "选项说明有译文",
   );
   assert.ok(i18nSrc.includes('"重建失败": "Rebuild failed"'));

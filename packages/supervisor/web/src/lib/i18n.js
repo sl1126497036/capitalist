@@ -454,8 +454,8 @@ const EN = {
   "新建失败": "Failed to start session",
   // 重建任务根是确认框中的附加选项；勾选后，操作从轮换会话扩大为归档并重建任务根。
   "重建任务根": "Rebuild task root",
-  "重建会恢复默认任务根，仅保留目标和守卫；旧数据归档到 .capitalist_{stamp}":
-    "Rebuild restores the task root to defaults while keeping the target and guard; old data is archived to .capitalist_{stamp}",
+  "将清空.capitalist并恢复默认，旧数据归档到 .capitalist_{stamp}":
+    "This clears everything under .capitalist and restores defaults; old data is archived to .capitalist_{stamp}",
   "正在重建任务根，完成后自动恢复。":
     "Rebuilding the task root; the board recovers automatically when it finishes.",
   "已开始重建任务根": "Task root rebuild started",

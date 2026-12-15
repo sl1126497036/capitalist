@@ -52,7 +52,7 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 - 给这个项目开一个监工，并按“xxx”skill 的流程创建任务树。
 
 宿主执行 `capitalist supervise`，在当前目录创建任务根并拉起常驻监工；“加派”类需求由 `capitalist say` 追加到派单，未开工的并入原派单，执行中的由
-hook 在下次工具调用前送达。触发条件见 `skill/SKILL.md` 的 `description` 字段。
+hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 description。
 
 在宿主中引用第三方skill时，监工可以按skill流程自动生成守卫与任务树。也可以按工作内容拆分skill要点，并附上完整skill技能地址供工作进程自取。
 
@@ -131,7 +131,7 @@ hook 在下次工具调用前送达。触发条件见 `skill/SKILL.md` 的 `desc
 | 路径                                            | 内容                                    |
 |-------------------------------------------------|-----------------------------------------|
 | `.root/`                                        | 任务根标记与全局索引                    |
-| `runtime/`                                      | 运行时状态：`state.json`（目标、守卫、任务树进度、下一步动作）、`supervisor.json`（监工心跳与看板地址）、`pause.json` 等 |
+| `runtime/`                                      | 运行时热状态：`state.json`（目标、守卫、任务树进度、下一步动作）、`supervisor.json`（监工心跳与看板地址）、`pause.json` 等 |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | 派单队列 / 待裁决问题                   |
 | `ledger/`                                       | 追加写入的记录：`events.jsonl`（事件）、`tasks.jsonl`（任务池）、`review.jsonl`（待复核项）、`violations.jsonl`（红线命中）、`justify.jsonl`（越界理由）、`sessions.json`（会话登记） |
 | `workers/`                                      | 工作进程记录与日志                      |
@@ -151,7 +151,7 @@ hook 在下次工具调用前送达。触发条件见 `skill/SKILL.md` 的 `desc
 | 派单与裁决   | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"`  |
 | 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>`                        |
 | 证据与预检   | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
-| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，目标与守卫保留） |
+| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，按全新默认根重建：清空目标、守卫恢复通用） |
 | 上下文重载   | `capitalist reload`                                                                                         |
 | 安装与卸载   | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts`                             |
 | 登录态       | `capitalist auth-check`（宿主能否正常调用模型）                                                             |

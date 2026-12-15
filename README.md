@@ -151,7 +151,7 @@ hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 descript
 | 派单与裁决   | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"`  |
 | 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>`                        |
 | 证据与预检   | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
-| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，目标与守卫保留） |
+| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，按全新默认根重建：清空目标、守卫恢复通用） |
 | 上下文重载   | `capitalist reload`                                                                                         |
 | 安装与卸载   | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts`                             |
 | 登录态       | `capitalist auth-check`（宿主能否正常调用模型）                                                             |

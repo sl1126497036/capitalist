@@ -3,10 +3,10 @@
  * 参数取值走 `CommandArgs`，输出与退出码交给调用方。
  */
 
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from "node:fs";
-import {dirname, join, relative} from "node:path";
+import {existsSync, mkdirSync, renameSync, rmSync} from "node:fs";
+import {join} from "node:path";
 import {Lang} from "../../../kernel/Lang";
-import {PolicyModel, type Policy} from "../../../model/policy/PolicyModel";
+import {PolicyModel} from "../../../model/policy/PolicyModel";
 import {RootInitModel} from "../../../model/policy/RootInitModel";
 import {archivedSupervisorDir, PathsModel} from "../../../model/record/PathsModel";
 import {inbox as inboxLoc, PathLayoutModel} from "../../../model/record/PathLayoutModel";
@@ -14,7 +14,6 @@ import {HostPaths} from "../../../adapter/agent/HostPaths";
 import {MigrateService} from "../../../service/bootstrap/MigrateService";
 import {RootRebuildRules} from "../../../domain/root/RootRebuildRules";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
-import type {TaskState} from "../../../kernel/Types";
 import {SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
@@ -111,10 +110,10 @@ export class RootCommand {
   }
 
   /**
-   * 重建任务根：将旧 `.capitalist` 归档到同级的 `.capitalist_<时间戳>`，保留目标和守卫，并将其余状态恢复默认。
-   * 看板勾选“重建任务根”后，由拉起器在旧监工退出后调用；也可在终端单独执行。
-   * 守卫文件位于 `.capitalist` 内时，先读取内容，再在新根的相同相对路径写回。
-   * 默认数据写入失败时，尝试删除不完整的新目录并将归档目录改回原名；回滚也失败时保留归档目录，并在输出中给出路径。
+   * 重建任务根：旧 `.capitalist` 归档到同级 `.capitalist_<时间戳>`，再按全新默认根初始化。
+   * 不沿用原目标与守卫：目标为空、守卫回到内置通用策略；旧守卫随归档保留，需要时从归档目录取回再 adopt。
+   * 看板勾选“重建任务根”后由拉起器在旧监工退出后调用，也可在终端单独执行。
+   * 默认根写入失败时，删除不完整的新目录并把归档改回原名；回滚也失败时保留归档并在输出中给出路径。
    */
   cmdRebuildRoot(p: Parsed): number {
     const root = CommandContext.of().rootOrDie(p);
@@ -123,29 +122,23 @@ export class RootCommand {
       OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: stamp must be 8 digits: ${stamp}\n`, `[监工] 重建失败：时间戳必须是 8 位数字（${stamp}）\n`));
       return 1;
     }
-    const {state, policy} = CommandContext.of().loadOrDie(root);
+    // 只确认旧状态存在以证明这是一个任务根；旧守卫损坏不应阻止“恢复默认”。
+    if (!TaskStateModel.of().load(root)) {
+      OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: no readable state.json under ${root}\n`, `[监工] 重建失败：${root} 下没有可读的 runtime/state.json\n`));
+      return 1;
+    }
     const dir = PathsModel.of().supervisorDir(root);
     const archive = archivedSupervisorDir(root, stamp);
     if (existsSync(archive)) {
       OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: archive already exists: ${archive}\n`, `[监工] 重建失败：归档目录已存在（${archive}）\n`));
       return 1;
     }
-    // 守卫位于归档目录时先读取内容；目录改名后，原路径将失效。
-    let guardText = "";
-    if (PathsModel.of().isInside(policy.file, dir)) {
-      try {
-        guardText = readFileSync(policy.file, "utf8");
-      } catch {
-        OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: guard unreadable: ${policy.file}\n`, `[监工] 重建失败：无法读取守卫文件（${policy.file}）\n`));
-        return 1;
-      }
-    }
     if (!RootCommand.of().moveDir(dir, archive)) {
       OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: cannot archive ${dir}\n`, `[监工] 重建失败：无法归档旧任务根（${dir}）\n`));
       return 1;
     }
     try {
-      RootCommand.of().writeDefaultRoot(root, state, policy, guardText);
+      RootCommand.of().writeDefaultRoot(root);
     } catch (e) {
       const why = TextUtils.errText(e);
       const restored = RootCommand.of().removeAndRestore(dir, archive);
@@ -158,8 +151,8 @@ export class RootCommand {
     }
     OutputUtils.write(
       Lang.of().t(
-        `Old task root archived: ${archive}\nRebuilt with the target and guard kept; other artifacts are back to defaults\n`,
-        `旧任务根已归档：${archive}\n重建完成：目标和守卫保留，其余数据恢复初始状态\n`,
+        `Old task root archived: ${archive}\nRebuilt as a fresh default root: target cleared, built-in guard restored\n`,
+        `旧任务根已归档：${archive}\n已按全新默认任务根重建：目标清空，守卫恢复为内置通用策略\n`,
       ),
     );
     return 0;
@@ -174,21 +167,11 @@ export class RootCommand {
     }
   }
 
-  // 写入默认任务根：任务根定位标记、守卫、状态和 inbox；其余目录由监工按需创建。
-  private writeDefaultRoot(root: string, state: TaskState, policy: Policy, guardText: string): void {
+  // 写一份全新默认任务根：定位标记、空目标与通用守卫状态、inbox；其余目录由监工按需创建。
+  private writeDefaultRoot(root: string): void {
     mkdirSync(PathLayoutModel.of().rootDir(root), {recursive: true});
-    let spec = policy.file;
-    if (guardText) {
-      const to = join(PathsModel.of().supervisorDir(root), relative(PathsModel.of().supervisorDir(root), policy.file));
-      mkdirSync(dirname(to), {recursive: true});
-      writeFileSync(to, guardText, "utf8");
-      spec = to;
-    }
     RootInitModel.of().createTaskRoot({
-      target: state.target,
-      policySpec: spec,
-      // 沿用原根“是否使用通用守卫”的标记：若错误标记为已有领域判据，简报会按存在领域判据生成。
-      policyFallback: state.policy_fallback === true,
+      target: "",
       root,
       policyDirs: HostPaths.of().skillDirs(),
     });

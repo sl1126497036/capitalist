@@ -105,9 +105,16 @@ export class WorkerProcessService {
    * @throws spawn 失败时原样抛出，由调用方决定答复。
    */
   spawnSupervisor(spec: SpawnSpec): number {
-    const args = [spec.cli, "supervise", spec.target, "--root", spec.cwd];
-    if (spec.policy) args.push("--policy", spec.policy);
-    if (Number.isFinite(spec.workers) && spec.workers > 0) args.push("--workers", String(spec.workers));
+    const args = [spec.cli, "supervise"];
+    if (spec.rebuild) {
+      // 重建后的根已由 rebuild-root 按全新默认值建好（目标为空、通用守卫、默认并发），
+      // 这里不能再透传旧启动参数：它们只在首次建根时生效，透传旧目标还会写进新的运行记录。
+      args.push("--root", spec.cwd);
+    } else {
+      args.push(spec.target, "--root", spec.cwd);
+      if (spec.policy) args.push("--policy", spec.policy);
+      if (Number.isFinite(spec.workers) && spec.workers > 0) args.push("--workers", String(spec.workers));
+    }
     /*
      * 工作进程宿主不在重启参数里：新进程按自身宿主环境重新判定，与首次启动同一规则。
      * 透传旧的 worker_host 会使判定结果沿用历史值。

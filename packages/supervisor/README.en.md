@@ -60,8 +60,8 @@ Send these to a host with the plugin installed (selecting the `capitalist` skill
 
 The host runs `capitalist supervise`, which creates the task root in the current directory and starts a resident
 supervisor; "add task" requests are appended with `capitalist say` and merged into the existing dispatch when work has
-not started, or delivered by the hook before the next tool call while it runs. Trigger conditions are defined in the
-`description` frontmatter field of `skill/SKILL.md`.
+not started, or delivered by the hook before the next tool call while it runs. Trigger words are listed in the
+description of `skill/SKILL.md`.
 
 When a third-party skill is referenced in a host, the supervisor can generate the guard and the task tree automatically
 following that skill's workflow. It can also split the skill into key points by work content and attach the full skill
@@ -159,7 +159,7 @@ task tree:
 | Path                                            | Content                                                                |
 |-------------------------------------------------|------------------------------------------------------------------------|
 | `.root/`                                        | Task-root marker and the global index                                   |
-| `runtime/`                                      | Runtime state: `state.json` (target, guard, task tree progress, next action), `supervisor.json` (supervisor heartbeat and board address), `pause.json`, and other runtime files |
+| `runtime/`                                      | Hot runtime state: `state.json` (target, guard, task tree progress, next action), `supervisor.json` (supervisor heartbeat and board address), `pause.json` and more |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | Dispatch queue / pending questions                                     |
 | `ledger/`                                       | Append-only ledger: `events.jsonl` (events), `tasks.jsonl` (task pool), `review.jsonl` (items awaiting review), `violations.jsonl` (redline hits), `justify.jsonl` (registered out-of-bound reasons), `sessions.json` (session registry) |
 | `workers/`                                      | Work process records and logs                                          |
@@ -179,7 +179,7 @@ The directory is ignored by the repository `.gitignore`, so task data never ente
 | Dispatch and adjudicate   | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
 | Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>`                            |
 | Evidence and pre-checks   | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'`   |
-| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>`, keeps target and guard) |
+| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>` and creates a fresh default root with an empty goal and the built-in guard) |
 | Context reload            | `capitalist reload`                                                                                                |
 | Install and remove        | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts`                                    |
 | Login state               | `capitalist auth-check` (whether the host can call models)                                                         |

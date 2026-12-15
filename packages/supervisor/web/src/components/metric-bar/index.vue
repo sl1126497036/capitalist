@@ -256,7 +256,7 @@ function newSession() {
     // 附加选项默认不勾选，避免扩大常规“新会话”操作的影响范围。
     option: {
       label: t("重建任务根"),
-      hint: t("重建会恢复默认任务根，仅保留目标和守卫；旧数据归档到 .capitalist_{stamp}", {stamp}),
+      hint: t("将清空.capitalist并恢复默认，旧数据归档到 .capitalist_{stamp}", {stamp}),
     },
     run: () => (askRebuild.value ? emit("new-session", {rebuild: true, stamp}) : emit("new-session")),
   };

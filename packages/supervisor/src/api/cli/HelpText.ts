@@ -63,7 +63,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: "rebuild-root",
-        brief: ["归档旧 .capitalist 为 .capitalist_<月日时分>，保留目标与守卫并恢复默认数据；失败时自动回滚"],
+        brief: ["归档旧 .capitalist 为 .capitalist_<月日时分>，按全新默认根重建（清空目标、守卫恢复通用）；失败时自动回滚"],
         opts: [
           {f: "--stamp <8 位>", d: ["归档时间戳，默认取当前时间"]},
           {f: "--root <目录>", d: ["任务根目录"]},

@@ -1,4 +1,4 @@
-/** 重建任务根：旧数据归档到 `.capitalist_<时间戳>`，新根按默认状态生成并保留目标与守卫。 */
+/** 重建任务根：旧数据归档到 `.capitalist_<时间戳>`，新根按全新默认状态生成（不沿用目标与守卫）。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -11,7 +11,6 @@ const {RootRebuildUsecase} = require("../dist/domain/root/RootRebuildUsecase.js"
 const {RootRebuildRules} = require("../dist/domain/root/RootRebuildRules.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
-const {PolicyModel} = require("../dist/model/policy/PolicyModel.js");
 const {SupervisorRecordModel} = require("../dist/model/record/SupervisorRecordModel.js");
 
 const STAMP = "12142027";
@@ -59,7 +58,7 @@ test("时间戳形态：8 位数字，按月日时分拼接", () => {
   assert.equal(RootRebuildRules.of().stampOf(new Date(2026, 0, 5, 9, 3)), "01050903", "个位数补零");
 });
 
-test("重建：旧数据移入归档目录，新根恢复默认状态并保留目标与守卫", () => {
+test("重建：旧数据移入归档目录，新根为空目标的默认状态", () => {
   const root = taskRoot();
   writeArtifact(root, "ledger/events.jsonl", '{"event":"old"}\n');
   writeArtifact(root, "sessions/old.jsonl", "{}\n");
@@ -72,15 +71,16 @@ test("重建：旧数据移入归档目录，新根恢复默认状态并保留�
 
   const state = TaskStateModel.of().load(root);
   assert.ok(state, "新根状态可读");
-  assert.equal(state.target, "重建测试", "目标保留");
-  assert.equal(state.policy, "minimal", "守卫保留");
+  assert.equal(state.target, "", "原目标不保留，按全新任务根处理");
+  assert.equal(state.policy, "minimal", "守卫恢复为内置通用策略");
+  assert.equal(state.policy_fallback, true, "标记为通用回落守卫");
   assert.equal(state.next_action, "", "下一步恢复默认值");
   assert.deepEqual(state.blockers, [], "阻塞项恢复默认值");
   assert.ok(existsSync(join(root, ".capitalist", ".root")), "定位标记目录已建立");
   assert.ok(existsSync(join(root, ".capitalist", "inbox")), "收件目录已建立");
 });
 
-test("重建：守卫文件在 .capitalist 内时随目录归档并写回原位置", () => {
+test("重建：自定义守卫不写回新根，只随归档保留", () => {
   const root = taskRoot();
   const guardFile = join(root, ".capitalist", "policies", "scope.policy.json");
   mkdirSync(join(guardFile, ".."), {recursive: true});
@@ -92,15 +92,24 @@ test("重建：守卫文件在 .capitalist 内时随目录归档并写回原位�
   });
 
   assert.equal(rebuild(root), 0, "重建成功");
-  const rebuilt = join(root, ".capitalist", "policies", "scope.policy.json");
-  assert.ok(existsSync(rebuilt), "守卫按原相对路径写回");
-  assert.ok(existsSync(join(root, ".capitalist_" + STAMP, "policies", "scope.policy.json")), "归档目录中也保留一份");
+  assert.ok(!existsSync(join(root, ".capitalist", "policies", "scope.policy.json")), "新根不沿用旧守卫文件");
+  assert.ok(existsSync(join(root, ".capitalist_" + STAMP, "policies", "scope.policy.json")), "旧守卫保留在归档目录，需要时可取回");
 
   const state = TaskStateModel.of().load(root);
-  assert.equal(state.policy, "范围守卫", "守卫名保留");
-  assert.equal(state.policy_path, rebuilt, "状态指向新路径");
-  assert.equal(state.policy_fallback, false, "未使用通用守卫的事实保留");
-  assert.ok(PolicyModel.of().loadPolicy(rebuilt), "写回的守卫可解析");
+  assert.equal(state.policy, "minimal", "新根守卫名恢复默认");
+  assert.equal(state.policy_fallback, true, "新根按通用回落守卫启动");
+});
+
+test("重建：旧守卫文件已丢失也不阻塞，仍恢复默认根", () => {
+  const root = taskRoot();
+  TaskStateModel.of().update(root, (s) => {
+    s.policy = "已删除的守卫";
+    s.policy_path = join(root, ".capitalist", "policies", "missing.policy.json");
+    s.policy_fallback = false;
+  });
+
+  assert.equal(rebuild(root), 0, "不依赖旧守卫可读性");
+  assert.equal(TaskStateModel.of().load(root).policy, "minimal");
 });
 
 test("重建：归档目录已存在时拒绝，旧任务根保持不变", () => {
@@ -119,14 +128,14 @@ test("重建：时间戳不合法时拒绝，不做任何改动", () => {
   assert.ok(existsSync(join(root, ".capitalist", "runtime", "state.json")), "状态仍在原位");
 });
 
-test("拉起参数：监工运行中时返回目标、守卫、并行度与归档时间戳", () => {
+test("拉起参数：重建分支不携带旧目标、守卫与并发数，只保留等待 pid 与时间戳", () => {
   const root = taskRoot();
   runningRecord(root);
   const spec = RootRebuildUsecase.of().launchSpec(root, STAMP);
   assert.equal(spec.cwd, root);
-  assert.equal(spec.target, "重建测试");
-  assert.equal(spec.policy, "minimal");
-  assert.equal(spec.workers, 3);
+  assert.equal(spec.target, "", "旧目标不透传给重建后的监工");
+  assert.equal(spec.policy, "");
+  assert.equal(spec.workers, 0);
   assert.equal(spec.oldPid, process.pid, "等待当前监工退出后再执行重建");
   assert.deepEqual(spec.rebuild, {stamp: STAMP});
 });

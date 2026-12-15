@@ -1,4 +1,4 @@
-/** 重建任务根：将旧 `.capitalist` 归档到同级的 `.capitalist_<时间戳>`，保留目标和守卫，并恢复默认状态。
+/** 重建任务根：旧 `.capitalist` 归档到同级的 `.capitalist_<时间戳>`，再按全新默认根初始化。
  *
  * 看板只发起请求，归档由独立拉起进程执行：目录中的锁、心跳和会话仍由当前监工写入，
  * 提前改名会使后续写入进入重建目录。实际归档和重建由 `capitalist rebuild-root` 完成，时间戳由界面在打开弹窗时生成。 */
@@ -6,9 +6,7 @@
 import {API_CODE, ApiError} from "../../kernel/Errors";
 import {TextUtils} from "../../kernel/util/TextUtils";
 import {CAPITALIST_DIR, archivedSupervisorDir, PathsModel} from "../../model/record/PathsModel";
-import {HostPaths} from "../../adapter/agent/HostPaths";
 import {HostDetectGateway} from "../../adapter/agent/HostDetectGateway";
-import {PolicyModel, type Policy} from "../../model/policy/PolicyModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {SupervisorRecordModel} from "../../model/record/SupervisorRecordModel";
 import {TaskStateModel} from "../../model/record/TaskStateModel";
@@ -27,7 +25,7 @@ export class RootRebuildUsecase {
   /**
    * 处理看板发起的重建请求。
    *
-   * 拉起进程前统一校验前置条件，避免监工退出并归档旧目录后才发现守卫不可读。
+   * 拉起进程前统一校验前置条件，避免监工退出并归档旧目录后才发现状态不可读或归档目录冲突。
    */
   request(root: string, rawStamp: unknown): Record<string, unknown> {
     const stamp = CmdArgsService.of().asCommandText(rawStamp);
@@ -39,7 +37,7 @@ export class RootRebuildUsecase {
     } catch (e) {
       throw new ApiError(API_CODE.internal, `重建失败：${TextUtils.errText(e)}。旧任务根未改动。`);
     }
-    SupervisorRecordModel.of().requestSupervisorStop(root, "看板：用户请求重建任务根；拉起器将在旧监工退出后归档旧目录、恢复默认数据并启动新监工");
+    SupervisorRecordModel.of().requestSupervisorStop(root, "看板：用户请求重建任务根；拉起器将在旧监工退出后归档旧目录、按全新默认根重建并启动新监工");
     const archive = archivedSupervisorDir(root, stamp);
     LedgerModel.of().recordEvent(root, "root_rebuild_requested", {stamp, archive, launcher: launcherPid, by: "user"});
     return {
@@ -47,12 +45,14 @@ export class RootRebuildUsecase {
       action: "new-session",
       rebuild: true,
       stamp,
-      effective: `已开始重建：旧数据将归档到 ${CAPITALIST_DIR}_${stamp}，监工退出后自动完成重建并重新启动`,
+      effective: `已开始重建：旧数据将归档到 ${CAPITALIST_DIR}_${stamp}，监工退出后按全新默认任务根重建并重新启动`,
     };
   }
 
   /**
-   * 组装重建所需的拉起参数，并校验前置条件：监工运行中、守卫可读、归档目录不存在。
+   * 组装重建所需的拉起参数，并校验前置条件：监工运行中、状态可读、归档目录不存在。
+   *
+   * 旧守卫不参与重建：新根统一使用内置通用守卫，因此守卫文件损坏或丢失不阻塞重建。
    *
    * @throws 任一项不满足时抛 `bad_request`，不做任何改动。
    */
@@ -61,8 +61,8 @@ export class RootRebuildUsecase {
     if (!rec || !Number(rec.pid)) {
       throw new ApiError(API_CODE.bad_request, "当前任务根没有运行中的监工记录，无法在线重建");
     }
-    if (!RootRebuildUsecase.of().readablePolicy(root)) {
-      throw new ApiError(API_CODE.bad_request, "任务根状态或守卫不可读，无法确认领域判据；请恢复相关文件后重试");
+    if (!TaskStateModel.of().load(root)) {
+      throw new ApiError(API_CODE.bad_request, "任务状态不可读，无法确认这是有效任务根；请恢复 runtime/state.json 后重试");
     }
     const archive = archivedSupervisorDir(root, stamp);
     if (PathsModel.of().pathExists(archive)) {
@@ -71,22 +71,13 @@ export class RootRebuildUsecase {
     return {
       cwd: root,
       cli: process.argv[1] ?? "",
-      target: String(rec.target ?? "").trim(),
-      policy: String(rec.policy ?? "").trim(),
-      workers: Number(rec.max_workers),
+      // 重建后目标、守卫和并发数都以全新默认根为准；这些字段仅为满足拉起参数结构，重建分支不会透传。
+      target: "",
+      policy: "",
+      workers: 0,
       declaredHost: HostDetectGateway.of().hostOverrideOf() ?? "",
       oldPid: Number(rec.pid),
       rebuild: {stamp},
     };
-  }
-
-  // 先按记录中的绝对路径读取守卫；路径失效时，再按守卫名在 skill 目录中查找，取值顺序与启动时一致。
-  private readablePolicy(root: string): Policy | null {
-    const state = TaskStateModel.of().load(root);
-    if (!state) return null;
-    return (
-      PolicyModel.of().loadPolicy(state.policy_path) ??
-      PolicyModel.of().loadPolicy(state.policy, HostPaths.of().skillDirs(root))
-    );
   }
 }

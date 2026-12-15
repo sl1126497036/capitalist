@@ -179,7 +179,7 @@ The directory is ignored by the repository `.gitignore`, so task data never ente
 | Dispatch and adjudicate   | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
 | Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>`                            |
 | Evidence and pre-checks   | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'`   |
-| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>`, keeps target and guard) |
+| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>` and creates a fresh default root with an empty goal and the built-in guard) |
 | Context reload            | `capitalist reload`                                                                                                |
 | Install and remove        | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts`                                    |
 | Login state               | `capitalist auth-check` (whether the host can call models)                                                         |
