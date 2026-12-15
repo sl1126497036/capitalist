@@ -60,10 +60,13 @@ export class LaneStateService {
     return (st.resumes ?? 0) >= LIMITS.ctxUnknownMaxResume;
   }
 
-  // 会话是否已闲置过久：距上次更新超过时间窗即换代，避免续接时将大段陈旧历史重发进上下文。
+  // 会话是否超过续接时限：距模型最后回复超过时间窗即换代，避免续接时重发大段陈旧历史。
   laneStale(st: LaneState | null, nowMs = Date.now()): boolean {
-    if (!st || !st.at) return false;
-    const at = Date.parse(st.at);
+    // 续接复用宿主侧前缀缓存，缓存有效期按模型最后一次输出计算；
+    // 旧会话记录缺少 `reply_at` 时回退到 `at`。
+    const last = st?.reply_at || st?.at;
+    if (!last) return false;
+    const at = Date.parse(last);
     return Number.isFinite(at) && nowMs - at > LIMITS.ctxMaxAgeMs;
   }
 

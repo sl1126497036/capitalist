@@ -196,7 +196,7 @@ test("运行中按日志增量刷新占用：无需等待进程退出即可判�
   assert.strictEqual(ev.limit, 500_000);
 });
 
-test("会话闲置超过 1 小时：即使占用未满也开启新代，不续接陈旧上下文", () => {
+test("距上次模型回复超过 1 小时：即使占用未满也开启新代，不续接陈旧上下文", () => {
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
@@ -208,16 +208,56 @@ test("会话闲置超过 1 小时：即使占用未满也开启新代，不续�
   });
 
   const st = SessionLaneService.of().readLane(root, BASE);
+  const old = new Date(Date.now() - 7200_000).toISOString();
+  st.at = old;
+  st.reply_at = old;
+  writeFileSync(join(root, ".capitalist", "sessions", `${BASE}.json`), JSON.stringify(st, null, 1));
+
+  const next = SessionLaneService.of().pickLane(root, d);
+  assert.strictEqual(next.resume, false, "超过续接时限不得续接");
+  assert.match(next.id, idOf(), "超过续接时限须开启新代");
+
+  const [ev] = laneEvents(root);
+  assert.ok(ev, "换代要记录事件");
+  assert.strictEqual(ev.why, "ctx_stale", "换代原因记为超过续接时限");
+});
+
+test("会话记录近期更新，但模型超过 1 小时未回复：按回复时间判定，仍开启新代", () => {
+  const root = emptyRoot();
+  const d = aDispatch();
+  const first = SessionLaneService.of().pickLane(root, d);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {
+    context_used: 10_000,
+    context_window: 300_000,
+  });
+
+  // 启动和占用写回会刷新 `at`；缓存是否仍可命中取决于模型最后一次回复，不受这两类写回影响。
+  const st = SessionLaneService.of().readLane(root, BASE);
+  st.reply_at = new Date(Date.now() - 7200_000).toISOString();
+  writeFileSync(join(root, ".capitalist", "sessions", `${BASE}.json`), JSON.stringify(st, null, 1));
+
+  const next = SessionLaneService.of().pickLane(root, d);
+  assert.strictEqual(next.resume, false, "应按模型最后回复时间判定，不受启动刷新影响");
+});
+
+test("会话记录 `at` 较旧，但模型近期回复过：缓存仍可命中，照常续接", () => {
+  const root = emptyRoot();
+  const d = aDispatch();
+  const first = SessionLaneService.of().pickLane(root, d);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {
+    context_used: 10_000,
+    context_window: 300_000,
+  });
+
+  const st = SessionLaneService.of().readLane(root, BASE);
   st.at = new Date(Date.now() - 7200_000).toISOString();
   writeFileSync(join(root, ".capitalist", "sessions", `${BASE}.json`), JSON.stringify(st, null, 1));
 
   const next = SessionLaneService.of().pickLane(root, d);
-  assert.strictEqual(next.resume, false, "闲置过久不得续接");
-  assert.match(next.id, idOf(), "闲置过久须开启新代");
-
-  const [ev] = laneEvents(root);
-  assert.ok(ev, "换代要留事件");
-  assert.strictEqual(ev.why, "ctx_stale", "换代原因记为闲置过久");
+  assert.strictEqual(next.resume, true, "模型近期有回复，续接可命中缓存");
+  assert.strictEqual(next.id, first.id);
 });
 
 test("会话在 1 小时窗内且占用未满：正常续接", () => {

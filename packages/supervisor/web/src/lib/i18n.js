@@ -294,8 +294,8 @@ const EN = {
   "加载中…": "Loading…",
   "正在新建会话，任务与产物不受影响。": "Starting a new session; tasks and artifacts are unaffected.",
   "重启中…": "Restarting…",
-  "重启期间界面暂停，完成后自动恢复调度。如未恢复，请重新执行 capitalist supervise。":
-    "The UI is paused while the supervisor restarts; scheduling resumes automatically when it finishes. If it does not resume, run capitalist supervise again.",
+  "若重启失败，请重新执行 capitalist supervise。":
+    "If it does not resume, run capitalist supervise again.",
   "尚未选择任务根": "No task root selected",
   // ---- 离线面板 ----
   // 离线状态：未启动、心跳失联、看板连接失败。

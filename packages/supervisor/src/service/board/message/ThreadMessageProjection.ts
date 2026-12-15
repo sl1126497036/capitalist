@@ -23,6 +23,7 @@ import type {WorkerLogResult, WorkerLogStep} from "../../worker/WorkerLogService
 import {SourcesService, LIMITS as SOURCES_LIMITS} from "./SourcesService";
 import {ThreadStateService} from "../thread/ThreadStateService";
 import {RELAY_PREFIX} from "../../context/TermsService";
+import {RoundScopeUsecase} from "../../../domain/worker/RoundScopeUsecase";
 import {IdentityService, PROC_SEGMENTS, type ProcNoScope, type ProcSegment} from "./IdentityService";
 import {statSync} from "node:fs";
 
@@ -41,6 +42,8 @@ const RESULT_DISPLAY_CHARS = 2_000;
 
 // 一条会话取数所需的共享上下文，由 MessageStreamService 组装一次给多条会话复用。
 export interface ThreadContext {
+  // 任务根：投影按会话读取折叠记录时传入。
+  root: string;
   dispatches: Dispatch[];
   workers: WorkerRecord[];
   directives: Directive[];
@@ -129,8 +132,8 @@ export class ThreadMessageProjection {
   // 过程块的块键分配：`过程号 + 段` 已用到的序号。块键必须是出现序而不是内容指纹，
   // 否则记录一增长，同一块就换号重新显示。
   private readonly segSeq = new Map<string, number>();
-  // 流式日志的工具行只从日志步骤投影；为真时记录中的 tool 事件不再重复显示。
-  private streamTools = false;
+  // 有流式步骤的进程：工具行已按日志步骤显示，记录中的 tool 事件不再重复。
+  private readonly streamToolsWorkers = new Set<string>();
   // 本会话待展示的追加要求：分别保存匹配键和正文键，用于结构记录去重。
   private readonly amendCards = new Set<string>();
   private readonly amendBodies: string[] = [];
@@ -158,20 +161,27 @@ export class ThreadMessageProjection {
 
   /** 投影出这条会话的消息，按时间重排后交给出口改写。 */
   build(): { messages: ThreadMessage[]; total: number; next_since: number } {
-    const related = this.relatedDispatches();
+    const rounds = RoundScopeUsecase.of();
+    const lane = rounds.laneDispatches(this.ctx.dispatches, this.threadId, this.shard, this.ctx.workers);
+    this.taskNo = rounds.taskNo(lane, this.worker);
+    const related = new Set(lane.map((d) => String(d.id ?? "")));
     // 先收集待展示的追加要求；事件卡去重依赖该集合，收集顺序与卡片推送顺序无关。
     this.collectAmendCards();
     this.pushDispatchCards(related);
     this.pushSupersedeNotices(related);
-    this.pushWorkerViewCards();
+    this.pushWorkerViewCards(related);
     this.pushEventCards(related);
     this.pushDirectiveCards();
+    this.pushCompactedCards(lane);
     this.attachReceipts();
     return ThreadMessageProjection.finalize(this.ctx, this.msgs, this.opts, this.workerLive);
   }
 
-  // 工作进程是否仍在写日志：运行中尾部片段要随每轮增量重发，正文才能逐行增长。
+  // 是否有工作进程仍在输出日志：运行中进程的尾部片段随增量重发，正文逐行增长。
   private workerLive = false;
+
+  // 本会话所属的任务号，供事件与压缩记录标注归属。
+  private taskNo = "";
 
   private pickWorker(shard: string, lineageTail: string | undefined): WorkerRecord | undefined {
     const workers = this.ctx.workers;
@@ -217,19 +227,9 @@ export class ThreadMessageProjection {
     });
   }
 
-  // 这条会话应包含哪些派单：有进程时按进程归属，无进程时按会话键 / 分片 / 派单 id 兼容旧链接。
-  private relatedDispatches(): Set<string> {
-    const related = new Set<string>();
-    for (const d of this.ctx.dispatches) {
-      if (this.worker) {
-        if (d.worker === this.worker.id || d.id === this.worker.dispatch) related.add(d.id);
-        continue;
-      }
-      if (this.dispatchKey(d) === this.wantKey) related.add(d.id);
-      else if (this.shard && d.shard === this.shard) related.add(d.id);
-      else if (!this.shard && d.id === this.threadId) related.add(d.id);
-    }
-    return related;
+  // 本会话的进程：按所属派单归拢，按启动时间升序，与消息流的时间顺序一致。
+  private roundWorkers(related: ReadonlySet<string>): WorkerRecord[] {
+    return RoundScopeUsecase.of().workers(this.ctx.workers, related);
   }
 
   // 派单卡：一个派单一条。
@@ -318,20 +318,23 @@ export class ThreadMessageProjection {
     return out;
   }
 
-  // 工作进程相关的全部视图块。
-  private pushWorkerViewCards(): void {
-    const v = this.workerView();
-    if (!v) return;
-    this.pushWorkerPlaceholder(v);
-    if (v.events.stream) {
-      // 流式日志按事件片段投影，一条一段；工具调用回到正文之间。
-      this.pushWorkerSteps(v);
-    } else {
-      // 纯文本日志没有事件边界，沿用按行切块的既有展示；工具信息在记录事件卡里。
-      this.pushThinkingBlocks(v, this.thinkSayTimes(v.t0));
-      this.pushOutputBlocks(v);
+  // 工作进程相关的全部视图块：同一任务各轮次的过程按时间顺序各成一段。
+  private pushWorkerViewCards(related: ReadonlySet<string>): void {
+    const rounds = RoundScopeUsecase.of().viewRounds(this.roundWorkers(related), this.opts.logTailBytes);
+    for (const {worker, logBytes, latest} of rounds) {
+      const v = this.workerView(worker, logBytes);
+      if (!v) continue;
+      this.pushWorkerPlaceholder(v, latest);
+      if (v.events.stream) {
+        // 流式日志按事件片段投影，一条一段；工具调用回到正文之间。
+        this.pushWorkerSteps(v);
+      } else {
+        // 纯文本日志没有事件边界，沿用按行切块的既有展示；工具信息在记录事件卡里。
+        this.pushThinkingBlocks(v, this.thinkSayTimes(worker, v.t0));
+        this.pushOutputBlocks(v);
+      }
+      this.pushEngineLines(v);
     }
-    this.pushEngineLines(v);
   }
 
   /**
@@ -351,11 +354,9 @@ export class ThreadMessageProjection {
   }
 
   // 工作进程视图：日志解析结果加时间窗，供各类块共用。
-  private workerView(): WorkerView | null {
-    const worker = this.worker;
-    if (!worker) return null;
-    const events = MessageLogsService.of().readWorkerEvents(worker.log, this.opts.logTailBytes);
-    this.streamTools = events.stream && events.steps.some((s) => s.kind === "tool");
+  private workerView(worker: WorkerRecord, logBytes?: number): WorkerView | null {
+    const events = MessageLogsService.of().readWorkerEvents(worker.log, logBytes);
+    if (events.stream && events.steps.some((s) => s.kind === "tool")) this.streamToolsWorkers.add(worker.id);
     const lines = events.text;
     const relatedDispatch = this.ctx.dispatches.find((d) => d.id === worker.dispatch);
     const taskNo = this.taskNoOfRef(String(worker.dispatch ?? "") || String(worker.id ?? ""));
@@ -384,10 +385,12 @@ export class ThreadMessageProjection {
     };
   }
 
-  // 日志与工具行均无内容时给一条占位，说明进程是仍在运行还是已经结束。
-  private pushWorkerPlaceholder(v: WorkerView): void {
+  // 日志和工具行均无内容时展示占位，说明进程仍在运行或已经结束。
+  // 非最新且已结束的历史轮次不补占位，避免增加无信息量的消息。
+  private pushWorkerPlaceholder(v: WorkerView, latest: boolean): void {
     if (v.lines.length > 0 || v.events.tools.length > 0 || v.events.steps.length > 0) return;
     const live = v.worker.status === WORKER_STATUS.running || v.worker.status === WORKER_STATUS.starting;
+    if (!latest && !live) return;
     const idle = LogChunkService.of().logIdleSec(v.worker.log);
     const fresh = Number.isFinite(idle) && idle < LOGS_LIMITS.freshLogSec;
     this.msgs.push({
@@ -415,8 +418,8 @@ export class ThreadMessageProjection {
    * 事件的各段共用同一个过程号，段内再按出现序编号。
    */
   private pushWorkerSteps(v: WorkerView): void {
-    // 进程状态决定增量是否补发尾部；一次投影里只取一次，供 finalize 使用。
-    this.workerLive = v.worker.status === WORKER_STATUS.running || v.worker.status === WORKER_STATUS.starting;
+    // 进程状态决定是否补发尾部增量：多个轮次中只要有一个进程仍在运行，就重发尾部片段。
+    if (v.worker.status === WORKER_STATUS.running || v.worker.status === WORKER_STATUS.starting) this.workerLive = true;
     const results = new Map<string, WorkerLogResult>();
     for (const r of v.events.results) if (r.toolId) results.set(r.toolId, r);
     // 同一事件切出的各段时刻相同，共用一个过程号；时刻一变就换下一条过程记录。
@@ -486,10 +489,8 @@ export class ThreadMessageProjection {
     });
   }
 
-  // 插话时刻：只认指向本派单或本进程的插话，用于切分思考块。
-  private thinkSayTimes(t0: number): number[] {
-    const worker = this.worker;
-    if (!worker) return [];
+  // 插话时刻：仅匹配指向本轮派单或当前进程的插话，用于切分思考块。
+  private thinkSayTimes(worker: WorkerRecord, t0: number): number[] {
     return this.ctx.directives
       .filter((d) => {
         const target = String(d.target ?? "");
@@ -582,7 +583,7 @@ export class ThreadMessageProjection {
     });
   }
 
-  // 事件归属任务号：申报答复按被答复的那条申报取，其余按事件上的派单或本会话的派单取。
+  // 事件归属任务号：申报答复按对应申报记录取，其余按携带的派单或当前轮次派单取。
   private eventTaskNo(e: Record<string, unknown>): string {
     const fromMsg = MsgIdModel.of().msgTaskNo(String(e.msg ?? ""));
     if (fromMsg) return fromMsg;
@@ -591,7 +592,7 @@ export class ThreadMessageProjection {
     if (byNo) return String(byNo);
     const direct = TasksModel.of().taskNoOfDispatchId(d);
     if (direct) return String(direct);
-    return String(TasksModel.of().taskNoOfDispatchId(String(this.worker?.dispatch ?? "")) || "S0");
+    return this.taskNo || "S0";
   }
 
   // 事件卡：工具事件单独成条，其余按裁决文本投影，无文本的丢弃。
@@ -600,8 +601,8 @@ export class ThreadMessageProjection {
     for (const id of related) {
       for (const e of this.ctx.eventsByDispatch.get(id) ?? []) picked.add(e);
     }
-    if (this.worker) {
-      for (const e of this.ctx.eventsByWorker.get(this.worker.id) ?? []) picked.add(e);
+    for (const w of this.roundWorkers(related)) {
+      for (const e of this.ctx.eventsByWorker.get(w.id) ?? []) picked.add(e);
     }
     // 回报正文与申报正文是同一份内容的两种记录；申报已显示时不再单列回报。
     const reported = [...picked]
@@ -615,15 +616,23 @@ export class ThreadMessageProjection {
         .map((e) => String(e.id ?? ""))
         .filter((id) => id !== ""),
     );
+    // 已显示的插话正文：答复事件与插话可能记录同一份内容，按正文去重，避免重复展示。
+    const said = new Set(
+      this.ctx.directives
+        .filter((r) => this.directiveShown(r))
+        .map((r) => TextUtils.bodyKey(r.text ?? ""))
+        .filter((b) => b !== ""),
+    );
     for (const e of picked) {
       const name = String(e.event ?? e.kind ?? "");
       if (name === "tool") {
         // 流式日志里的工具调用（含结果）已经按步骤显示，记录事件只作守卫记录，不再重复。
-        if (!this.streamTools) this.pushToolEvent(e);
+        if (!this.streamToolsWorkers.has(String(e.worker ?? ""))) this.pushToolEvent(e);
         continue;
       }
       if (name === "dispatch_open") continue;
       if (this.reportEchoed(e, reported, reportedIds)) continue;
+      if (this.answerEchoed(e, said)) continue;
       // 同一次追加已有插话气泡时，不再单独展示结构记录。
       if (this.amendEchoed(e)) continue;
       this.pushVerdictEvent(e, name);
@@ -668,6 +677,14 @@ export class ThreadMessageProjection {
     const note = TextUtils.bodyKey(e.note ?? e.text ?? "");
     if (note.length < 30) return false;
     return reported.some((b) => b.length >= 30 && (b.startsWith(note) || note.startsWith(b)));
+  }
+
+  // 同一次答复有两条记录：一条是投递给工作进程的插话，一条是受理时落的 `ask_answered`。
+  // 两条正文相同，插话已显示时不再单列事件卡，否则同一句答复会出现两次。
+  private answerEchoed(e: Record<string, unknown>, said: Set<string>): boolean {
+    if (String(e.event ?? e.kind ?? "") !== "ask_answered") return false;
+    const body = TextUtils.bodyKey(e.text ?? "");
+    return body !== "" && said.has(body);
   }
 
   // 同一次追加已有插话气泡时，不再展示结构记录。先按目标派单和批次键匹配：
@@ -883,6 +900,25 @@ export class ThreadMessageProjection {
         thread: this.tid,
         ...(atts.length ? {atts} : {}),
         ...(skills.length ? {skills} : {}),
+      });
+    }
+  }
+
+  // 上下文压缩留痕：旧轮次已折叠或清理时，将折叠摘要加入消息流。
+  private pushCompactedCards(lane: readonly Dispatch[]): void {
+    for (const row of RoundScopeUsecase.of().compactedRows(this.ctx.root, lane, this.taskNo)) {
+      this.msgs.push({
+        id: this.blockOf(this.nextProcNo(this.taskNo, Math.round(SourcesService.of().atTs(row.at) * 1000)), PROC_SEGMENTS.say),
+        view: true,
+        at: row.at,
+        role: "supervisor",
+        kind: "verdict",
+        text: row.text,
+        tool: "",
+        cmd: "",
+        status: "context_compacted",
+        event: "context_compacted",
+        thread: this.tid,
       });
     }
   }

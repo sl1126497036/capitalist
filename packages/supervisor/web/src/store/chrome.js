@@ -116,7 +116,7 @@ export function installRestartMask(store) {
     if (!store.ctxMask.value) return null;
     return {
       title: t("重启中…"),
-      note: t("重启期间界面暂停，完成后自动恢复调度。如未恢复，请重新执行 capitalist supervise。"),
+      note: t("若重启失败，请重新执行 capitalist supervise。"),
     };
   });
   onUnmounted(() => clearTimeout(restartTimer));

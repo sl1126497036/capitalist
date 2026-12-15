@@ -121,11 +121,14 @@ function installDerived(store) {
   store.isSupervisor = computed(() => store.sel.value === "capitalist");
   store.alive = computed(() => ["running", "starting"].includes(String(store.curThread.value?.status || "")));
 
-  // /api/state 的 dispatch.action 已截断，完整派单正文取自会话接口的首条 dispatch 消息，消息未到时才回退到快照。
+  // /api/state 的 dispatch.action 已截断，完整派单正文取自会话里当前派单的 dispatch 消息，消息未到时才回退到快照。
+  // 同一会话可能包含多条派单卡（重派后新旧派单共用会话），取当前派单对应的消息；
+  // 旧实现取第一条派单消息，可能把上一轮正文当作当前轮正文。
   store.orderAction = computed(() => {
     const t = store.curThread.value;
     if (!t) return "";
-    const full = store.messages.value.find((m) => m?.kind === "dispatch" && String(m?.text || "").trim());
+    const cards = store.messages.value.filter((m) => m?.kind === "dispatch" && String(m?.text || "").trim());
+    const full = cards.find((m) => String(m?.id) === String(t.dispatch || "")) || cards[cards.length - 1];
     return String(full?.text || dispatchOf(t, store.boardState.value?.dispatches)?.action || t.action || "");
   });
 

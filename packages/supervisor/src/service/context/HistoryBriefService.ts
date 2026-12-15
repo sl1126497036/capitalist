@@ -32,6 +32,20 @@ export class HistoryBriefService {
   }
 
   /**
+   * 单代摘要的条目行：按分节顺序渲染，每节最多 4 条。
+   *
+   * 历史提示词和看板压缩留痕共用这套渲染逻辑，摘要分段与措辞保持一致。
+   */
+  genLines(rec: { items: Array<{ type: FoldItemType; text: string }> }): string[] {
+    const lines: string[] = [];
+    for (const s of SECTION_ORDER) {
+      const list = rec.items.filter((i) => i.type === s.type);
+      for (const i of list.slice(0, 4)) lines.push(`- ${BRIEF_LABEL[i.type]}：${TextUtils.oneLine(i.text, 120)}`);
+    }
+    return lines;
+  }
+
+  /**
    * 按预算渲染本 lane 最近若干代摘要，供提示词注入。
    *
    * 只读本 lane；无法获取时返回空串（调用方据此不输出该段）。超出预算时按 7.4 的顺序裁剪，
@@ -51,11 +65,7 @@ export class HistoryBriefService {
       const rec = FoldModel.of().readFoldRecord(root, row.lane, row.gen, false);
       if (!rec) continue;
       const lines: string[] = [`第 ${rec.gen} 代（${ClockUtils.dateTimeOf(rec.at).slice(0, 16)}，${rec.cause}）`];
-      for (const s of SECTION_ORDER) {
-        const list = rec.items.filter((i) => i.type === s.type);
-        if (list.length === 0) continue;
-        for (const i of list.slice(0, 4)) lines.push(`- ${BRIEF_LABEL[i.type]}：${TextUtils.oneLine(i.text, 120)}`);
-      }
+      for (const line of this.genLines(rec)) lines.push(line);
       blocks.push(lines.join("\n"));
     }
     if (blocks.length === 0) return "";

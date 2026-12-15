@@ -74,6 +74,8 @@ export interface UsageFigures {
   started_at: string;
   // 结束时刻（result 时间戳 > 最后一条带时间戳的行 > 派单结束时刻）
   ended_at: string;
+  // 最后一次模型回复时刻：优先取 `result` 行，其次取最后一条带占用信息的 assistant 行；无法判定时为空串。
+  replied_at: string;
   // 数值来源：官方汇总 / 日志逐条求和 / 无
   source: "result" | "stream" | "mixed" | "none";
   // 是否有真实数值
@@ -178,6 +180,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: startedAt,
       ended_at: endedAt,
+      replied_at: "",
       source: "none",
       reported: false,
       unavailable_reason: reason,
@@ -193,6 +196,12 @@ export class UsageService {
   private atSec(s: string): number {
     const t = Date.parse(s);
     return Number.isFinite(t) ? t / 1000 : 0;
+  }
+
+  // 积分取账号级记录，与日志是否可读无关：日志被清理后已有分摊记录仍需显示。
+  private creditOf(root: string, workerId: string): {credit: number | null; unit: string} {
+    if (!root) return {credit: null, unit: ""};
+    return {credit: CreditLedgerService.of().creditOfWorker(root, workerId), unit: CreditLedgerService.of().creditUnit(root)};
   }
 
   // 一个工作进程的用量数值；给 root 时一并带出积分分摊。
@@ -217,8 +226,10 @@ export class UsageService {
     model: string,
     credit: number | null,
     creditUnitStr: string,
+    repliedAt = "",
   ): UsageFigures {
     const figs = UsageService.of().emptyFigures(startedAt, endedAt, model, NO_USAGE_REASON);
+    figs.replied_at = repliedAt;
     figs.duration_ms = UsageService.of().durationFrom(startedAt, endedAt, null);
     if (credit !== null) {
       figs.credit = credit;
@@ -257,12 +268,11 @@ export class UsageService {
     const assist = scan?.assist;
     const model = UsageService.of().displayModelOf(res, assist);
     const endedAt = res?.at || scan?.lastTs || doneAt || "";
-    // 积分取账号级记录，与日志是否可读无关：日志被清理后已有分摊记录仍需显示。
-    const credit = root ? CreditLedgerService.of().creditOfWorker(root, w.id) : null;
-    const creditUnitStr = root ? CreditLedgerService.of().creditUnit(root) : "";
-
+    // 最后一轮模型回复：优先取整轮收尾的 result 行；缺少 result 时，取最后一条带占用信息的 assistant 行。
+    const repliedAt = res?.at || assist?.contextAt || "";
+    const {credit, unit: creditUnitStr} = UsageService.of().creditOf(root, w.id);
     if (UsageService.of().hasNoUsage(res, assist)) {
-      return UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr);
+      return UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr, repliedAt);
     }
 
     const input = res ? res.input : (assist?.input ?? 0);
@@ -296,6 +306,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: startedAt,
       ended_at: endedAt,
+      replied_at: repliedAt,
       source: res ? "result" : "stream",
       // 有 assistant 行不等于有数值：usage 未落盘时按“未上报”处理，不记为 0。
       ...(input + output + cacheRead + cacheWrite > 0 || res
@@ -362,6 +373,8 @@ export class UsageService {
     const model = UsageService.of().dominant(rows.map((r) => r.model));
     const starts = rows.map((r) => r.started_at).filter(Boolean).sort();
     const ends = rows.map((r) => r.ended_at).filter(Boolean).sort();
+    // 合并多行时，最后一次模型回复取最晚的一次。
+    const replied = rows.map((r) => r.replied_at).filter(Boolean).sort().pop() ?? "";
     const input = UsageService.of().sumOrNull(rows.map((r) => r.input_tokens));
     const output = UsageService.of().sumOrNull(rows.map((r) => r.output_tokens));
     const cost = UsageService.of().sumOrNull(rows.map((r) => r.cost_usd));
@@ -397,6 +410,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: starts[0] ?? "",
       ended_at: ends[ends.length - 1] ?? "",
+      replied_at: replied,
       source,
       reported: reported.length > 0,
       unavailable_reason: reported.length > 0 ? "" : NO_USAGE_REASON,

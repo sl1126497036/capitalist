@@ -352,6 +352,7 @@ export class WorkerLaunchService {
           context_used: u.context_used,
           context_window: u.context_window,
           context_model: u.model,
+          replied_at: u.replied_at,
         });
       } catch {
         // 日志未写完（进程被强杀）时读不到占用，留待下一次派单按未知处理。

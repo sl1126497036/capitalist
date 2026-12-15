@@ -371,6 +371,7 @@ export class ReapService {
           context_used: u.context_used,
           context_window: u.context_window,
           context_model: u.model,
+          replied_at: u.replied_at,
         });
       } catch {
         // 日志正写入、读到半行时跳过，下一轮日志增长后重算。

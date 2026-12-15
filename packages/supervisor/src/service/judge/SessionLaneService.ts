@@ -56,6 +56,13 @@ export interface LaneState {
   // 上一次更新的时刻。
   at: string;
   /**
+   * 上一次模型回复的时刻。
+   *
+   * 续接复用宿主侧前缀缓存，缓存有效期按最后一条模型回复计算。
+   * `at` 会在启动和占用写回时刷新，不能代表模型最后响应时间。
+   */
+  reply_at?: string;
+  /**
    * 上一代的会话 id。
    *
    * 换代后旧会话仍留在宿主里，用于排查本代上下文丢失问题；
@@ -341,7 +348,7 @@ export class SessionLaneService {
   recordLaneUsage(
     root: string,
     laneId: string,
-    figures: { context_used: number | null; context_window: number | null; context_model?: string },
+    figures: { context_used: number | null; context_window: number | null; context_model?: string; replied_at?: string },
   ): void {
     if (!laneId) return;
     const base = SessionLaneService.of().laneBaseOf(root, laneId);
@@ -349,12 +356,15 @@ export class SessionLaneService {
     if (!st) return;
     // 旧代的退出回调晚到，不覆盖新代数值。
     if (st.current !== laneId) return;
+    const now = new Date().toISOString();
     SessionLaneService.of().writeLane(root, {
       ...st,
       ctx_used: figures.context_used ?? st.ctx_used,
       ctx_window: figures.context_window ?? st.ctx_window,
       ctx_model: figures.context_model || st.ctx_model || "",
-      at: new Date().toISOString(),
+      at: now,
+      // 续接时限按最后一条模型回复计算：调用方从日志解析该时刻；旧日志或空日志无法解析时，使用本次写回时间。
+      reply_at: figures.replied_at || now,
     });
   }
 

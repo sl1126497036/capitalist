@@ -106,6 +106,7 @@ export class MessageStreamService {
     }
 
     return {
+      root,
       dispatches,
       workers,
       directives,
