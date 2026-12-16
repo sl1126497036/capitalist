@@ -122,6 +122,13 @@ test("buildBoundaryBlock：brief 路径按 id 取值，编号 1–6 连续", () 
   );
 });
 
+test("buildBoundaryBlock：任务记录按纯任务号匹配，不把派发序当前缀", () => {
+  const text = BoundaryPromptService.of().buildBoundaryBlock("1-1").join("\n");
+  assert.ok(text.includes("任务号是 1"));
+  assert.ok(text.includes("id 或 no 等于 1"));
+  assert.ok(!text.includes("`任务号-` 前缀"));
+});
+
 test("buildHelpBlock：带派单号的收尾说明", () => {
   const text = HelpPromptService.of().buildHelpBlock("D-9").join("\n");
   assert.ok(text.includes("capitalist report D-9 done"));

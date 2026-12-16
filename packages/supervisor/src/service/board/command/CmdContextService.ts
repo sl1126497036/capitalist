@@ -128,7 +128,7 @@ export class CmdContextService {
       const base = SessionLaneService.of().laneBaseOf(root, laneId);
       const st = base ? SessionLaneService.of().readLane(root, base) : null;
       const short = base.replace(/^capitalist-[a-z0-9]+-/, "") || "?";
-      const win = st ? LaneStateService.of().laneContextWindow(st) : 0;
+      const win = st ? LaneStateService.of().laneContextWindow(st, root) : 0;
       const used = st?.ctx_used ?? null;
       const pct = used !== null && win > 0 ? Math.round((used / win) * 100) : null;
       const room = pct === null ? "余量未知" : `余量 ${100 - pct}%`;

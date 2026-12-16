@@ -60,7 +60,7 @@ export class ActionsApi {
   }
 
   handleCtxWindow(ctx: BoardCtx): void {
-    // 作用域：supervisor 表示监工自身，其余为工作进程 id；监工与各工作进程互不影响。
+    // 作用域：supervisor 为监工自身，default 为全局默认，其余按工作进程所属任务归并；监工与各任务互不影响。
     const scopeOfQuery = (): string => BoardHttp.of().queryText(ctx, "scope") ?? "supervisor";
     if (ctx.req.method !== "POST") {
       BoardHttp.of().sendJson(ctx, SettingsService.of().ctxWindowView(ctx.opts.root, scopeOfQuery()));

@@ -14,10 +14,9 @@ import type {WorkerRecord} from "../../model/record/WorkersModel";
 import type {WorkerSession} from "../../adapter/agent/ContractGateway";
 
 const LIMITS = Object.freeze({
-  // 上下文的更换会话阈值：占窗口的比例。
-  ctxRatio: 0.5,
-  // 无法获取窗口时的回退上限（常见窗口 300k，取一半）。
-  ctxFallbackLimit: 150_000,
+  // 上下文换代阈值：占用达到生效窗口的该比例即换新一代会话。
+  // 默认窗口 600k，因此默认换代线为 360k；看板调整任务或默认窗口后按新窗口折算。
+  ctxRatio: 0.6,
   // 占用未知时同一代最多续接几次，超过则换代。
   ctxUnknownMaxResume: 2,
   // 会话可复用的最长时间窗：距上次更新超过时间窗即换代，避免久置会话续接时重发大段历史。
@@ -34,24 +33,36 @@ export class LaneStateService {
     return (LaneStateService.instance ??= new LaneStateService());
   }
 
-  /** 与看板、监工超限判定共用 {@link resolveContextWindow}；会话文件中的占位窗口按 `ctx_model` 校正。 */
-  laneContextWindow(st: LaneState | null): number {
-    if (!st) return 0;
-    const w = Limits.of().resolveContextWindow(String(st.ctx_model ?? ""), st.ctx_window);
-    return w !== null && w > 0 ? w : 0;
+  /**
+   * 本代生效上下文窗口（token）。
+   *
+   * 取值顺序：该任务会话（`st.base`）在看板设置的窗口，其次全局默认设置
+   * （未设置时内置 600k），最后用模型真实窗口封顶；宿主上报的 300k 占位值
+   * 与模型表由 `effectiveCtxWindow` 校正。换代判定发生在调度轮次，由调用方传入 root。
+   */
+  laneContextWindow(st: LaneState | null, root = ""): number {
+    const model = String(st?.ctx_model ?? "");
+    const reported = st?.ctx_window ?? null;
+    const scope = String(st?.base ?? "");
+    let configured: number | null = null;
+    if (root) {
+      const limits = Limits.of();
+      configured = (scope ? limits.readCtxWindowChosen(root, scope) : null)
+        ?? limits.readCtxWindow(root, "default");
+    }
+    return Limits.of().effectiveCtxWindow(model, reported, configured);
   }
 
-  // 本代会话的更换阈值（token）：窗口的一半，无法获取窗口时取默认值。
-  laneLimit(st: LaneState | null): number {
-    if (!st) return LIMITS.ctxFallbackLimit;
-    const win = LaneStateService.of().laneContextWindow(st);
-    return win > 0 ? Math.floor(win * LIMITS.ctxRatio) : LIMITS.ctxFallbackLimit;
+  // 换代阈值（token）：生效窗口按 ctxRatio 折算。默认窗口 600k，即默认 360k。
+  laneLimit(st: LaneState | null, root = ""): number {
+    const win = LaneStateService.of().laneContextWindow(st, root);
+    return Math.floor(win * LIMITS.ctxRatio);
   }
 
-  // 上下文是否已接近上限：达到上限则换代，不续接。
-  laneTooFull(st: LaneState | null): boolean {
+  // 上下文是否已达到换代线：达到则换代，不续接。
+  laneTooFull(st: LaneState | null, root = ""): boolean {
     if (!st || st.ctx_used === null) return false;
-    return st.ctx_used >= LaneStateService.of().laneLimit(st);
+    return st.ctx_used >= LaneStateService.of().laneLimit(st, root);
   }
 
   // `ctx_used` 为 null 时按续接次数判定是否达到上限。

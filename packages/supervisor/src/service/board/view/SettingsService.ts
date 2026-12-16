@@ -14,6 +14,7 @@ import {join} from "node:path";
 import {ModelCatalogGateway} from "../../../adapter/agent/ModelCatalogGateway";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
 import {WorkersModel} from "../../../model/record/WorkersModel";
+import {laneBaseOfDispatch} from "../../../domain/lane/laneBase";
 import {SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
 import {CTX_WINDOW_PRESETS, Limits} from "../../../model/guard/Limits";
 import {API_CODE, ApiError, DomainError, FUNCTION_CODE} from "../../../kernel/Errors";
@@ -172,9 +173,9 @@ export class SettingsService {
   /**
    * 上下文窗口校验需要的模型与宿主上报窗口。
    *
-   * `supervisor` 只取监工对话模型；工作进程 id 取该进程自己的用量模型。`default` 是
-   * 监工和未单独配置的工作进程共用的回退窗口，不绑定单一模型，因此返回空模型并跳过
-   * 单模型窗口上限校验。
+   * `supervisor` 只取监工对话模型；任务作用域（`capitalist-<任务号>`）取该任务最近一个
+   * 工作进程的用量模型，兼容直接传工作进程 id 的旧调用。`default` 是监工和未单独配置的
+   * 任务共用的回退窗口，不绑定单一模型，因此返回空模型并跳过单模型窗口上限校验。
    */
   private scopeModelContext(
     root: string,
@@ -191,7 +192,18 @@ export class SettingsService {
     }
     if (scope === "default") return {model: "", reportedWindow: null};
 
-    const worker = WorkersModel.of().listWorkers(root).find((x) => String(x.id) === scope);
+    const workers = WorkersModel.of().listWorkers(root);
+    // 工作进程记录按派发时间追加：任务作用域倒序取最近一个进程，旧进程的模型不覆盖新进程。
+    let worker = workers.find((x) => String(x.id) === scope);
+    if (!worker && scope.startsWith("capitalist-")) {
+      for (let i = workers.length - 1; i >= 0; i--) {
+        const w = workers[i];
+        if (w?.dispatch && laneBaseOfDispatch(w.dispatch) === scope) {
+          worker = w;
+          break;
+        }
+      }
+    }
     if (!worker) return {model: "", reportedWindow: null};
     const usage = UsageService.of().workerUsageRow(worker);
     return {
@@ -213,7 +225,8 @@ export class SettingsService {
   }
 
   // 某作用域的当前窗口、用户选定值、默认值与模型实际窗口。
-  ctxWindowView(root: string, scope: string): CtxWindowView {
+  ctxWindowView(root: string, rawScope: string): CtxWindowView {
+    const scope = WindowConfigService.of().scopeNormalizer(root)(rawScope);
     const target = SettingsService.of().scopeModelContext(root, scope);
     return {
       scope,
@@ -241,9 +254,11 @@ export class SettingsService {
     const want = Math.round(Number(input.window));
     if (Number.isNaN(want) || !Limits.of().isCtxWindowPreset(want)) throw new ApiError(API_CODE.bad_request, "只能是 300k / 600k / 1M 三种预设");
 
-    const target = SettingsService.of().scopeModelContext(root, input.scope);
+    // 前端按当前工作进程 id 提交，落库前归并到任务会话基名，换代与重派后设置延续。
+    const scope = WindowConfigService.of().scopeNormalizer(root)(input.scope);
+    const target = SettingsService.of().scopeModelContext(root, scope);
     let supported = true;
-    if (input.scope !== "default") {
+    if (scope !== "default") {
       const check = Limits.of().ctxWindowSupported(target.model, target.reportedWindow, want);
       supported = check.supported;
       if (!check.supported && !input.force) {
@@ -252,13 +267,13 @@ export class SettingsService {
           check.real
             ? `${target.model} 的窗口是 ${SettingsService.of().windowText(check.real)}，无法设置为 ${SettingsService.of().windowText(want)}。`
             : `${target.model} 无窗口数值，无法确认是否支持 ${SettingsService.of().windowText(want)}。`,
-          {extra: {scope: input.scope, window: want, real: check.real, model: target.model}},
+          {extra: {scope, window: want, real: check.real, model: target.model}},
         );
       }
     }
 
-    const ok = WindowConfigService.of().writeCtxWindow(root, want, input.scope);
+    const ok = WindowConfigService.of().writeCtxWindow(root, want, scope);
     if (!ok) throw new ApiError(API_CODE.internal, "窗口设置未能写入");
-    return {ok, scope: input.scope, window: want, supported};
+    return {ok, scope, window: want, supported};
   }
 }

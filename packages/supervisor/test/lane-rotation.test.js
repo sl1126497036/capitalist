@@ -11,6 +11,12 @@ const {join} = require("node:path");
 const {SessionLaneService} = require("../dist/service/judge/SessionLaneService.js");
 const {LaneStateService} = require("../dist/service/judge/LaneStateService.js");
 const {ReapService} = require("../dist/service/loop/worker/ReapService.js");
+const {WindowConfigService} = require("../dist/service/context/WindowConfigService.js");
+
+// 为某个任务会话指定生效窗口；无模型真实窗口时该值直接作为分母。
+function setTaskWindow(root, base, window) {
+  WindowConfigService.of().writeCtxWindow(root, window, base);
+}
 
 function emptyRoot() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-lane-rot-"));
@@ -46,18 +52,20 @@ function laneEvents(root) {
     .filter((e) => e.event === "lane_rotated");
 }
 
-test("运行中写回的占用超过 0.5：下一次派单开启新代且不续接", () => {
+test("运行中写回的占用超过 0.6：下一次派单开启新代且不续接", () => {
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
   assert.strictEqual(first.resume, false, "首次没有可续接的会话");
 
-  // 进程仍在运行时刷新得到的读数（limit = 300k × 0.5 = 150k）。
+  // 该任务显式使用 300k 窗口，换代线 = 300k × 0.6 = 180k。
+  setTaskWindow(root, BASE, 300_000);
+  // 进程仍在运行时刷新得到的读数。
   SessionLaneService.of().recordLaneUsage(root, first.id, {
     context_used: 200_000,
     context_window: 300_000,
   });
-  assert.strictEqual(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, BASE)), true);
+  assert.strictEqual(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, BASE), root), true);
 
   const next = SessionLaneService.of().pickLane(root, d);
   assert.strictEqual(next.resume, false, "已满的会话不再接收新派单");
@@ -73,30 +81,32 @@ test("运行中写回的占用超过 0.5：下一次派单开启新代且不续�
   assert.strictEqual(ev.from_gen, 0);
   assert.strictEqual(ev.to_gen, 1);
   assert.strictEqual(ev.ctx_used, 200_000, "事件须包含上一代的最终占用");
-  assert.strictEqual(ev.limit, 150_000, "事件须包含判定用的阈值");
+  assert.strictEqual(ev.limit, 180_000, "事件须包含判定用的阈值");
   assert.strictEqual(ev.why, "ctx_full");
 });
 
-test("占用恰为 0.5 即视为满（阈值为 >=，而非 >）", () => {
+test("占用恰为 0.6 即视为满（阈值为 >=，而非 >）", () => {
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
+  setTaskWindow(root, BASE, 300_000);
   SessionLaneService.of().recordLaneUsage(root, first.id, {
-    context_used: 150_000,
+    context_used: 180_000,
     context_window: 300_000,
   });
-  assert.strictEqual(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, BASE)), true);
+  assert.strictEqual(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, BASE), root), true);
   const next = SessionLaneService.of().pickLane(root, d);
   assert.strictEqual(next.resume, false);
   assert.match(next.id, idOf());
 });
 
-test("数值低于 0.5 仍然续接，判定逻辑不影响正常会话", () => {
+test("数值低于 0.6 仍然续接，判定逻辑不影响正常会话", () => {
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
+  setTaskWindow(root, BASE, 300_000);
   SessionLaneService.of().recordLaneUsage(root, first.id, {
-    context_used: 149_999,
+    context_used: 179_999,
     context_window: 300_000,
   });
   const next = SessionLaneService.of().pickLane(root, d);
@@ -129,6 +139,7 @@ test("开启新代后，旧代晚到的数值不影响新代判定", () => {
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
+  setTaskWindow(root, BASE, 300_000);
   SessionLaneService.of().recordLaneUsage(root, first.id, {context_used: 200_000, context_window: 300_000});
   const next = SessionLaneService.of().pickLane(root, d);
   SessionLaneService.of().recordLaneUsage(root, first.id, {context_used: 290_000, context_window: 300_000});
@@ -141,6 +152,8 @@ test("运行中按日志增量刷新占用：无需等待进程退出即可判�
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
+  // 用户为该任务显式选择 1M 窗口；默认口径会封到 600k，这里验证显式设置优先生效。
+  setTaskWindow(root, BASE, 1_000_000);
 
   // 一个仍在运行的 worker：记录中 status=running，日志中含宿主上下文读数。
   // per-worker 目录结构：workers/<id>/record.json + output.log，索引在 .root/index.jsonl。
@@ -184,7 +197,7 @@ test("运行中按日志增量刷新占用：无需等待进程退出即可判�
   const st = SessionLaneService.of().readLane(root, BASE);
   assert.strictEqual(st.current, first.id);
   assert.strictEqual(st.ctx_used, 700_000, "运行中的数值必须写入会话");
-  assert.strictEqual(LaneStateService.of().laneTooFull(st), true, "700k 必须超过本代阈值（1M 窗口的五成）");
+  assert.strictEqual(LaneStateService.of().laneTooFull(st, root), true, "700k 必须超过本代阈值（1M 窗口的六成）");
 
   const next = SessionLaneService.of().pickLane(root, d, (sessionId) => sessionId === first.id);
   assert.strictEqual(next.resume, false, "进程仍在运行但并发已满：不得再接收新派单");
@@ -193,7 +206,66 @@ test("运行中按日志增量刷新占用：无需等待进程退出即可判�
   const [ev] = laneEvents(root);
   assert.ok(ev, "开启新代须产生事件");
   assert.strictEqual(ev.ctx_used, 700_000);
-  assert.strictEqual(ev.limit, 500_000);
+  assert.strictEqual(ev.limit, 600_000);
+});
+
+test("未单独设置窗口时按默认 600k 的 60%（360k）换代", () => {
+  const root = emptyRoot();
+  const d = aDispatch();
+  const first = SessionLaneService.of().pickLane(root, d);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {
+    context_used: 360_000,
+    context_window: 600_000,
+  });
+  const st = SessionLaneService.of().readLane(root, BASE);
+  assert.strictEqual(LaneStateService.of().laneLimit(st, root), 360_000);
+  assert.strictEqual(LaneStateService.of().laneTooFull(st, root), true);
+
+  const next = SessionLaneService.of().pickLane(root, d);
+  assert.strictEqual(next.resume, false);
+  const [ev] = laneEvents(root);
+  assert.strictEqual(ev.limit, 360_000);
+});
+
+test("任务窗口设置跨换代与重派派发序沿用，换代事件阈值不变", () => {
+  const root = emptyRoot();
+  const base4 = "capitalist-4";
+  const first = SessionLaneService.of().pickLane(root, {id: "4-1", action: "做事"});
+  setTaskWindow(root, base4, 300_000);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {context_used: 200_000, context_window: 300_000});
+  const gen1 = SessionLaneService.of().pickLane(root, {id: "4-1", action: "做事"});
+  assert.strictEqual(gen1.resume, false, "达到 180k 阈值后换代");
+
+  // 重派产生新派发序 4-2，但任务基名不变，窗口设置与阈值沿用。
+  assert.strictEqual(
+    LaneStateService.of().laneLimit(SessionLaneService.of().readLane(root, base4), root),
+    180_000,
+  );
+  SessionLaneService.of().recordLaneUsage(root, gen1.id, {context_used: 200_000, context_window: 300_000});
+  const gen2 = SessionLaneService.of().pickLane(root, {id: "4-2", action: "继续"});
+  assert.strictEqual(gen2.resume, false, "重派后仍按同一任务窗口判定并换代");
+
+  const limits = laneEvents(root).map((e) => e.limit);
+  assert.deepStrictEqual(limits, [180_000, 180_000]);
+});
+
+test("不同任务的窗口设置互相隔离", () => {
+  const root = emptyRoot();
+  SessionLaneService.of().pickLane(root, {id: "5-1", action: "甲"});
+  SessionLaneService.of().pickLane(root, {id: "6-1", action: "乙"});
+  setTaskWindow(root, "capitalist-5", 300_000);
+  setTaskWindow(root, "capitalist-6", 1_000_000);
+
+  const limit5 = LaneStateService.of().laneLimit(
+    SessionLaneService.of().readLane(root, "capitalist-5"), root,
+  );
+  const limit6 = LaneStateService.of().laneLimit(
+    SessionLaneService.of().readLane(root, "capitalist-6"), root,
+  );
+  assert.strictEqual(limit5, 180_000);
+  assert.strictEqual(limit6, 600_000);
 });
 
 test("距上次模型回复超过 1 小时：即使占用未满也开启新代，不续接陈旧上下文", () => {

@@ -13,6 +13,7 @@ const {UsageService} = require("../dist/service/usage/UsageService.js");
 const {SupervisorContextService} = require("../dist/service/context/SupervisorContextService.js");
 const {SessionLaneService} = require("../dist/service/judge/SessionLaneService.js");
 const {LaneStateService} = require("../dist/service/judge/LaneStateService.js");
+const {WindowConfigService} = require("../dist/service/context/WindowConfigService.js");
 const MODEL = "deepseek-v4.1-flash";
 
 function emptyRoot() {
@@ -173,7 +174,7 @@ test("超限判定用同一个生效上限：900k / 1M = 90% 触发", () => {
   assert.ok(hit.reason.includes("1000000"), hit.reason);
 });
 
-test("会话判定按 1M 的 60% 判断，不再在 180k 就换代", () => {
+test("会话判定按生效窗口的 60%：默认口径 600k 即 360k，250k 不换代", () => {
   const root = emptyRoot();
   const dispatch = {id: "D-1", shard: "x", action: "做点事"};
   /* 会话按派单派生：基名取任务号。 */
@@ -187,8 +188,9 @@ test("会话判定按 1M 的 60% 判断，不再在 180k 就换代", () => {
     context_model: MODEL,
   });
   const st = SessionLaneService.of().readLane(root, laneBase);
-  assert.equal(LaneStateService.of().laneContextWindow(st), 1_000_000);
-  assert.equal(LaneStateService.of().laneTooFull(st), false, "250k < 1M × 60% = 600k");
+  // 模型真实窗口为 1M，但未单独设置时生效窗口取默认 600k（真实窗口封顶）。
+  assert.equal(LaneStateService.of().laneContextWindow(st, root), 600_000);
+  assert.equal(LaneStateService.of().laneTooFull(st, root), false, "250k < 600k × 60% = 360k");
 
   // 同一份要求、同一会话：没满就续接。
   assert.equal(SessionLaneService.of().pickLane(root, dispatch).resume, true);
@@ -198,7 +200,7 @@ test("会话判定按 1M 的 60% 判断，不再在 180k 就换代", () => {
     context_window: 300_000,
     context_model: MODEL,
   });
-  assert.equal(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, laneBase)), true, "700k ≥ 600k");
+  assert.equal(LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, laneBase), root), true, "700k ≥ 360k");
   const next = SessionLaneService.of().pickLane(root, dispatch);
   assert.equal(next.resume, false, "满了就换代");
   /* 会话 id 是 v4 UUID（宿主 --session-id 要求 UUID）；换代必须换一个新 id。 */
@@ -208,4 +210,33 @@ test("会话判定按 1M 的 60% 判断，不再在 180k 就换代", () => {
     "换代后的会话 id 是 v4 UUID",
   );
   assert.notEqual(next.id, first.id, "换代必须换新会话");
+});
+
+test("任务显式窗口优先：设为 1M 后换代线为 600k，不被默认 600k 压低", () => {
+  const root = emptyRoot();
+  const dispatch = {id: "D-9", shard: "x", action: "做点事"};
+  const laneBase = "capitalist-9";
+  const first = SessionLaneService.of().pickLane(root, dispatch);
+  WindowConfigService.of().writeCtxWindow(root, 1_000_000, laneBase);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {
+    context_used: 500_000,
+    context_window: 300_000,
+    context_model: MODEL,
+  });
+  const st = SessionLaneService.of().readLane(root, laneBase);
+  assert.equal(LaneStateService.of().laneContextWindow(st, root), 1_000_000);
+  assert.equal(LaneStateService.of().laneTooFull(st, root), false, "500k < 1M × 60% = 600k");
+  assert.equal(SessionLaneService.of().pickLane(root, dispatch).resume, true);
+
+  SessionLaneService.of().recordLaneUsage(root, first.id, {
+    context_used: 650_000,
+    context_window: 300_000,
+    context_model: MODEL,
+  });
+  assert.equal(
+    LaneStateService.of().laneTooFull(SessionLaneService.of().readLane(root, laneBase), root),
+    true,
+    "650k ≥ 600k",
+  );
 });
