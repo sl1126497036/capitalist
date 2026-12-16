@@ -237,8 +237,6 @@ skill/                  agent 手册（安装到各宿主的 skills 目录）
 web/                    看板前端源码（构建产物进 dist/board-web）
 ```
 
-`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service` 属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js` 检查；个别遗留文件按条目登记在 `test/structure.whitelist.json`。
-
 ### 许可证
 
 Apache License 2.0。Copyright 2026 sl1126497036 (https://github.com/sl1126497036)。

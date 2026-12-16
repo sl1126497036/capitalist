@@ -31,7 +31,6 @@ const MAX_GAP_DISPATCHES = 4;
 const GAP_CHOICES = Object.freeze(["补派", "不补派"]);
 
 
-// 复核结论。
 type WrapUpVerdict = "complete" | "gap" | "ask";
 
 

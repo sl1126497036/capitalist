@@ -137,14 +137,14 @@ export class WorkCommand {
           directiveBlock ||
             Lang.of().t(
               `Supervisor answer to ${id}:\n${decision.answerText}\nContinue with this answer. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
-              `问${id} 的监工答复：\n${decision.answerText}\n按答复继续执行；只有工作确实完成并通过收工闸时才调用 report。\n`,
+              `问${id} 的监工答复：\n${decision.answerText}\n按答复继续执行；只有工作完成并通过收工闸后，才能结束回合或调用 report。\n`,
             ),
         );
         if (directiveBlock) {
           OutputUtils.write(
             Lang.of().t(
               `Continue with the answer above. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
-              `按上述答复继续执行；只有工作确实完成并通过收工闸时才调用 report。\n`,
+              `按上述答复继续执行；只有工作完成并通过收工闸后，才能结束回合或调用 report。\n`,
             ),
           );
         }
@@ -153,8 +153,8 @@ export class WorkCommand {
       if (decision.state === "closed") {
         OutputUtils.write(
           Lang.of().t(
-            `Question ${id} was closed. Continue only if the current work can proceed; register a new ask if blocked again.\n`,
-            `问${id} 已关闭。若当前工作可继续就继续执行；仍受阻时重新提问。\n`,
+            `Question ${id} was closed. Continue only if the current work can proceed; register a new ask with capitalist ask if blocked again.\n`,
+            `问${id} 已关闭。仅在当前工作可以继续时继续执行；若再次受阻，重新执行 capitalist ask 登记。\n`,
           ),
         );
         return 0;
@@ -244,12 +244,12 @@ export class WorkCommand {
     }
 
     if (rows.length === 0) {
-      OutputUtils.write(Lang.of().t("No open questions\n", "没有待裁决问题\n"));
+      OutputUtils.write(Lang.of().t("No open questions\n", "没有待答复问题\n"));
       return 0;
     }
     for (const q of rows) {
       // 采用“问N”而非 `#N`：`#N` 是任务编号（界面与监工共用一套），两者混用会导致编号混淆。
-      const tag = q.to === "supervisor" ? Lang.of().t(" (waiting for the supervisor)", "（等监工处理）") : "";
+      const tag = q.to === "supervisor" ? Lang.of().t(" (waiting for the supervisor)", "（等待监工处理）") : "";
       OutputUtils.write(`${Lang.of().t(`${q.id} ${q.text}`, `问${q.id} ${q.text}`)}${tag}\n`);
     }
     return 0;

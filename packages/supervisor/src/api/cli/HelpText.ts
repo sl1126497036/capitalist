@@ -327,7 +327,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: 'pause ["<原因>"]',
-        brief: ["暂停调度：不再拉起工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]
+        brief: ["暂停调度：不再启动新的工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]
       },
       {
         cmd: "resume",
@@ -396,7 +396,7 @@ const HELP_GROUPS: HelpGroup[] = [
     items: [
       {
         cmd: 'say "<文本>"',
-        brief: ["给派单追加一条消息，写入 .capitalist/ledger/direct.jsonl。", "未开工的派单在启动时并入原派单；执行中的派单由 hook 在", "下一次工具调用前送达，不中断进程，送达后标记已用。", "旧名 direct 仍可用，行为相同"],
+        brief: ["给派单追加一条消息，写入 .capitalist/ledger/direct.jsonl。", "尚未启动的派单在启动时并入原派单；运行中的派单由 hook 在", "下一次工具调用前送达，不中断进程，送达后标记已用。", "旧名 direct 仍可用，行为相同"],
         opts: [
           {f: "--target <派单id>", d: ["绑定到指定派单或同派生链的重派单"]},
           {f: "--lineage <派生链>", d: ["按派生链定位派单"]},
@@ -559,7 +559,7 @@ const CONT_PAD = " ".repeat(DESC_COL - 1);
 /**
  * 单命令帮助。
  *
- * 条目说明生效时机：未开工的派单并入原派单，执行中的派单由 hook 送达；中断会触发重派。
+ * 条目说明生效时机：尚未启动的派单并入原派单，运行中的派单由 hook 送达；中断会触发重派。
  */
 export const COMMAND_HELP: Record<string, string> = {
   history: `capitalist history [<lane>] [--gen <n>] [--json] [--limit 20]
@@ -583,8 +583,8 @@ export const COMMAND_HELP: Record<string, string> = {
   say: `capitalist say "<文本>" [--target <派单id>] [--lineage <派生链>] [--shard <分片>] [--thread <会话>]
 给派单追加一条消息。
   - 写入 .capitalist/ledger/direct.jsonl，字段 at / text / target / lineage / shard / thread / consumed
-  - 未开工的派单：监工派单时读取未消费消息拼入 action，追加内容并入原派单，消费后标记 consumed
-  - 执行中的派单：hook 在工作进程下一次工具调用前将消息随拒绝理由送达模型，不中断进程；
+  - 尚未启动的派单：监工派单时读取未消费消息拼入 action，追加内容并入原派单，消费后标记 consumed
+  - 运行中的派单：hook 在工作进程下一次工具调用前将消息随拒绝理由送达模型，不中断进程；
     送达后标记已用（consumed_via=hook），不重复注入
   - 记录 consumed_by / consumed_at / consumed_via，标明接收派单与送达方式，
     记录另有 direct_inject（登记）与 direct_deliver（送达）事件

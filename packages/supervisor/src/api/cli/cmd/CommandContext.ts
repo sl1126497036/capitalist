@@ -34,7 +34,7 @@ export class CommandContext {
    */
   rootOrDie(p: Parsed): string {
     const root = CommandArgs.of().flagString(p, "root") ?? PathsModel.of().findRoot();
-    if (!root) OutputUtils.die("当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>");
+    if (!root) OutputUtils.die("当前目录不在任务根内。初始化命令：capitalist start <目标> --policy <守卫名>");
     return root;
   }
 

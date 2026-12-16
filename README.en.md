@@ -268,13 +268,6 @@ skill/                  agent manual (installed into each host's skills director
 web/                    board frontend source (built into dist/board-web)
 ```
 
-New code goes under `src/domain/`. Inside a concept directory the file's position defines its role: `Types` holds
-entities and contracts; `Rules` makes decisions only and has no access to files, processes or runtime state;
-`Store` is the only place that reads and writes that concept's state; `Usecase` only orchestrates; `View` only
-projects. `src/model` and `src/service` are legacy areas: code may move out of them, not into them. Position
-boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; legacy
-exceptions are listed per entry in `test/structure.whitelist.json`.
-
 ### License
 
 Apache License 2.0. Copyright 2026 sl1126497036 (https://github.com/sl1126497036).

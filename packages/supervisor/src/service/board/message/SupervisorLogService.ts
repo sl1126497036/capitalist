@@ -70,7 +70,7 @@ const CAPITALIST_BAD_EVENTS: readonly string[] = Object.freeze([
 ]);
 const CAPITALIST_DECISION_EVENTS: readonly string[] = Object.freeze([
   "retry_held", // 重派审查：卡点未消除时暂不重派。
-  "retry_refused", // 裁决放弃重派：需让用户知悉监工已停手及原因。
+  "retry_refused", // 裁决放弃重派：需让用户知悉监工已停止重试及原因。
   "retry_respawned", // 裁决换一种做法：新建了哪个派单、放弃了哪个派单。
   "dispatch_failure_diagnosed",
   "dispatch_cascade_diagnosed",

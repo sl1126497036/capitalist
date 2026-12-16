@@ -27,7 +27,6 @@ export interface StuckEvidence {
 }
 
 
-// 卡点类型名，与判据一并写入任务卡与事件。
 export const STUCK_LABEL: Record<StuckKind, string> = {
   idle: "空转等待",
   retry: "反复重试无果",
@@ -126,7 +125,7 @@ export class StuckService {
     const externalHits = tail.filter((l) => RE_EXTERNAL.test(l)).length;
     const retryHits = tail.filter((l) => RE_RETRY.test(l)).length;
 
-    // 外部条件优先判定：重复重试无法解除授权类条件，对这类条件给出停手等待的建议。
+    // 外部条件优先判定：重复重试无法解除授权类条件，对这类条件给出停止重试并等待的建议。
     if (externalHits >= 2) {
       return {
         kind: STUCK_KIND.external,
@@ -198,19 +197,17 @@ export class StuckService {
       default:
         return (
           `解除办法：${silent}先确认是否在等待交互确认、权限弹窗或目录信任等外部输入。` +
-          "若在等待，改为用 `capitalist block` 上报并停手；若不在等待，先执行下一个不依赖外部条件的步骤，并在 `capitalist notify progress` 里写清当前进度。"
+          "若在等待，改用 `capitalist block` 上报阻塞并停止当前操作；若不在等待，先执行下一个不依赖外部条件的步骤，并在 `capitalist notify progress` 中写清当前进度。"
         );
     }
   }
 
-  // 组装可直接写入送达通道的干预正文：标题、判据、办法。
   buildIntervention(ev: StuckEvidence, idleSec: number, attempts: number): string {
     const head = `【监工干预 · ${ev.label} · 第 ${attempts} 次】`;
     const why = `判据：${ev.why}`.replace(/\s+/g, " ").slice(0, 400);
     return `${head}\n${why}\n${StuckService.of().stuckGuidance(ev, idleSec)}`;
   }
 
-  // 由一次判定生成待写入的卡点状态；送达结果由调用方补齐。
   stuckStateOf(args: {
     ev: StuckEvidence;
     guidance: string;

@@ -12,7 +12,7 @@ export const LIMITS = Object.freeze({
   directiveOutcomeGuardMs: 45 * 60 * 1000,
   // 一次插话最多多少字。
   maxSayChars: 8000,
-  // 一个派单“已上报、等监工裁决”期间，最多还能占用并发槽位多长时间。
+  // 派单处于“已上报、等待监工裁决”期间，最多继续占用并发槽位的时长。
   verdictHoldMs: 10 * 60 * 1000,
   // 监工对话上下文的配置上限（token），默认 600k；面板显式设置的值优先。
   defaultSupervisorContextLimit: 600_000,

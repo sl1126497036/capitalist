@@ -169,7 +169,7 @@ export interface SupervisorDirective {
   scope?: string;
   // 目标命中依据原话（`WHY:` 行），留档供回查落到该派单的理由。
   why?: string;
-  // 补救链：本条是为哪条被拒指令补的，以及这是第几次补救。到上限即停手交用户。
+  // 补救链：本条是为哪条被拒指令补的，以及这是第几次补救。达到上限后停止自动补救并交由用户处理。
   recover_of?: string;
   recover_n?: number;
   consumed: boolean;
@@ -372,7 +372,7 @@ export class DirectService {
      */
     if (input.msg_id) rec.msg_id = String(input.msg_id);
     if (input.target) rec.target = String(input.target);
-    // 补救链随记录落盘：进程重启后仍能按次数停手，不靠内存计数。
+    // 补救链随记录落盘：进程重启后仍能按次数停止补救，不依赖内存计数。
     if (input.recover_of) {
       rec.recover_of = String(input.recover_of);
       rec.recover_n = Math.max(0, Number(input.recover_n ?? 0));

@@ -150,9 +150,9 @@ function cell(t) {
     return {tone: "bad", kind: "word", text: tr("异常")};
   }
   if (s === "held") return {tone: "warn", kind: "word", text: tr("接管中")};
-  /*
+  /**
    * 没有派单记录的兜底：只说进程事实，不推断结局。
-      * 记录正常存在时上面已按结束码出词，不会走到兜底分支。
+   * 记录正常存在时上面已按结束码出词，不会走到兜底分支。
    */
   if (s === "done" || s === "finished") return {tone: "done", kind: "word", text: tr("已完成")};
   if (s === "exited") return {tone: "warn", kind: "word", text: tr("进程已退出")};

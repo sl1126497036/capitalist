@@ -105,7 +105,7 @@ test("pause：空档期也写入暂停标记；有未结派单时冻结并计数
   assert.deepEqual(PauseAction.of().run(ctxOf(root, "pause", "")), {
     ok: true,
     reason: "",
-    detail: "已暂停调度：1 张未结派单已置为暂停中；进行中进程下一轮停止，恢复后按原状态继续",
+    detail: "已暂停调度：1 条未结派单已置为暂停中；运行中的进程将在下一轮停止，恢复后按原状态继续",
   });
 });
 
@@ -261,7 +261,7 @@ test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加
   });
   assert.deepEqual(AmendAction.of().run(ctxOf(root, "amend", "#9 补充说明")), {
     ok: false,
-    reason: "#9 没有派单记录：确认编号后重试，或新开派单",
+    reason: "#9 无派单记录：确认编号后重试，或新开派单",
     detail: "",
   });
 
@@ -271,7 +271,7 @@ test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加
   assert.equal(amended.dispatch, "1-1");
   assert.match(
     amended.detail,
-    /^已追加到进行中派单( #\S+)?（尚未拉起，启动时带入）；该进程收尾时用 --added 说明改动，复审按新规则验收$/,
+    /^已追加到进行中派单( #\S+)?（尚未启动，启动时带入）；该进程收尾时用 --added 说明改动，复审按新规则验收$/,
     amended.detail,
   );
 });
@@ -332,7 +332,7 @@ test("diagnose：缺内容拒绝；成功建诊断单不占并发名额", () => 
 
   const r = DiagnoseAction.of().run(ctxOf(root, "diagnose", "卡在取号"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^已建诊断单 .*（使用全新会话 capitalist-diagnose，不占用并发名额）：卡在取号$/, r.detail);
+  assert.match(r.detail, /^已建诊断派单 .*（使用全新会话 capitalist-diagnose，不占用并发名额）：卡在取号$/, r.detail);
   const rec = rows(root)[0];
   assert.equal(rec.role, "diagnose");
   assert.deepEqual(rec.tags, ["diagnose"]);
@@ -351,7 +351,7 @@ test("fix：缺内容拒绝；成功建修复单并用带 id 后缀的新会话"
 
   const r = FixAction.of().run(ctxOf(root, "fix", "修一下取号"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^已建修复单 .+（使用全新会话 capitalist-fix-.+，不占用并发名额）：修一下取号$/, r.detail);
+  assert.match(r.detail, /^已建修复派单 .+（使用全新会话 capitalist-fix-.+，不占用并发名额）：修一下取号$/, r.detail);
   const rec = rows(root)[0];
   assert.equal(rec.role, "fix");
   assert.match(rec.tags[0], /^fix-.+$/);
@@ -446,7 +446,7 @@ test("promote：缺编号 / 找不到两条拒绝，排队派单置顶", () => {
   seed(root, {id: "1-1", shard: "a", lineage: "1-1"});
   const r = PromoteAction.of().run(ctxOf(root, "promote", "#1"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^(已置顶，下一轮拉起|已腾槽，下一轮立即执行)(｜越过 \d+ 张排队单)?$/, r.detail);
+  assert.match(r.detail, /^(已置顶，下一轮启动|已腾出槽位，下一轮立即执行)(｜越过 \d+ 个排队中的派单)?$/, r.detail);
 });
 
 test("retry 是 redo 的旧名：缺号拒绝，失败派单按任务号重开", () => {

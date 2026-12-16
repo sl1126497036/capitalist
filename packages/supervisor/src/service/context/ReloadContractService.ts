@@ -28,7 +28,6 @@ export const LIMITS = Object.freeze({
 });
 
 
-// 一个派单在快照里的状态。
 export type ReloadItemState =
 // 守卫中有分片，但无派单记录
   | "not_started"
@@ -42,7 +41,7 @@ export type ReloadItemState =
   | "done_verified";
 
 
-// 快照里一条派单的摘要。仅保留判断所需，不保留 action 全文（详情在 item.action 中）。
+// 仅保留判断所需字段，不含 action 全文（原文在 item.action）。
 export interface ReloadDispatchRef {
   id: string;
   status: string;
@@ -54,7 +53,7 @@ export interface ReloadDispatchRef {
 }
 
 
-// 一个任务节点在快照里的记录。按派生链归并：同一事项的重派单算一个节点。
+// 按派生链归并：同一事项的重派单算一个节点。
 export interface ReloadItem {
   // 派生链键：链上第一个派单的 id。
   key: string;
@@ -76,7 +75,6 @@ export interface ReloadItem {
 }
 
 
-// 需求原文条目：来源 + 原文。
 export interface ReloadRequirement {
   source: string;
   text: string;
@@ -126,7 +124,6 @@ export interface ReloadMetrics {
 }
 
 
-// 守卫文件的新鲜度。
 export interface PolicyFreshness {
   // 守卫文件绝对路径；state 中未记录或无法读取时为空串。
   path: string;
@@ -187,7 +184,6 @@ export interface ReloadSnapshot {
 }
 
 
-// 恢复计划里的一条待复验项。
 export interface ResumeReverifyItem {
   key: string;
   title: string;
@@ -197,7 +193,7 @@ export interface ResumeReverifyItem {
 }
 
 
-// 每条的恢复状态：由恢复计划的执行方推进。
+// 状态由恢复计划的执行方推进。
 export interface ResumeItemState {
   state: "pending" | "verifying" | "verified";
   verify_dispatch?: string;
@@ -206,7 +202,6 @@ export interface ResumeItemState {
 }
 
 
-// 重载恢复计划。
 export interface ResumePlan {
   gen: number;
   at: string;
@@ -243,8 +238,7 @@ export interface ReloadStatus {
 }
 
 
-// `.capitalist/reload/active.json` 的结构。
-// 换代的可选参数：简报长度沿用上一代、重载写入压缩后长度、清空列表写入 0。
+// 换代参数：简报长度沿用上一代、重载写入压缩后长度、清空列表写入 0。
 export interface RotateOptions {
   briefChars?: number;
   at?: string;
@@ -418,7 +412,6 @@ export class ReloadContractService {
     return WORKSPACE_IN_ID.exec(String(sess?.session_id ?? "").trim())?.[1] ?? "";
   }
 
-  // 工作区的基线会话 id。
   private chatSessionBase(ws: string): string {
     return `${CHAT_SESSION_PREFIX}-w${ws}`;
   }

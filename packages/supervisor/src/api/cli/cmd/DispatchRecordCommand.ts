@@ -47,7 +47,7 @@ export class DispatchRecordCommand {
       else r[field] = value === "true" ? true : value === "false" ? false : value;
       n += 1;
     }
-    if (n === 0) throw new Error(`${name} 里没有 ${key}=${id}`);
+    if (n === 0) throw new Error(`${name} 中未找到 ${key}=${id}`);
     JsonFileUtils.of().writeJsonl(target, rows);
     process.stdout.write(`已更新 ${n} 条：${id}.${field} ${clear ? "（已删除）" : `= ${value}`}\n`);
     return 0;
@@ -143,8 +143,8 @@ export class DispatchRecordCommand {
   /**
    * 记录一条实际阻塞：正在等待外部条件（验证码、账号、授权、外部回复）。
    *
-   * 与 `ask` 的区别：ask 表示无法确定处理方式、等待对方裁决；block 表示已知处理方式但当前受外部条件限制，
-   * 受制于他人。两者均让收工闸放行，但后者不需要裁决。
+   * 与 `ask` 的区别：ask 表示无法确定处理方式，需要等待裁决；block 表示处理方式明确，但当前受外部条件限制。
+   * 两者均让收工闸放行，后者不需要裁决。
    */
   // 向监工申报一件事（`.capitalist/mq/reports.jsonl`）。
   async cmdNotify(p: Parsed): Promise<number> {

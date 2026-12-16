@@ -412,7 +412,7 @@ export class RetryService {
       const st = String(d.status ?? "");
       if (live.has(st)) continue;
       if (reopened.includes(target)) continue;
-      // 同一派生链已有进行中派单：该追加等待其启动时领取，不再重复开单。
+      // 同一派生链已有运行中的派单：追加内容等待该派单启动后领取，不重复创建派单。
       if (liveChains.has(chainOf(d))) continue;
 
       /*

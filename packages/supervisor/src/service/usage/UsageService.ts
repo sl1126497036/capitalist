@@ -87,8 +87,7 @@ export interface UsageFigures {
 }
 
 
-// `modelUsage[model]` 的原样投影。字段名依据宿主，不改写。
-// 记录的一行：用量 + 身份 + 重派规则。
+// 字段沿用宿主 usage 的 snake_case 命名，不转 camelCase。
 export interface UsageRow extends UsageFigures {
   // 进程 id / 派单 id，视维度而定
   id: string;
@@ -127,7 +126,6 @@ const UNIT_NOTE =
   "token 按宿主 usage 原值显示；账号余额与已用积分来自计费接口，单位是积分；金额仅在宿主上报非零 total_cost_usd 时显示。";
 
 
-// 一条 assistant 消息去重后的累加。
 export const NO_USAGE_REASON =
   "未上报：进程日志里无 stream-json 的 usage 行（宿主以纯文本输出，或进程在写出 result 前被终止）。";
 
@@ -140,9 +138,9 @@ export const NO_USAGE_REASON =
 export interface ContextView {
   used: number | null;
   window: number | null;
-  // 已用是否为估算值（界面加 `≈`）
+  // 估算值，界面加 `≈`
   estimate: boolean;
-  // 已用是否超过生效上限（`used` 已夹到 `window`）
+  // 超限；`used` 已夹到 `window`
   over: boolean;
   model: string;
   model_version: string;
@@ -204,8 +202,7 @@ export class UsageService {
     return {credit: CreditLedgerService.of().creditOfWorker(root, workerId), unit: CreditLedgerService.of().creditUnit(root)};
   }
 
-  // 一个工作进程的用量数值；给 root 时一并带出积分分摊。
-  // R4 触发条件：既无 result，也无任何 usage 行与可估算的消息文本。
+  // R4：既无 result，也无 usage 行与可估算的消息文本。
   private hasNoUsage(
     res: { input: number; output: number } | null,
     assist: AssistAcc | undefined,
@@ -219,7 +216,7 @@ export class UsageService {
     return raw === FAST_MODEL_ALIAS && assist?.concreteModel ? assist.concreteModel : raw;
   }
 
-  // R4 的空判定：无 result、也无 usage 行与可估算文本；积分仍按账号记录带上。
+  // 空判定同 hasNoUsage；积分不依赖日志，仍按账号记录带上。
   private unreportedFigures(
     startedAt: string,
     endedAt: string,
@@ -457,7 +454,6 @@ export class UsageService {
     return best;
   }
 
-  // 进程维度的行。
   workerUsageRow(w: WorkerRecord, dispatches: readonly Dispatch[] = [], root = ""): UsageRow {
     const figs = UsageService.of().workerUsage(w, dispatches, root);
     return {
@@ -473,7 +469,7 @@ export class UsageService {
     };
   }
 
-  // 全部进程的用量行；排队中的派单无用量可读，不生成零值行。
+  // 排队中的派单无日志可读，不生成零值行。
   collectWorkerUsage(root: string): UsageRow[] {
     const dispatches = DispatchReadsModel.of().readDispatches(root);
     return WorkersModel.of().listWorkers(root).map((w) => UsageService.of().workerUsageRow(w, dispatches, root));

@@ -83,7 +83,7 @@ export class StatusCommand {
 
   // 暂停状态与暂停派单：暂停派单来自上次中断，与新派单互不阻塞，单独一行列出唤醒方式。
   private printPauseState(root: string, pause: ReturnType<PauseModel["readPause"]>): void {
-    if (pause) OutputUtils.write(Lang.of().t(`Paused since ${ClockUtils.dateTimeOf(pause.at)}; reason: ${pause.reason} (no new dispatches, workers stopped; resume with capitalist resume)\n`, `调度暂停中（自 ${ClockUtils.dateTimeOf(pause.at)} 起，原因：${pause.reason}）：不再拉起工作进程，未结派单保持暂停；新建派单与答复功能照常。恢复命令：capitalist resume\n`));
+    if (pause) OutputUtils.write(Lang.of().t(`Paused since ${ClockUtils.dateTimeOf(pause.at)}; reason: ${pause.reason} (no new dispatches, workers stopped; resume with capitalist resume)\n`, `调度暂停中（自 ${ClockUtils.dateTimeOf(pause.at)} 起，原因：${pause.reason}）：不再派发新派单，工作进程停止；未结派单保持暂停，新建派单与答复功能照常。恢复命令：capitalist resume\n`));
 
     const pausedRows = DispatchReadsModel.of().pausedDispatches(root);
     if (pausedRows.length === 0) return;
@@ -175,7 +175,7 @@ export class StatusCommand {
       text += Lang.of().t(
         `\n▸ Task paused (since ${ClockUtils.dateTimeOf(pause.at)}; reason: ${pause.reason}). Dispatching is suspended; the "Next" above is on hold.\n` +
         `  Waiting for capitalist resume. Do not start work before it.\n`,
-        `\n调度暂停中（自 ${ClockUtils.dateTimeOf(pause.at)} 起，原因：${pause.reason}）：不再拉起工作进程，新建派单以暂停状态入列，上面的“下一步”暂不执行。\n` +
+        `\n调度暂停中（自 ${ClockUtils.dateTimeOf(pause.at)} 起，原因：${pause.reason}）：调度派发已暂停，新建派单以暂停状态入列，上面的“下一步”暂不执行。\n` +
         `  等待操作者执行 capitalist resume；恢复之前不要继续执行任务。\n`,
       );
     }

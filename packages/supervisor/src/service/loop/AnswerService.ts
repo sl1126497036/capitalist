@@ -294,7 +294,7 @@ export class AnswerService {
     return {ok: true, why: "", resumed: sent.resumed, reset};
   }
 
-  // 落地已作答的答复，由调度轮次调用。判定在后台串行进行：同一时刻只处理一批，
+  // 保存已作答的答复，由调度轮次调用。判定过程在后台串行执行：同一时刻只处理一批，
   // 避免两轮调度同时为同一答复判定结论。返回的 Promise 供调用方决定是否等待；调度轮次不等待。
   applyPending(root: string, out: (s: string) => void): Promise<void> {
     const busy = AnswerService.of().running;

@@ -62,13 +62,13 @@ export class SupersedeService {
     if (!DispatchStatusModel.of().isTerminal(status)) {
       return {
         ok: false,
-        error: `接替目标 ${label} 尚未结束：等这条派单出结论；确实不再等待时先执行 DO: cancel ${label} 作废。`,
+        error: `接替目标 ${label} 尚未结束：等待该派单结束；确认无需等待时，先执行 DO: cancel ${label} 取消。`,
       };
     }
     if (status === DISPATCH_STATUS.done) {
       return {
         ok: false,
-        error: `接替目标 ${label} 已经完成，无需接替：新增任务直接派单即可。`,
+        error: `接替目标 ${label} 已经完成，无需接替：新增任务直接派发。`,
       };
     }
 

@@ -6,46 +6,32 @@
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {config as configLoc} from "./PathLayoutModel";
 
-// 一个任务。任务号即任务唯一标识。
 export interface IdMapTask {
-  // 任务号（`#` 后的数字）。
   no: number;
   title: string;
-  // 任务累计派出的派单号（保存形式 `2-2`）。
+  // 累计派出的派单号。
   dispatches: string[];
-  // 任务累计启动的进程号（保存形式 `2-P1`）。
+  // 累计启动的进程号。
   workers: string[];
 }
 
-// 一个派单。
 export interface IdMapDispatch {
-  // 派单号（保存形式 `2-2`）。
   no: string;
-  // 所属任务号。
   taskNo: number;
-  // 派单启动的进程号（保存形式 `2-P1`）。
   workers: string[];
 }
 
-// 一个进程。
 export interface IdMapWorker {
-  // 进程号（保存形式 `2-P1`）。
   no: string;
-  // 所属任务号。
   taskNo: number;
-  // 启动进程的派单号（保存形式 `2-2`）。
   dispatchNo: string;
-  // 系统进程号（pid）。0 表示启动时未取到。
+  // 0 表示启动时未取到系统 pid。
   osPid: number;
 }
 
-// 关系表结构。
 export interface IdMapFile {
-  // 任务号（保存形式 `"2"`）-> 任务。
   tasks: Record<string, IdMapTask>;
-  // 派单号（保存形式 `"2-2"`）-> 派单。
   dispatches: Record<string, IdMapDispatch>;
-  // 进程号（保存形式 `"2-P1"`）-> 进程。
   workers: Record<string, IdMapWorker>;
 }
 
@@ -65,13 +51,11 @@ export class IdMapModel {
    * `#` 只在显示层由三个 `*NoLabel` 补回。
    */
 
-  // 关系表文件路径：`<root>/.capitalist/config/id-map.json`。
   idMapPath(root: string): string {
     return configLoc.idMap(root);
   }
 
 
-  // 空表。
   empty(): IdMapFile {
     return {tasks: {}, dispatches: {}, workers: {}};
   }
@@ -100,11 +84,7 @@ export class IdMapModel {
     }
   }
 
-  /**
-   * 登记任务，发行任务号。
-   *
-   * @returns 任务号。已登记按任务号复用，不重发。
-   */
+  /** 已登记的任务号原样返回，不重复发行。 */
   registerTask(root: string, no: number, title: string): number {
     const map = this.readIdMap(root);
     const key = String(no);
@@ -115,12 +95,7 @@ export class IdMapModel {
     return no;
   }
 
-  /**
-   * 登记派单，并将派单关联到所属任务。
-   *
-   * @param attempt 派发序（第几次派单，从 1 起）。
-   * @returns 派单号（保存形式 `2-2`）。
-   */
+  /** 关联到所属任务；`attempt` 为派发序，从 1 起。 */
   registerDispatch(root: string, taskNo: number, attempt: number): string {
     const map = this.readIdMap(root);
     const no = `${taskNo}-${Math.max(1, attempt)}`;
@@ -133,12 +108,7 @@ export class IdMapModel {
     return no;
   }
 
-  /**
-   * 登记进程，并将进程关联到所属派单与任务，记录系统 pid。
-   *
-   * @param seq 任务内进程序（第几个进程，从 1 起）。
-   * @returns 进程号（保存形式 `2-P1`）。
-   */
+  /** 关联到所属派单与任务；`seq` 为任务内进程序，从 1 起。 */
   registerWorker(
     root: string,
     taskNo: number,
@@ -162,7 +132,6 @@ export class IdMapModel {
     return no;
   }
 
-  // 更新进程的系统 pid（工作进程启动获取 pid 后回填）。
   setWorkerOsPid(root: string, workerNo: string, osPid: number): void {
     const map = this.readIdMap(root);
     const w = map.workers[workerNo];
@@ -171,17 +140,14 @@ export class IdMapModel {
     this.writeIdMap(root, map);
   }
 
-  // 按任务号取任务；未登记返回 undefined。
   taskMapOf(root: string, no: number): IdMapTask | undefined {
     return this.readIdMap(root).tasks[String(no)];
   }
 
-  // 按派单号取派单；未登记返回 undefined。
   dispatchMapOf(root: string, no: string): IdMapDispatch | undefined {
     return this.readIdMap(root).dispatches[no];
   }
 
-  // 按进程号取进程；未登记返回 undefined。
   workerMapOf(root: string, no: string): IdMapWorker | undefined {
     return this.readIdMap(root).workers[no];
   }

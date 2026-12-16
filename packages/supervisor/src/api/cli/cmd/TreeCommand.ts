@@ -42,7 +42,7 @@ export class TreeCommand {
   // 只要任务根：树相关命令不依赖 state / 守卫，记录在就能看。
   private rootOf(p: Parsed): string {
     const root = CommandArgs.of().flagString(p, "root") ?? PathsModel.of().findRoot();
-    if (!root) throw new Error("当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>");
+    if (!root) throw new Error("当前目录不在任务根内。初始化命令：capitalist start <目标> --policy <守卫名>");
     return root;
   }
 

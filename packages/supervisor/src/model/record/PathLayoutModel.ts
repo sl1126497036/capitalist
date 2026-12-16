@@ -31,7 +31,6 @@ const runtime = {
   // 收尾补派的节流与待确认状态：哪一批已补过一轮，哪一轮正等待用户确认。
   wrapup: (root: string) => join(PathsModel.of().supervisorDir(root), "runtime", "wrapup.json"),
 };
-// 记录（追加式记录）。
 const ledger = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger"),
   tasks: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "tasks.jsonl"),
@@ -57,7 +56,6 @@ const ledger = {
   // 任务树重构记录：每次冻结到放行一条，前后对照与两份清单均记录在其中。
   restructure: (root: string) => join(PathsModel.of().supervisorDir(root), "ledger", "restructure.jsonl"),
 };
-// 模型与额度。
 const model = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "model"),
   rotate: (root: string) => join(PathsModel.of().supervisorDir(root), "model", "rotate.json"),
@@ -66,7 +64,6 @@ const model = {
   modelUsed: (root: string) => join(PathsModel.of().supervisorDir(root), "model", "model-used.json"),
   quota: (root: string) => join(PathsModel.of().supervisorDir(root), "model", "quota.json"),
 };
-// 看板运行态。
 const board = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "board"),
   key: (root: string) => join(PathsModel.of().supervisorDir(root), "board", "key"),
@@ -90,7 +87,6 @@ const config = {
   // 自动补派模式配置，收尾复核每轮读取。
   autoGap: (root: string) => join(PathsModel.of().supervisorDir(root), "config", "auto-gap.json"),
 };
-// 杂项状态。
 const meta = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "meta"),
   preempt: (root: string) => join(PathsModel.of().supervisorDir(root), "meta", "preempt.json"),
@@ -114,12 +110,10 @@ const attachments = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "attachments"),
   index: (root: string) => join(PathsModel.of().supervisorDir(root), "attachments", "index.jsonl"),
 };
-// 会话代次映射表。
 const sessions = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "sessions"),
   lane: (root: string, base: string) => join(PathsModel.of().supervisorDir(root), "sessions", `${base}.json`),
 };
-// 裁决收件箱与派单队列。
 const inbox = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "inbox"),
   qa: (root: string) => join(PathsModel.of().supervisorDir(root), "inbox", "qa.jsonl"),
@@ -128,7 +122,7 @@ const inbox = {
   groups: (root: string) => join(PathsModel.of().supervisorDir(root), "inbox", "groups.jsonl"),
   reject: (root: string, id: string) => join(PathsModel.of().supervisorDir(root), "inbox", `reject-${id}.json`),
 };
-// 申报队列。
+// 工作进程申报队列。
 const mq = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "mq"),
   reports: (root: string) => join(PathsModel.of().supervisorDir(root), "mq", "reports.jsonl"),
@@ -177,7 +171,6 @@ const history = {
   render: (root: string, lane: string, gen: number) =>
     join(PathsModel.of().supervisorDir(root), "history", lane, `gen-${gen}.md`),
 };
-// 锁目录。
 const locks = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "locks"),
   table: (root: string) => join(PathsModel.of().supervisorDir(root), "locks", "files.json"),
@@ -185,7 +178,6 @@ const locks = {
   reads: (root: string) => join(PathsModel.of().supervisorDir(root), "locks", "reads.jsonl"),
   lease: (root: string, task: string) => join(PathsModel.of().supervisorDir(root), "locks", `${task}.lock`),
 };
-// 归档目录。
 const archive = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "archive"),
   cleared: (root: string, stamp: string) => join(PathsModel.of().supervisorDir(root), "archive", `cleared-${stamp}`),

@@ -38,7 +38,7 @@ export function askHoldWord(t) {
 /**
  * 会话的结局：`{kind, word, tone}`，未到结局时 `kind` 为空串。
  *
- * `judging` 与 `retry` 已停跑但没结案：前者等监工裁决，后者等下一轮重派。
+ * `judging` 与 `retry` 已停止运行但尚未结案：前者等待监工裁决，后者等待下一轮重派。
  */
 export function endOf(t) {
   const k = String(t?.end || "");

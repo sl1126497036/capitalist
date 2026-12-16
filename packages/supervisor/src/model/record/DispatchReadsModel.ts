@@ -379,7 +379,7 @@ export class DispatchReadsModel {
     );
   }
 
-  // 最后一个尚未结束的派单。只用于“有无进行中工作”这类整体判断，逐个派单处理使用 activeDispatches。
+  // 最后一个尚未结束的派单。只用于判断是否存在进行中的工作；需要逐条处理派单时使用 activeDispatches。
   activeDispatch(root: string): Dispatch | undefined {
     return DispatchReadsModel.of().activeDispatches(root).pop();
   }

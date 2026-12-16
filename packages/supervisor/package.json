@@ -52,6 +52,7 @@
     "skill",
     "scripts/vendor-skill.mjs",
     "scripts/clean-dist.mjs",
+    "scripts/postinstall.mjs",
     "README.md",
     "README.en.md",
     "LICENSE",
@@ -78,7 +79,7 @@
     "verify:package": "node scripts/verify-package.mjs",
     "prepack": "npm run build:dist",
     "prepare": "npm run build",
-    "postinstall": "node dist/api/cli/PostinstallCommand.js"
+    "postinstall": "node scripts/postinstall.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

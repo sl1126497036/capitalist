@@ -237,7 +237,7 @@ export class BootService {
         ),
       );
       const liveBoard = String(existing.board_url ?? "").trim();
-      if (liveBoard) out(Lang.of().t(`[supervisor] host: ${liveBoard}`, `[监工] 看板：${liveBoard}`));
+      if (liveBoard) out(Lang.of().t(`[supervisor] board: ${liveBoard}`, `[监工] 看板：${liveBoard}`));
       return 1;
     }
     SupervisorRecordModel.of().clearStopFlag(opts.root);

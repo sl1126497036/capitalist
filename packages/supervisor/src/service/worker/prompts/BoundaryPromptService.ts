@@ -30,7 +30,7 @@ export class BoundaryPromptService {
       "     历史描述与本派单冲突时以本派单为准，并在报告里写明冲突点。",
       "  3. 不执行 capitalist adopt / capitalist supervise，也不手动修改 .capitalist/ 下的文件。",
       "     这三项属于监工，工作进程代为执行会使执行与验收职责不分。",
-      `  4. 因外部条件受阻（验证码、账号、授权）：capitalist block <类型> "<受阻原因>" 后停手。`,
+      `  4. 因外部条件受阻（验证码、账号、授权）：capitalist block <类型> "<受阻原因>" 后停止操作。`,
       /*
        * 界面只发行任务号与派单号，进程号属于调度内部标识。此条为软约束：模型仍可能
        * 在叙述中包含编号，看板出口另设统一改写作为兜底（见 board/render 的

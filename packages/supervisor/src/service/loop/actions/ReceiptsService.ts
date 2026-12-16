@@ -26,7 +26,7 @@ export const RECEIPTS = {
     reason: (id: string) => `面板指令 ${id}`,
     // 三种结果各一句：门闩已落盘是共同前提，差别只在这次冻结了什么。
     done: {
-      marked: (n: number) => `已暂停调度：${n} 条未结派单已置为暂停中；进行中进程下一轮停止，恢复后按原状态继续`,
+      marked: (n: number) => `已暂停调度：${n} 条未结派单已置为暂停中；运行中的进程将在下一轮停止，恢复后按原状态继续`,
       idle: "已暂停调度：当前无未结派单，之后新建的派单先以暂停态入列，恢复调度后才开始运行",
       again: "已在暂停调度，状态未变；新建派单仍先以暂停态入列",
     },
@@ -114,7 +114,7 @@ export const RECEIPTS = {
       reopened: (label: string) =>
         `已追加到派单${label ? ` ${label}` : ""}（原派单已终结，已开新派单，下一轮携带原上下文重新启动）`,
       live: (label: string, open: boolean) =>
-        `已追加到进行中派单${label ? ` ${label}` : ""}（${open ? "尚未启动，启动时带入" : "执行中的进程会在下一个动作间隙获取"}）` +
+        `已追加到进行中派单${label ? ` ${label}` : ""}（${open ? "尚未启动，启动时带入" : "运行中的进程会在下一个动作间隙获取"}）` +
         "；该进程收尾时用 --added 说明改动，复审按新规则验收",
     },
     log: {
@@ -260,12 +260,12 @@ export const RECEIPTS = {
       bits.push(
         `并行 ${v.parallel}，进行中 ${v.inflight}，派单 ${v.rows} 条（完成 ${v.done}，失败 ${v.failed}），任务树 ${v.roots} 个根`,
       );
-      // 排空式停止与用户暂停分开写：前者指进行中进程仍在运行，不能说成“进程已停”。
+      // 排空式停止与用户暂停分开写：前者表示运行中的进程尚未停止，不能写成“进程已停”。
       bits.push(
         v.pause
           ? v.pause.drain
-            ? `停止中（${v.pause.reason || "等待进行中结束"}），不再派新派单`
-            : `调度暂停中（${v.pause.reason || "手动暂停"}），进行中进程已停，恢复后按原状态继续`
+            ? `停止中（${v.pause.reason || "等待运行中的派单结束"}），不再派发新派单`
+            : `调度暂停中（${v.pause.reason || "手动暂停"}），运行中的进程已停止，恢复后按原状态继续`
           : "派单未暂停",
       );
       if (v.asks) bits.push(`有 ${v.asks} 条待裁决问题（capitalist inbox）`);

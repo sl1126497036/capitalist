@@ -54,7 +54,6 @@ export interface DispatchEx extends Dispatch {
   now?: boolean;
 }
 
-// 传给启动器的一组参数。
 export interface WorkerSpawnOpts {
   model?: string | undefined;
   // 推理强度；留空表示按宿主默认。

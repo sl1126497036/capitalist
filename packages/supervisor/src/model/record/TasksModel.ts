@@ -8,7 +8,6 @@ import type {Dispatch} from "./DispatchReadsModel";
 import {DISPATCH_STATUS} from "./DispatchStatusModel";
 
 
-// 任务状态。
 export const TASK_STATE = Object.freeze({
   pending: "pending",
   dispatched: "dispatched",
@@ -22,7 +21,6 @@ export const TASK_STATE = Object.freeze({
 export type TaskRecordState = (typeof TASK_STATE)[keyof typeof TASK_STATE];
 
 
-// 一个任务项。
 export interface TaskItem {
   // 任务号字符串（如 `"2"`），与 `no` 同值。
   id: string;
@@ -78,7 +76,6 @@ export interface DispatchTally {
 }
 
 
-// 一批可归并的任务项。
 export interface MergeGroup {
   // 代表项 id（保留的项）。
   keep: string;
@@ -106,7 +103,6 @@ export class TasksModel {
     return (TasksModel.instance ??= new TasksModel());
   }
 
-  // 任务池文件路径。
   tasksPath(root: string): string {
     return ledgerLoc.tasks(root);
   }
@@ -133,7 +129,7 @@ export class TasksModel {
     return used.length ? Math.max(...used) + 1 : 1;
   }
 
-  // 读全部占位记录。坏行跳过。
+  // 坏行跳过。
   private readReserve(root: string): DispatchReserve[] {
     try {
       return JsonFileUtils.of().readJsonl<DispatchReserve>(ledgerLoc.dispatchReserve(root)).filter(
@@ -310,7 +306,6 @@ export class TasksModel {
     return item;
   }
 
-  // 按派单的新状态同步任务项。
   syncTaskForDispatch(root: string, d: Dispatch): void {
     const rows = TasksModel.of().readTasks(root);
     const idx = rows.findIndex((t) => t.dispatch === d.id);

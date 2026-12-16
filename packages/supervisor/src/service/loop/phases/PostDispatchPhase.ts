@@ -23,9 +23,9 @@ export class PostDispatchPhase {
   run(ctx: TickContext): Promise<TickOutcome> | TickOutcome {
     const rt = ctx.rt;
     /*
-     * 进行中的派单由有到无时复核一次：队列已清空，需向用户说明各派单的结果。
-     * 只认自然结束的派单：用户取消与“清空”归档属于主动放弃，都不算做完；
-     * 若视为做完，会按旧要求再补一条派单，导致清理与新增反复发生。
+     * 运行中的派单从有到无时复核一次：队列已清空，需要向用户说明各派单结果。
+     * 只处理正常结束的派单：用户取消与“清空”归档属于主动放弃，均不算完成；
+     * 若视为完成，会按旧要求再补一条派单，导致清理与新增反复发生。
      */
     const rows = DispatchReadsModel.of().readDispatches(rt.root);
     const live = LoopQueriesService.of().liveDispatches(rows).map((d) => String(d.id ?? ""));
@@ -78,7 +78,7 @@ export class PostDispatchPhase {
         rt.detail(
           Lang.of().t(
             "[supervisor] no open work left: task complete; supervisor standing by (no dispatching, no polling)",
-            "[监工] 队列已清：任务完成，监工待命在线（不派单、不轮询）",
+            "[监工] 已无未结工作：任务完成，监工待命（不派单、不轮询）",
           ),
         );
       }

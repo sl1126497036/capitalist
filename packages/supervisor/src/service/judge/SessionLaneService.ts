@@ -281,7 +281,7 @@ export class SessionLaneService {
   /**
    * 将该任务根下仍在用的派单会话整体切换到下一代；派单已清空归档的任务号不再参与，切换这类会话没有意义。
    * 用户新建会话时调用：任务卡不变，此后的续接一律经由新会话，不再携带旧上下文。
-   * 进行中进程仍持有旧会话；`recordLaneUsage` 只写当前代，旧代的数值不会覆盖新代。
+   * 运行中的进程仍持有旧会话；`recordLaneUsage` 只写当前代，旧代数值不会覆盖新代。
    */
   rotateAllLanes(root: string, why = "user_new_session"): number {
     const dir = SessionLaneService.of().sessionsDir(root);

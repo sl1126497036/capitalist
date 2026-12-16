@@ -69,7 +69,6 @@ export interface FoldMetrics {
   dropped: number;
 }
 
-// `history/<lane>/gen-<n>.json`。
 export interface FoldRecord {
   v: 1;
   fold_id: string;
@@ -89,7 +88,7 @@ export interface FoldRecord {
   rev: number;
 }
 
-// `history/index.jsonl` 的一行；淘汰后追加同 `fold_id` 的墓碑行。
+// 淘汰后追加同 `fold_id` 的墓碑行。
 export interface FoldIndexRow {
   fold_id: string;
   lane: string;
@@ -404,7 +403,7 @@ export class FoldModel {
     return {total, files: out};
   }
 
-  // 将某 lane 的摘要目录搬进归档目录；返回归档内的相对路径，无法搬动时返回空串。
+  // 返回归档内相对路径；搬动失败返回空串。
   historyToArchive(root: string, lane: string, stamp: string): string {
     const from = historyLoc.lane(root, lane);
     if (!existsSync(from)) return "";

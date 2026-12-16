@@ -189,10 +189,7 @@ export interface ForestNodeView {
   // 断链的祖先 id（含自己失败的情况）；未断链为空串。
   blockedBy: string;
   /**
-   * 等 `"*"` 屏障时的规模：还有几个任务未到终态。
-   *
-   * 屏障不是具体节点，`stuckOn` 里放不下，而屏障又确实挡着派发。
-   * 不下发这份计数，界面只能显示“排队中”，易被理解为随时可执行。
+   * 等 `"*"` 屏障时的剩余规模。屏障不是节点、写不进 `stuckOn`，需单独下发，否则界面只能显示“排队中”。
    */
   waitBarrier?: { alive: number; running: number; queued: number } | undefined;
   // 处于环上或环的下游，按脏数据展示。
@@ -330,8 +327,7 @@ export class ForestBuilder {
     const waitingOn = !blocked && state === "waiting" ? ctx.stuckOf(d) : "";
     // 多前置的剩余总数与 waitingOn 同生命周期：断链受阻节点显示断链来源，不显示前置计数。
     const waitingCount = waitingOn ? ctx.waitCountOf(d) : 0;
-    // 屏障不是具名节点，`stuckOn` 为空，但“还在等几个任务”要单独下发；
-    // 只留一个空的等待说明，界面就退化成“排队中”。
+    // 屏障没有具名卡点，剩余规模单独下发（见 waitBarrier）。
     const barrier = !badge && !blocked && state === "waiting" ? ctx.barrierOf(d) : null;
     const origin = badge ? undefined : ctx.redispatchOf.get(id);
     const node: ForestNodeView = {
@@ -438,11 +434,8 @@ export class ForestBuilder {
         return lineageDone.has(lin) ? "canceled" : "failed";
       }
       if (DispatchStatusModel.of().isSettled(status)) return "canceled";
-      /*
-       * `open` 及其它未知值：前置全部满足为 queued，还有未满足项为 waiting。
-       * 这里必须用 `isReady`，不能用“第一个具名卡点”：`"*"` 屏障虽不是具体节点，
-       * 却确实阻挡派发，按具名卡点判断会将其显示成“排队中”，易被理解为随时可执行。
-       */
+      // `open` 等未知值：前置全满足为 queued，否则 waiting。
+      // 必须用 `isReady` 而非“第一个具名卡点”：`"*"` 屏障不具名但同样阻挡派发。
       return DependencyRules.of().isReady(d, rows, gidx) ? "queued" : "waiting";
     };
 

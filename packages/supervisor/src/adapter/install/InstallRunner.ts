@@ -35,7 +35,6 @@ const SKILL_NAME = "capitalist";
 const LEGACY_SKILL_NAMES = ["supervisor"];
 
 
-// 安装入参。
 export interface InstallOptions {
   hosts?: string[] | undefined;
   dryRun?: boolean;
@@ -53,7 +52,6 @@ export interface InstallOptions {
 }
 
 
-// 卸载入参。
 export interface UninstallOptions {
   hosts?: string[] | undefined;
   // 保留已投放的 skill 手册
@@ -65,7 +63,7 @@ export interface UninstallOptions {
 }
 
 
-// 合并结果。`added` 是新增的自有条目数，`kept` 是保留的用户原有条目数。
+// `added` 为新增的自有条目数，`kept` 为保留的用户原有条目数。
 interface MergeResult {
   added: number;
   kept: number;
@@ -80,15 +78,6 @@ export interface HealResult {
 }
 
 
-/**
- * 安装 hook 到指定宿主：幂等合并配置、生成自动纳管规则模板、投放监工手册。
- *
- * 默认只输出一行结论；写入路径、条目数与后置条件在 `verbose` 或 `dryRun` 时列出。
- * 失败时输出原因与修复方式。
- *
- * @returns 退出码。全部成功时返回 0。
- */
-// 安装过程中的累计结果，供各阶段往里追加。
 type InstallAcc = {
   done: HostImpl[];
   failed: Array<{ label: string; reasons: string[] }>;
@@ -129,24 +118,16 @@ export class InstallRunner {
     return {impls, unknown};
   }
 
-  /**
-   * 宿主是否已安装。配置目录存在即视为已安装。
-   */
+  /** 配置目录存在即视为已安装。 */
   private isInstalled(impl: HostImpl): boolean {
     return existsSync(join(homedir(), impl.configDir));
   }
 
-  /**
-   * hook 入口脚本的绝对路径。安装器与被安装的脚本同在 dist/ 下，用相对关系推导。
-   */
+  // __dirname 位于 dist/adapter/install，入口脚本在同级的 agent 目录下。
   private hookEntryPath(): string {
-    // 运行时 __dirname 为 <包根>/dist/adapter/install，入口脚本在同级的 agent 目录下。
     return join(__dirname, "..", "agent", "HookEntry.js");
   }
 
-  /**
-   * 构造传给 impl 的安装上下文。
-   */
   private installContext(): InstallContext {
     return {
       entry: this.hookEntryPath(),
@@ -156,7 +137,6 @@ export class InstallRunner {
     };
   }
 
-  // 判断一个既有条目是不是本安装器写入的。
   private isOurs(entry: unknown): boolean {
     if (!entry || typeof entry !== "object") return false;
     const hooks = (entry as InstallEntry).hooks;
@@ -183,7 +163,7 @@ export class InstallRunner {
     try {
       parsed = JSON.parse(readFileSync(file, "utf8"));
     } catch {
-      throw new Error(`${file} 不是合法 JSON，已中止处理。请先修复该文件的 JSON 格式（可先备份原文件），再重新执行。`);
+      throw new Error(`${file} 不是合法 JSON，已停止写入。请修复 JSON 格式（建议先备份原文件）后重试。`);
     }
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -252,12 +232,11 @@ export class InstallRunner {
     return Lang.of().t(`${label}: ${text}`, `${label}：${text}`);
   }
 
-  // 失败原因行：`原因：…` / `Reason: …`。
   private reasonLine(text: string): string {
     return this.joinLabel(Lang.of().t("Reason", "原因"), text);
   }
 
-  // 未知宿主时的提示：安装与卸载同一份，可用取值来自注册表。
+  // 安装与卸载共用，可选宿主取自注册表。
   private unknownHostNotice(unknown: string[]): void {
     const ids = AgentRegistry.of().all().map((impl) => impl.id).join(" | ");
     process.stderr.write(
@@ -268,8 +247,7 @@ export class InstallRunner {
     );
   }
 
-  // 移除已注册的 hook 与投放的 skill。
-  // 卸载前置校验：宿主名与可卸载性。不通过时直接给出退出码。
+  // 卸载前置校验：宿主名与可卸载性；不通过时返回退出码。
   private precheckUninstall(opts: UninstallOptions): number | { impls: HostImpl[]; root: string } {
     const {impls, unknown} = this.resolveHosts(opts.hosts);
     if (unknown.length > 0) {
@@ -338,7 +316,6 @@ export class InstallRunner {
     return {removedTotal, trouble};
   }
 
-  // 删除宿主 skills 目录下的手册（含旧版名）。
   private removeManualOf(
     impl: HostImpl,
     details: string[],
@@ -359,7 +336,7 @@ export class InstallRunner {
     }
   }
 
-  // 收尾输出：成功清单、失败原因、--verbose 明细；返回退出码。
+  // 输出卸载结果；有失败项时返回 1。
   private reportUninstall(
     done: HostImpl[],
     failed: Array<{ label: string; reasons: string[] }>,
@@ -490,11 +467,6 @@ export class InstallRunner {
     return join(root, impl.configDir, "settings.local.json");
   }
 
-  /**
-   * 宿主在指定任务根下是否已装自有 hook。
-   *
-   * 判据：项目级配置中存在本安装器的 hook 条目。
-   */
   hostInstalled(impl: HostImpl, root: string): boolean {
     const file = this.hookSettingsFile(impl, root);
     if (!file || !existsSync(file)) return false;
@@ -510,16 +482,12 @@ export class InstallRunner {
     }
   }
 
-  /**
-   * 给宿主相关的说明加上宿主名。
-   *
-   * impl 提供的文案可能已包含宿主名，直接拼接会出现重复的宿主名。
-   */
+  /** impl 文案可能已带宿主名，直接拼接会重复；已带前缀时不再追加。 */
   private withHost(impl: HostImpl, text: string): string {
     return text.startsWith(impl.label) ? text : this.joinLabel(impl.label, text);
   }
 
-  // 前置校验：宿主名、可安装性、入口脚本。不通过时直接给出退出码。
+  // 安装前置校验：宿主、可安装性与入口脚本；不通过时返回退出码。
   private precheckInstall(opts: InstallOptions): number | {
     installable: HostImpl[];
     ctx: InstallContext;
@@ -626,7 +594,7 @@ export class InstallRunner {
     }
   }
 
-  // 手册随安装投放：`npm i -g` 之后宿主要从自己的 skills 目录读到这份手册。
+  // 投放到宿主自己的 skills 目录：全局安装后宿主从该目录读取手册。
   private installManual(installable: HostImpl[], dryRun: boolean, acc: InstallAcc): void {
     const lang = Lang.of();
     const label = lang.t("Supervisor manual", "监工手册");
@@ -646,7 +614,7 @@ export class InstallRunner {
     }
   }
 
-  // 收尾输出：成功清单、失败原因、--verbose 明细；返回退出码。
+  // 输出安装结果；有失败项时返回 1。
   private reportInstall(acc: InstallAcc, dryRun: boolean, verbose: boolean): number {
     const lang = Lang.of();
     if (acc.done.length > 0) {
@@ -673,6 +641,7 @@ export class InstallRunner {
     return acc.failed.length > 0 ? 1 : 0;
   }
 
+  /** 执行安装并输出结果；全部成功返回 0，存在失败项返回 1。明细仅在 `verbose` 或 `dryRun` 时输出。 */
   async runInstall(opts: InstallOptions): Promise<number> {
     const pre = this.precheckInstall(opts);
     if (typeof pre === "number") return pre;

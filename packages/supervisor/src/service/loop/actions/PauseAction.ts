@@ -1,4 +1,4 @@
-// `pause`：写入暂停文件，进行中进程于下一轮停止。
+// `pause`：写入暂停文件，运行中的进程在下一轮停止。
 
 import type {SupervisorResult} from "../../channel/DirectService";
 import {RECEIPTS} from "./ReceiptsService";
