@@ -321,6 +321,13 @@ export interface ThreadSummary {
    * 只作附注：卡点本身是组号，成员号写成卡点会让人以为只差这一个派单。
    */
   stuck_member_no?: string;
+  /**
+   * 同一批未完成的散列派单前置总数（含 `stuck_on_no` 指向的首个）。
+   *
+   * 仅多个派单前置时下发；单前置、组前置与 `"*"` 屏障不下发，界面沿用“等待 #N”、
+   * “等待 #G（#m 未完成）”与“等待其余 N 个任务”。
+   */
+  stuck_wait_count?: number;
   output_bytes: number;
   duration_sec: number;
   spawn_count: number;

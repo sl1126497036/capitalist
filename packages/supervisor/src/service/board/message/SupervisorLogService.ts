@@ -195,7 +195,7 @@ export class SupervisorLogService {
   // 监工指令：动作、参数、成败与末尾说明。
   private supervisorCmdText(e: Record<string, unknown>): string {
     const ok = e.ok === true;
-    const action = zh.cmd(e.action, e.urgent);
+    const action = zh.cmd(e.action);
     // 分类标签是调度用的会话键，只在调度层使用，不显示在界面。
     const arg = DirectiveRefRules.of().splitDirectiveTag(String(e.arg ?? "")).body;
     const tail = ok ? String(e.detail ?? "") : String(e.reason ?? "");
@@ -468,7 +468,6 @@ export class SupervisorLogService {
         ok: e.ok === true,
         reason: String(e.reason ?? ""),
         detail: String(e.detail ?? ""),
-        ...(e.urgent === true ? {urgent: true} : {}),
       });
     }
     if (name === "supervisor_chat_ask" && String((e as { msg_id?: unknown }).msg_id ?? "")) {
@@ -609,7 +608,7 @@ export class SupervisorLogService {
       return rawText;
     }
     const rest = DirectiveRefRules.of().splitDirectiveTag(rawText.slice(actionName.length).trim()).body;
-    return [zh.cmd(actionName, r.result?.urgent), rest].filter(Boolean).join(" ");
+    return [zh.cmd(actionName), rest].filter(Boolean).join(" ");
   }
 
   // 指令落到了哪张派单：结果里的 `dispatch` 优先，否则从答复正文里认。
@@ -620,7 +619,7 @@ export class SupervisorLogService {
     const detail = String(res?.detail ?? "");
     const m =
       /派单\s+(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
-      /已插入队列[^\n]*?\s(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
+      /(?:已插入队列|已入队)[^\n]*?\s(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
       /已建诊断单\s+(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail);
     return m ? String(m[1] ?? "") : "";
   }

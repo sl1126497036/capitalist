@@ -111,11 +111,8 @@ export function mqKindLabel(kind) {
   return k ? t(MQ_KIND_ZH[k] || k) : "";
 }
 
-// 指令动作 -> 中文名。dispatch 依据事件的 urgent 字段区分“插队派单”与“已派单”，不二次推断。
-export function cmdLabel(action, urgent) {
-  if (String(action || "") === "dispatch") {
-    return urgent === true ? t("插队派单") : t("已派单");
-  }
+// 指令动作 -> 中文名。插队语义由 queue / promote 动作表达，普通 dispatch 统一显示“已派单”。
+export function cmdLabel(action) {
   return t(CMD_ZH[String(action || "")] || "其他指令");
 }
 

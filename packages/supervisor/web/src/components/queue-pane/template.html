@@ -418,6 +418,13 @@
     {{ t("任务列表已折叠") }} <b>{{ list.length }}</b> {{ t("项") }} {{ t("点此展开") }}
   </button>
 
+  <!-- 暂停/恢复指令已落盘但列表缓存尚未追平时遮挡任务卡，避免旧状态被当成最终结果；
+       解除时机由 store 按 /api/threads 的门状态判定，不使用固定延时。 -->
+  <div v-if="pauseSync" class="syncmask" role="status" aria-live="polite">
+    <span class="syncspin" aria-hidden="true"></span>
+    <span>{{ pauseSync === "resume" ? t("正在同步恢复状态…") : t("正在同步暂停状态…") }}</span>
+  </div>
+
   <!-- 清空为归档操作，记录移入 .capitalist/archive/，界面仅声明卡片从列表移除。 -->
   <Teleport to="body">
     <div v-if="clearAsk" class="askwrap" @click.self="clearAsk = false">

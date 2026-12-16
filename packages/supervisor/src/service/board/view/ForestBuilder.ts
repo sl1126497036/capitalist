@@ -78,6 +78,8 @@ interface WalkContext {
   seqOf: Map<string, number>;
   stateOf: (d: Dispatch) => ForestNodeState;
   stuckOf: (d: Dispatch) => string;
+  // 多个散列前置未完成时的剩余总数；单前置、组与屏障返回 0。
+  waitCountOf: (d: Dispatch) => number;
   // 屏障规模；非屏障派单返回全零，界面不显示等待说明。
   barrierOf: (d: Dispatch) => { alive: number; running: number; queued: number };
   reasonOf: (d: Dispatch) => string;
@@ -109,6 +111,7 @@ interface WalkContext {
 interface ForestAccessors {
   stateOf: (d: Dispatch) => ForestNodeState;
   stuckOf: (d: Dispatch) => string;
+  waitCountOf: (d: Dispatch) => number;
   barrierOf: (d: Dispatch) => { alive: number; running: number; queued: number };
   reasonOf: (d: Dispatch) => string;
   retriesOf: (d: Dispatch) => number;
@@ -176,6 +179,11 @@ export interface ForestNodeView {
    * 编号表能查到就填这里，查不到留空串，由前端改为显示 id 本身。
    */
   stuckOnNo: string;
+  /**
+   * 同一批未完成的散列前置总数（含 `stuckOnNo` 指向的首个）。
+   * 仅多个派单前置时下发；单前置、组前置与屏障不下发，界面沿用各自文案。
+   */
+  stuckWaitCount?: number;
   // 自身失败、处于环上或祖先失败时置真；运行中或待验收的节点不标记。
   blocked: boolean;
   // 断链的祖先 id（含自己失败的情况）；未断链为空串。
@@ -320,6 +328,8 @@ export class ForestBuilder {
     const blocked = Boolean(chain) && (ownBreak || state === "queued" || state === "waiting");
     const info = ctx.infoOf?.(d) ?? {model: "", started_at: "", ended_at: ""};
     const waitingOn = !blocked && state === "waiting" ? ctx.stuckOf(d) : "";
+    // 多前置的剩余总数与 waitingOn 同生命周期：断链受阻节点显示断链来源，不显示前置计数。
+    const waitingCount = waitingOn ? ctx.waitCountOf(d) : 0;
     // 屏障不是具名节点，`stuckOn` 为空，但“还在等几个任务”要单独下发；
     // 只留一个空的等待说明，界面就退化成“排队中”。
     const barrier = !badge && !blocked && state === "waiting" ? ctx.barrierOf(d) : null;
@@ -349,6 +359,7 @@ export class ForestBuilder {
       // 失败节点自身的 `chain` 等于节点 id，不写入 `stuckOn`，避免显示为自环。
       stuckOn: blocked ? (chain === id ? "" : chain) : waitingOn,
       stuckOnNo: waitingOn ? (ctx.noOf?.(waitingOn) ?? "") : "",
+      ...(waitingCount > 1 ? {stuckWaitCount: waitingCount} : {}),
       blocked,
       blockedBy: blocked ? chain : "",
       ...(barrier && barrier.alive > 0 ? {waitBarrier: barrier} : {}),
@@ -407,7 +418,7 @@ export class ForestBuilder {
     for (const r of rows) {
       const st = String(r.status ?? "");
       if (!DispatchStatusModel.of().isSettled(st)) continue;
-      out.add(String((r as unknown as Record<string, unknown>).lineage || r.id));
+      out.add(PrerequisitesRules.of().lineageOf(r));
     }
     return out;
   }
@@ -423,7 +434,7 @@ export class ForestBuilder {
       if (status === DISPATCH_STATUS.reported || status === DISPATCH_STATUS.review) return "review";
       if (status === DISPATCH_STATUS.done) return "done";
       if (DispatchStatusModel.of().isFailed(status)) {
-        const lin = String((d as unknown as Record<string, unknown>).lineage || d.id);
+        const lin = PrerequisitesRules.of().lineageOf(d);
         return lineageDone.has(lin) ? "canceled" : "failed";
       }
       if (DispatchStatusModel.of().isSettled(status)) return "canceled";
@@ -452,6 +463,8 @@ export class ForestBuilder {
     return {
       stateOf,
       stuckOf,
+      // 多前置剩余总数与队列行同源；组、单前置与屏障在规则内返回 0。
+      waitCountOf: (d) => DependencyRules.of().waitCountOf(d, rows, gidx),
       // 屏障计数与调度放行同源，界面只说规模，不凭空推断还剩几个任务。
       barrierOf: (d) => {
         const {alive, running, queued} = PrerequisitesRules.of().barrierOf(d, rows);
@@ -513,6 +526,7 @@ export class ForestBuilder {
       seqOf: input.seqOf,
       stateOf: input.acc.stateOf,
       stuckOf: input.acc.stuckOf,
+      waitCountOf: input.acc.waitCountOf,
       barrierOf: input.acc.barrierOf,
       reasonOf: input.acc.reasonOf,
       retriesOf: input.acc.retriesOf,

@@ -313,9 +313,9 @@ test("dispatch：缺内容拒绝；暂停期照常建单并带暂停标记", () 
 
   const r = DispatchAction.of().run(ctxOf(root, "dispatch", "做事内容"));
   assert.equal(r.ok, true);
-  assert.equal(r.urgent, true);
+  assert.equal(r.urgent, undefined, "常规 dispatch 不写插队标记，插队由 queue/promote 表达");
   assert.ok(r.dispatch, "答复应包含新建的派单 id");
-  assert.match(r.detail, /^已插入队列优先执行 /, r.detail);
+  assert.match(r.detail, /^已入队 /, r.detail);
   assert.match(r.detail, /：做事内容｜/, r.detail);
   assert.equal(String(rows(root).find((x) => x.id === r.dispatch).status), "open");
 });

@@ -1,6 +1,7 @@
 // 调度发布阶段：按槽位将就绪派单启动为工作进程，处理槽位占用与去重。
 
 import {DirectiveRefRules} from "../../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../../model/rules/PrerequisitesRules";
 import {DispatchPatchModel} from "../../../../model/dispatch/DispatchPatchModel";
 import {WorkerSeqModel} from "../../../../model/record/WorkerSeqModel";
 import {
@@ -47,7 +48,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import {EFFORT_LEVELS, LoopConfigService} from "../../LoopConfigService";
 import type {SupervisorOptions} from "../../Types";
@@ -452,7 +453,7 @@ export class WorkerLaunchService {
         shard: claimed.shard ?? "",
         dispatchId: claimed.id,
         // 按派生链领取：对 A 的追加只归入 A 链；无分片插队派单不传 lineage 会误归到其他派单。
-        lineage: String((claimed as DispatchEx).lineage ?? claimed.id),
+        lineage: PrerequisitesRules.of().lineageOf(claimed),
         // 按会话键认领追加，键与看板显示的编号同源。
         lane: DirectiveRefRules.of().laneKeyOf(claimed as { shard?: string | null; lineage?: string; id?: string }),
       });

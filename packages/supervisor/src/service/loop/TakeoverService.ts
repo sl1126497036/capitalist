@@ -2,6 +2,7 @@
  *  单点读写保留在 `TakeoverModel` 与 `DispatchModel`，此处仅负责串联执行顺序。 */
 
 import {DispatchTreeRules} from "../../model/rules/DispatchTreeRules";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {ACTOR, DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
@@ -131,10 +132,10 @@ export class TakeoverService {
 
     // 同一重试链上已完成或已取消的旧派单可能残留未答问题（旧版本曾允许 ask 后 report 被裁决通过）。
     // 只清理终态尝试，不碰仍可能被失败重试使用的 failed 行；用户取消当前派单后，这条链不再等待答复。
-    const chainKey = String(done.lineage ?? d.lineage ?? done.id);
+    const chainKey = PrerequisitesRules.of().lineageOf(done.lineage ? done : d);
     const askScopeIds = new Set<string>([String(done.id)]);
     for (const x of DispatchReadsModel.of().readDispatches(root)) {
-      const sameChain = String(x.lineage ?? x.id) === chainKey;
+      const sameChain = PrerequisitesRules.of().lineageOf(x) === chainKey;
       const settled = x.status === DISPATCH_STATUS.done || x.status === DISPATCH_STATUS.canceled;
       if (sameChain && settled) askScopeIds.add(String(x.id));
     }

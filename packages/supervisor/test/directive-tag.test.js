@@ -44,7 +44,6 @@ test("方括号跨行不算标签", () => {
 test("指令答复不把标签当正文显示", () => {
   const out = MessageRenderService.of().cmdReceiptText({
     action: "dispatch",
-    urgent: true,
     arg: "[supervisor-copy] 检查工作区中文",
     ok: true,
     detail: "",
@@ -52,5 +51,5 @@ test("指令答复不把标签当正文显示", () => {
   });
   assert.ok(!out.includes("[supervisor-copy]"), `答复里不该出现标签：${out}`);
   assert.ok(out.includes("检查工作区中文"), "正文要留下");
-  assert.ok(out.includes("插队派单"), "动作名照旧翻译");
+  assert.ok(out.includes("已派单"), "dispatch 动作名翻译为已派单");
 });

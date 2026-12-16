@@ -199,12 +199,6 @@ export class TermsService {
     return CMD_ZH[key] ?? CMD_ZH_FALLBACK;
   }
 
-  // dispatch 带 `urgent` 时显示“插队派单”，其余显示“已派单”；只认调用方传入的标记，不做推断。
-  zhCommandLabel(action: unknown, urgent?: unknown): string {
-    if (String(action ?? "") === "dispatch") return urgent === true ? "插队派单" : "已派单";
-    return TermsService.of().zhCommand(action);
-  }
-
   // 记录状态 -> 中文；空值回空串，未知值回退到“未知状态”。
   zhStatus(status: unknown): string {
     const key = String(status ?? "");

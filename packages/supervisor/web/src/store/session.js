@@ -12,6 +12,7 @@ import {dispatchOf} from "../lib/thread.js";
 export function installSession(store) {
   installRootState(store);
   installSelection(store);
+  installPauseSync(store);
   installDerived(store);
 }
 
@@ -44,6 +45,8 @@ function installRootState(store) {
         store.pauseOverride.value = null;
       }, 12000);
     }
+    // 列表行状态受接口缓存影响会晚于指令返回，蒙版等到 threads 的门状态追平再撤。
+    store.beginPauseSync(want);
     store.load();
   };
   watch(
@@ -67,6 +70,8 @@ function installSelection(store) {
   // /api/threads 的 counts：左栏筛选与任务分组的数据源。
   store.threadCounts = ref({});
   store.threadTotal = ref(0);
+  // /api/threads 顶层的全局调度门状态 {paused, at}，由 loadThreads 随列表一起更新。
+  store.threadGate = ref(null);
   store.sel = ref("capitalist");
   let autoPicked = false;
   store.viewByRoot = new Map();
@@ -113,6 +118,66 @@ function installSelection(store) {
     store.markSupervisorSeen(store.supervisorTotal.value);
     store.load();
   };
+}
+
+/**
+ * 暂停/恢复后左栏列表的同步蒙版状态。
+ *
+ * 指令成功只代表门闩已落盘，`/api/threads` 还有服务端缓存与轮询间隔，列表行可能短暂停在旧文案。
+ * 蒙版不按请求返回关闭，而是等列表响应中的 `gate.paused` 等于本次目标态；超时、切换任务根时兜底撤除，
+ * 避免缓存异常或切走任务后蒙版一直停留。连续点击暂停/恢复时以最后一次目标为准，旧响应不会提前关闭。
+ */
+function installPauseSync(store) {
+  // 可见蒙版："pause" | "resume" | null。逻辑等待目标另存，短时间追平时不渲染蒙版，避免一闪而过。
+  store.pauseSync = ref(null);
+  let pendingWant = null;
+  let showTimer = 0;
+  let syncTimer = 0;
+  // 超过此时长仍未追平才显示蒙版；正常一次刷新内完成时界面不被遮挡。
+  const SHOW_DELAY_MS = 250;
+  const SYNC_WAIT_MS = 12_000;
+
+  const clearTimers = () => {
+    if (showTimer) {
+      window.clearTimeout(showTimer);
+      showTimer = 0;
+    }
+    if (syncTimer) {
+      window.clearTimeout(syncTimer);
+      syncTimer = 0;
+    }
+  };
+
+  store.cancelPauseSync = () => {
+    pendingWant = null;
+    clearTimers();
+    store.pauseSync.value = null;
+  };
+
+  store.beginPauseSync = (wantPaused) => {
+    clearTimers();
+    pendingWant = wantPaused;
+    showTimer = window.setTimeout(() => {
+      store.pauseSync.value = wantPaused ? "pause" : "resume";
+    }, SHOW_DELAY_MS);
+    syncTimer = window.setTimeout(() => {
+      // 超时后撤除蒙版并提示：轮询最终会让列表一致，不能因一次缓存异常长时间遮挡操作。
+      if (pendingWant === null) return;
+      store.cancelPauseSync();
+      store.setNotice?.({text: t("调度状态同步较慢，列表稍后自动刷新"), bad: false});
+    }, SYNC_WAIT_MS);
+  };
+
+  watch(
+    () => store.threadGate.value,
+    (gate) => {
+      if (pendingWant === null || !gate || typeof gate.paused !== "boolean") return;
+      if (gate.paused === pendingWant) store.cancelPauseSync();
+    },
+  );
+
+  // 切换任务根后旧根的门状态不能用于关闭新根的蒙版；直接撤除，新根按自身数据展示。
+  watch(() => store.root.value, () => store.cancelPauseSync());
 }
 
 // 由结构与消息派生给模板的只读视图。

@@ -34,6 +34,11 @@ const EN = {
   // 点击到请求返回之间的加载态文案。
   "暂停中…": "Pausing…",
   "恢复中…": "Resuming…",
+  // 请求已成功、等待列表缓存状态追平期间的左栏蒙版文案。
+  "正在同步暂停状态…": "Syncing pause state…",
+  "正在同步恢复状态…": "Syncing resume state…",
+  "调度状态同步较慢，列表稍后自动刷新":
+    "Scheduler state is slow to sync; the list will refresh automatically.",
   // 暂停中派单的唤醒动作：两次点击确认，提示说明下一轮才参与调度。
   "唤醒": "Wake",
   "已唤醒": "Woken",
@@ -234,6 +239,7 @@ const EN = {
   "派单记录": "Dispatches",
   "该行尚无派单记录": "This row has no dispatch yet",
   "等待 #{no}": "Waiting on #{no}",
+  "等待 #{no} 等 {n} 项": "Waiting on #{no} ({n} pending)",
   "等待 #{no}（#{m} 未完成）": "Waiting on #{no} (#{m} unfinished)",
   // 等“其余全部结束”的屏障类派单：没有具名卡点，只说还剩几个任务。
   "等待其余 {n} 个任务": "Waiting for {n} other tasks",
@@ -548,7 +554,6 @@ const EN = {
   "其他事件": "Other event",
   "事件": "Event",
   "监工记录": "Supervisor record",
-  "插队派单": "Priority dispatch",
   "已派单": "Dispatched",
   "其他指令": "Other command",
   "设定下一步": "Set next step",

@@ -1,8 +1,5 @@
-/** 工作进程控制：中断进程与延迟回收进程树。信号与进程树回收是编排能力，不属于 Model；
- *  改派单状态仍通过 record 的写入口完成。 */
-
-import {spawn} from "node:child_process";
-
+/** 工作进程控制：串联停止进程、延迟强杀与派单状态回写。进程信号原语和终止等待放在 Worker 相关服务，
+ *  派单状态仍通过 record 的写入口完成。 */
 
 import {WORKER_STATUS, WorkersModel, type WorkerRecord} from "../../model/record/WorkersModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
@@ -12,6 +9,7 @@ import {REOPEN_GRANT} from "../../domain/dispatch/ReopenRules";
 import {ACTOR} from "../../model/record/DispatchStatusModel";
 import {TakeoverService} from "../loop/TakeoverService";
 import {WorkerProcessService} from "./WorkerProcessService";
+import {WorkerTerminateService} from "./WorkerTerminateService";
 
 
 export interface StopWorkerResult {
@@ -33,27 +31,6 @@ export class WorkerControlService {
 
   static of(): WorkerControlService {
     return (WorkerControlService.instance ??= new WorkerControlService());
-  }
-
-  // 延迟回收整棵进程树（不阻塞调用方）。
-  reapTreeLater(pid: number, delayMs = 2500): void {
-    if (!Number.isInteger(pid) || pid <= 0) return;
-    const t = setTimeout(() => {
-      if (process.platform !== "win32") {
-        // 按组终止残留进程：工作进程以独立进程组启动，组号等于 pid；不是组长时组不存在，不会终止其他进程。
-        ProcessStore.of().signalGroup(pid, "SIGKILL");
-        return;
-      }
-      try {
-        spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {windowsHide: true, stdio: "ignore"}).on("error", () => {
-          // 命令不存在时忽略，由下次启动时清理孤儿进程
-        });
-      } catch {
-        // 同上
-      }
-    }, delayMs);
-    // 定时器不持有进程，调用方可能是短生命周期的 CLI。
-    t.unref?.();
   }
 
   // 中断即取消：派单进入终态、进程结束、追加投递作废，整套逻辑只在 `cancelTask` 中实现一次。
@@ -83,7 +60,7 @@ export class WorkerControlService {
           already_terminal: alreadyTerminal,
           source: "user",
         });
-        if (canceled.killed) WorkerControlService.of().reapTreeLater(rec.pid);
+        if (canceled.killed) WorkerTerminateService.of().killTreeLater(rec.pid);
         return {id, pid: rec.pid, killed: canceled.killed, alreadyTerminal, dispatch: canceled.dispatch};
       }
       // 派单已经收尾（例如恰好完成）：只结束进程，不修改派单状态。
@@ -116,7 +93,7 @@ export class WorkerControlService {
     alreadyTerminal: boolean,
   ): StopWorkerResult {
     const killed = WorkerControlService.of().killIfAlive(rec.pid, alreadyTerminal);
-    if (killed) WorkerControlService.of().reapTreeLater(rec.pid);
+    if (killed) WorkerTerminateService.of().killTreeLater(rec.pid);
     WorkersModel.of().saveWorker(root, {
       ...rec,
       status: WORKER_STATUS.exited,

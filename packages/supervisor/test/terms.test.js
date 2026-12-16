@@ -30,10 +30,7 @@ test("术语表：每条事件 / 指令 / 状态都有中文，dispatch_retry �
   assert.equal(TermsService.of().zhStatus("gone"), "已退出");
   assert.equal(TermsService.of().zhCommand("set-next"), "设定下一步");
   assert.equal(TermsService.of().zhCommand("dispatch"), "已派单");
-  assert.equal(TermsService.of().zhCommandLabel("dispatch"), "已派单");
-  assert.equal(TermsService.of().zhCommandLabel("dispatch", true), "插队派单");
-  assert.equal(TermsService.of().zhCommandLabel("dispatch", false), "已派单");
-  assert.equal(TermsService.of().zhCommandLabel("pause"), "暂停调度", "非 dispatch 动作不受标记影响");
+  assert.equal(TermsService.of().zhCommand("pause"), "暂停调度");
 
   for (const [key, label] of Object.entries(EVENT_ZH)) {
     assert.match(label, CJK, `事件 ${key} 的标签没有中文`);

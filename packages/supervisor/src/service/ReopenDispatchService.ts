@@ -3,6 +3,7 @@
  *  终止字段须 `delete` 而非置空——`done_at` / `retry_verdict` / `review_until` 任一存在均会重新阻断该派单。 */
 
 import {DISPATCH_STATUS} from "../model/record/DispatchStatusModel";
+import {PrerequisitesRules} from "../model/rules/PrerequisitesRules";
 import {IdLockTimeoutError} from "../model/record/IdLockModel";
 import {DispatchReadsModel, type Dispatch} from "../model/record/DispatchReadsModel";
 import {DispatchModel} from "../model/record/DispatchModel";
@@ -89,7 +90,7 @@ export class ReopenDispatchService {
       status: DISPATCH_STATUS.open,
       attempt: issued.attempt,
       source: "requeue" as const,
-      lineage: String((src as Dispatch & { lineage?: string }).lineage ?? src.id),
+      lineage: PrerequisitesRules.of().lineageOf(src),
       ...(why ? {note: why} : {}),
     } as Dispatch & Record<string, unknown>;
     for (const k of TERMINAL_FIELDS) delete next[k];

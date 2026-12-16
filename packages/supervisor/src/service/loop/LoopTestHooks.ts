@@ -40,7 +40,8 @@ import {BoardRuntimeService} from "./board/BoardRuntimeService";
 import {TickService} from "./TickService";
 import {StallService} from "./StallService";
 import type {TickRuntime} from "./phases/Types";
-import {ReapService, killWorkerPid} from "./worker/ReapService";
+import {ReapService} from "./worker/ReapService";
+import {WorkerTerminateService} from "../worker/WorkerTerminateService";
 import {BoardStampService} from "./board/BoardStampService";
 import {EFFORT_LEVELS, LoopConfigService, LIMITS} from "./LoopConfigService";
 import type {SupervisorOptions} from "./Types";
@@ -108,7 +109,7 @@ const __testing = {
   retryDelayMs: retryService.retryDelayMs.bind(retryService),
   retryDelaysMs: RetryLadderService.of().retryDelaysMs.bind(RetryLadderService.of()),
   summarizeRun: SummaryService.of().summarizeRun.bind(SummaryService.of()),
-  killWorkerPid,
+  killWorkerPid: WorkerTerminateService.of().killTree.bind(WorkerTerminateService.of()),
   pauseRun: tickMetaPhase.pauseRun.bind(tickMetaPhase),
   killJudgedWorker: ReapService.of().killJudgedWorker.bind(ReapService.of()),
   pausePath: PauseModel.of().pausePath.bind(PauseModel.of()),

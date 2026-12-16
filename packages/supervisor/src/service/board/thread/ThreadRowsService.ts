@@ -1,6 +1,7 @@
 /** 会话行组装：将派单、工作进程与指令记录合成为一行，供 threads 排序与分页。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {ThreadSummary, MessageSnapshotService} from "../message/MessageSnapshotService";
 import {WORKER_STATUS, WorkerRecord} from "../../../model/record/WorkersModel";
 import {Dispatch, DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
@@ -339,7 +340,7 @@ export class ThreadRowsService {
       stuck_on: "",
       stuck_on_no: "",
       shard: d.shard ?? "",
-      lineage: String((d as { lineage?: string }).lineage ?? d.id),
+      lineage: PrerequisitesRules.of().lineageOf(d),
       status,
       by: DispatchActorModel.of().actorOf(d),
       model: SourcesService.of().dispatchModel(d),

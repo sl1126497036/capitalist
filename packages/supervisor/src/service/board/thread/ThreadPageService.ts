@@ -32,6 +32,18 @@ import {TextUtils} from "../../../kernel/util/TextUtils";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {ThreadStateService} from "./ThreadStateService";
 import {AskHoldService} from "../../loop/AskHoldService";
+import {PauseModel} from "../../../model/record/PauseModel";
+
+/**
+ * 全局调度门状态：与排队行的“全局调度暂停中”原因、调度放行读同一份 pause 文件。
+ * 顶层单独下发，是因为暂停时可能没有任何排队行（任务都在运行或列表为空），
+ * 前端不能靠行文案判断暂停/恢复是否已反映到本页。
+ */
+export interface ThreadGateView {
+  paused: boolean;
+  // 门闩写入时刻（ISO）；未暂停为空串。
+  at: string;
+}
 
 export class ThreadPageService {
   private static instance: ThreadPageService | null = null;
@@ -69,6 +81,7 @@ export class ThreadPageService {
     truncated: boolean;
     counts: TaskCounts;
     totals: ReturnType<ThreadsService["threadTotals"]>;
+    gate: ThreadGateView;
   } {
     const ctx = ThreadRowsService.of().buildThreadCtx(root, MessageStreamService.of().context(root));
     ThreadsService.of().initThreadRows(ctx);
@@ -87,7 +100,9 @@ export class ThreadPageService {
     const totals = ThreadsService.of().threadTotals(all);
     const counts = ThreadBucketService.of().rememberTaskCounts(root, ThreadBucketService.of().taskCountsOf(all, ThreadBucketService.of().acceptedThreadKeys(root, ctx.dispatches)));
     const {threads, total, truncated} = ThreadPageService.of().paginateThreads(all, limit);
-    return {threads, total, truncated, counts, totals};
+    const pauseFile = PauseModel.of().readPause(root);
+    const gate: ThreadGateView = {paused: pauseFile !== null, at: pauseFile?.at ?? ""};
+    return {threads, total, truncated, counts, totals, gate};
   }
 
   /**

@@ -4,6 +4,7 @@
 import {ReloadPathsModel} from "../../model/context/ReloadPathsModel";
 import {existsSync, readFileSync, statSync} from "node:fs";
 import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {Directive, DirectivesModel} from "../../model/dispatch/DirectivesModel";
 import {InboxModel} from "../../model/dispatch/InboxModel";
@@ -156,7 +157,7 @@ export class ReloadCompareService {
   // 派生链键：链上第一个派单的 id。同一事项的重派单归到同一节点。
 
   private chainKeyOf(d: Dispatch): string {
-    return String((d as Dispatch & { lineage?: string }).lineage ?? d.id);
+    return PrerequisitesRules.of().lineageOf(d);
   }
 
   /**

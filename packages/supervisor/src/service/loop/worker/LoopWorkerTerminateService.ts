@@ -5,7 +5,7 @@
 import {LedgerModel} from "../../../model/record/LedgerModel";
 import {WORKER_STATUS, WorkersModel} from "../../../model/record/WorkersModel";
 import {ActionLogService} from "../actions/shared/ActionLogService";
-import {killWorkerPid} from "./ReapService";
+import {WorkerTerminateService} from "../../worker/WorkerTerminateService";
 
 export class LoopWorkerTerminateService {
   private static instance: LoopWorkerTerminateService | null = null;
@@ -23,7 +23,7 @@ export class LoopWorkerTerminateService {
         continue;
       }
       // 先软终止再强制终止，并确认退出，避免残留进程。
-      const how = killWorkerPid(w.pid);
+      const how = WorkerTerminateService.of().killTree(w.pid);
       if (how === "unconfirmed") {
         ActionLogService.of().detail(`[监工] 工作进程 ${w.id}（pid ${w.pid}）终止后仍未确认退出，可能有残留进程`);
       }
@@ -57,7 +57,7 @@ export class LoopWorkerTerminateService {
         ActionLogService.of().detail(`[监工] 暂停：可见窗口工作进程 ${w.id}（pid ${w.pid}）保留，窗口由人工管理`);
         continue;
       }
-      const how = killWorkerPid(w.pid);
+      const how = WorkerTerminateService.of().killTree(w.pid);
       WorkersModel.of().saveWorker(root, {...w, status: WORKER_STATUS.exited});
       LedgerModel.of().recordEvent(root, "worker_paused", {
         worker: w.id,

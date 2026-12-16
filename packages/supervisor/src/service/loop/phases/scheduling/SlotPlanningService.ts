@@ -45,7 +45,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import type {SupervisorOptions} from "../../Types";
 import {FailureCascadeService} from "../../failure/FailureCascadeService";
@@ -237,8 +237,8 @@ export class SlotPlanningService {
   }
 
   /*
-   * 排序由 compareQueueOrder 决定：带 promoted_at 的置顶派单优先，其次是 urgent 插队派单。
-   * urgent 仍受并行度约束，槽位已满时仅排到队首。
+   * 排序由 compareQueueOrder 决定：带 promoted_at 的置顶派单优先，其次是 urgent 优先单。
+   * urgent 仍受并行度与依赖约束，槽位已满时只参与队列内排序，不抢占运行中的进程。
    */
   orderedOf(open: Dispatch[]): Dispatch[] {
     return open

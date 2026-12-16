@@ -43,7 +43,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import type {SupervisorOptions} from "../../Types";
 import {FailureCascadeService} from "../../failure/FailureCascadeService";

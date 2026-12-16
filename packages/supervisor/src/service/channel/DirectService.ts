@@ -60,8 +60,6 @@ export interface SupervisorResult {
   reason: string;
   // 成功时的界面回显文本（例如“已重派 supervisor-entry”）
   detail: string;
-  // 插队标记，仅 `dispatch` 建插队单时置真；随 result 写入记录供界面回显。
-  urgent?: boolean;
   /**
    * 目标派单 id：`dispatch` 并入既有派单或 `amend` 追加时指向实际对应的派单，界面据此显示任务编号。
    * 被拒或新建单时不存在。

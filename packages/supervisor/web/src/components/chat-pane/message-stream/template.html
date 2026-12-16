@@ -225,7 +225,7 @@
             <span v-if="v.tone === 'bad'" class="bmark">{{ t("错误") }}</span>
             <span v-if="v.note" class="tnote">{{ t(v.note) }}</span>
             <span v-if="v.m.event === 'supervisor_cmd' && v.m.action"
-                  class="cmdchip">{{ cmdLabel(v.m.action, v.m.urgent) }}</span>
+                  class="cmdchip">{{ cmdLabel(v.m.action) }}</span>
             <span class="btime">{{ stamp(v.m.at) }}</span>
             <button v-if="v.m.event === 'supervisor_cmd' && v.m.no" class="bst jump" :class="v.m.ok ? 'ok' : 'bad'"
                     type="button" @click.stop="jumpThread(v.m)">
@@ -350,7 +350,7 @@
                 <span v-if="v.m.kind === 'say' && v.c === 'supervisorsay'" class="rsig">{{ t("对话层") }}</span>
                 <!-- 发给工作进程的指令标出动作：位置只说明收件人，做什么由标签说。 -->
                 <span v-if="v.c === 'supervisorcmd' && v.m.action" class="rsig">{{
-                    cmdLabel(v.m.action, v.m.urgent)
+                    cmdLabel(v.m.action)
                   }}</span>
                 <button
                   v-if="v.assoc && v.m.no"
@@ -436,6 +436,17 @@
                   @mouseenter="saystTipOn($event, v)"
                 >{{ stat(v) }}</span>
                 <span class="bacts">
+                <!-- 申报来自某个工作进程：后端按派生链给出会话键，点击直接切到该派单会话。 -->
+                <button
+                  v-if="v.m.event === 'mq_message' && v.m.jump && v.m.jump.id"
+                  class="qref"
+                  type="button"
+                  :aria-label="t('切换到该派单的工作进程')"
+                  @click.stop="emit('pick', v.m.jump.id)"
+                >
+                  <LinkOutlined aria-hidden="true"/>
+                  <span>{{ t("查看任务") }}</span>
+                </button>
                 <button
                   v-if="v.quoteLabel"
                   class="qref"

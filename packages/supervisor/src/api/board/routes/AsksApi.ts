@@ -3,6 +3,7 @@
 
 import {AskScopeRules} from "../../../domain/ask/AskScopeRules";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import type {RouteDef} from "../RouteDef";
 import {API_CODE, ApiError} from "../../../kernel/Errors";
 import type {InboxRecord} from "../../../model/dispatch/InboxModel";
@@ -64,7 +65,7 @@ export class AsksApi {
   private lanesOf(root: string): Map<string, string> {
     const out = new Map<string, string>();
     for (const d of DispatchReadsModel.of().readDispatches(root)) {
-      out.set(String(d.id), String((d as { lineage?: string }).lineage ?? d.id));
+      out.set(String(d.id), PrerequisitesRules.of().lineageOf(d));
     }
     return out;
   }

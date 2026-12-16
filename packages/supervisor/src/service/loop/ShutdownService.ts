@@ -42,7 +42,7 @@ import {BoardRuntimeService} from "./board/BoardRuntimeService";
 import {TickService} from "./TickService";
 import {StallService} from "./StallService";
 import type {TickRuntime} from "./phases/Types";
-import {ReapService, killWorkerPid} from "./worker/ReapService";
+import {ReapService} from "./worker/ReapService";
 import {BoardStampService} from "./board/BoardStampService";
 import {EFFORT_LEVELS, LoopConfigService} from "./LoopConfigService";
 import type {SupervisorOptions} from "./Types";

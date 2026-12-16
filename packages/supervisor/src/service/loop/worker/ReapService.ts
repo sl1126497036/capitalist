@@ -3,6 +3,7 @@
  */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {WorkerLivenessUsecase} from "../../../domain/worker/WorkerLivenessUsecase";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../DirectivesService";
@@ -56,9 +57,6 @@ const moduleState = {
 };
 
 
-export const killWorkerPid = WorkerTerminateService.of().killTree;
-
-
 // 卡点处置结果：`kept` 保留进程，`killed` 判定失败重派，`reap` 无可送达派单、交回 reap 收尾。
 export type StuckAction = "kept" | "killed" | "reap";
 
@@ -73,7 +71,7 @@ export class ReapService {
   killJudgedWorker(root: string, w: WorkerRecord, stale: boolean, out: (s: string) => void): void {
     // 可见窗口不由监工管理；pid 非法或为监工自身（记录损坏）时不发信号。
     if (w.mode === "visible" || w.pid <= 0 || w.pid === process.pid) return;
-    const how = killWorkerPid(w.pid);
+    const how = WorkerTerminateService.of().killTree(w.pid);
     if (how === "gone") return;
     const confirmed = how !== "unconfirmed";
     LedgerModel.of().recordEvent(root, "worker_killed", {
@@ -266,7 +264,7 @@ export class ReapService {
         text,
         target: d.id,
         shard: d.shard ?? null,
-        lineage: String((d as DispatchEx).lineage ?? d.id),
+        lineage: PrerequisitesRules.of().lineageOf(d),
         lane: DirectiveRefRules.of().laneKeyOf(d as { shard?: string | null; lineage?: string; id?: string }),
         via: "capitalist",
         // 卡点指导发给工作进程，界面按转告口吻显示，不照抄原文。

@@ -2,6 +2,7 @@
 
 import {RetryLadderService} from "../../schedule/RetryLadderService";
 import {DirectiveRefRules} from "../../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../../model/rules/PrerequisitesRules";
 import {DispatchPatchModel} from "../../../../model/dispatch/DispatchPatchModel";
 import {LIMITS, EFFORT_LEVELS, LoopConfigService} from "../../LoopConfigService";
 import {
@@ -46,7 +47,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import type {SupervisorOptions} from "../../Types";
 import {FailureCascadeService} from "../../failure/FailureCascadeService";
@@ -148,12 +149,12 @@ export class RetryService {
       const target = String((r as { target?: string }).target ?? "");
       if (target && !/^W-/i.test(target)) {
         const d = byId.get(target);
-        if (d) chain = String((d as DispatchEx).lineage ?? d.id);
+        if (d) chain = PrerequisitesRules.of().lineageOf(d);
       }
       if (!chain && r.lineage) chain = String(r.lineage);
       if (!chain && r.lane) {
         const hit = rows.find((d) => laneOfRow(d) === String(r.lane));
-        if (hit) chain = String((hit as DispatchEx).lineage ?? hit.id);
+        if (hit) chain = PrerequisitesRules.of().lineageOf(hit);
       }
       if (!chain) continue;
       const at = Date.parse(String(r.at ?? "")) || 0;
@@ -169,7 +170,7 @@ export class RetryService {
     ]);
     for (const [chainId, want] of chains) {
       const chain = rows
-        .filter((d) => String((d as DispatchEx).lineage ?? d.id) === chainId)
+        .filter((d) => PrerequisitesRules.of().lineageOf(d) === chainId)
         .sort((a, b) => String(a.at ?? "").localeCompare(String(b.at ?? "")));
       if (chain.length === 0) continue;
       if (chain.some((d) => LIVE.has(String(d.status)))) continue;
@@ -244,7 +245,7 @@ export class RetryService {
      */
     const chains = new Map<string, Dispatch[]>();
     for (const d of rows) {
-      const key = String((d as DispatchEx).lineage ?? d.id);
+      const key = PrerequisitesRules.of().lineageOf(d);
       const list = chains.get(key) ?? [];
       list.push(d);
       chains.set(key, list);
@@ -397,7 +398,7 @@ export class RetryService {
      * 重开是新建派单、旧派单保持终态，所以指令的 target 仍指向旧派单；无这条判据，同一条未消费
      * 追加会在每一轮均开一个新派单。追加本身会由新派单在启动时按 lineage 领走。
      */
-    const chainOf = (d: Dispatch): string => String((d as Dispatch & { lineage?: string }).lineage ?? d.id);
+    const chainOf = (d: Dispatch): string => PrerequisitesRules.of().lineageOf(d);
     const liveChains = new Set(
       rows.filter((d) => live.has(String(d.status ?? ""))).map((d) => chainOf(d)),
     );

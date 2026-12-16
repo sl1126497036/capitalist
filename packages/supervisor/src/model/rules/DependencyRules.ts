@@ -131,6 +131,30 @@ export class DependencyRules {
     return DependencyRules.of().pendingOf(d, rows, idx).find((id) => id !== "*") ?? "";
   }
 
+  /**
+   * 多个散列派单前置都未完成时，一共还在等几项（含首个卡点），供界面显示“等待 #26 等 8 项”。
+   *
+   * 只统计派单前置，以下情形返回 0，由界面沿用各自文案：
+   * - 不足两个未满足的具名前置：单项直接显示“等待 #N”；
+   * - 首个未满足项是组：组按“整组 + 组内首个未完成成员”展示，不与散列派单混计；
+   * - 只剩 `"*"` 屏障：屏障另有存活任务计数。
+   *
+   * 不返回逐项编号：队列行只需要稳定的总量，剩余清单在任务森林与详情中查看。
+   */
+  waitCountOf(
+    d: { id: string; parent?: string; after?: string[] },
+    rows: readonly Dispatch[],
+    idx?: GroupIndex | undefined,
+  ): number {
+    const named = DependencyRules.of()
+      .pendingOf(d, rows, idx)
+      .filter((id) => id !== "*");
+    if (named.length < 2) return 0;
+    const first = named[0] ?? "";
+    if (!first || NodeRefRules.of().isGroupRef(first)) return 0;
+    return named.length;
+  }
+
   // 前置列表归一：去空白与空项。缺字段与空列表等价。
   private normalizeAfter(after: unknown): string[] {
     return (Array.isArray(after) ? after : []).map((x) => String(x ?? "").trim()).filter((x) => x !== "");

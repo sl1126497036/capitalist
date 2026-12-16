@@ -48,6 +48,8 @@ export class ThreadsApi {
       total: page.total,
       truncated: page.truncated,
       counts: page.counts,
+      // 与 threads 取自同一份页面快照：前端等待暂停/恢复同步时，gate 与行状态保持一致。
+      gate: page.gate,
       threads: page.threads,
     });
   }

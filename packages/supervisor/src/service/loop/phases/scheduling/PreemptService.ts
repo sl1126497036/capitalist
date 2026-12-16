@@ -42,7 +42,8 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
+import {WorkerTerminateService} from "../../../worker/WorkerTerminateService";
 import {BoardStampService} from "../../board/BoardStampService";
 import {EFFORT_LEVELS, LoopConfigService} from "../../LoopConfigService";
 import type {SupervisorOptions} from "../../Types";
@@ -176,7 +177,7 @@ export class PreemptService {
     const ordered = PreemptModel.of().yieldOrder(rows, d.id).map((x) => x.id);
     const changed = PreemptModel.of().markYielded(root, ordered, d.id);
     WorkersModel.of().saveWorker(root, {...victim, status: WORKER_STATUS.suspended});
-    const how = killWorkerPid(victim.pid);
+    const how = WorkerTerminateService.of().killTree(victim.pid);
     // 结束进程时一并释放其写锁，避免恢复后等待永不释放的锁。
     const locks = FileLockModel.of().releaseAll(root, victim.id);
 

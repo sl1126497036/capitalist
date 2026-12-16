@@ -37,6 +37,8 @@ const props = defineProps({
   counts: {type: Object, default: () => ({})},
   capitalist: {type: Object, default: () => ({})},
   paused: {type: Boolean, default: false},
+  // 暂停/恢复后等待列表门状态追平的蒙版："pause" | "resume" | ""，由 store 状态机控制开关。
+  pauseSync: {type: String, default: ""},
   supervisorUnread: {type: Number, default: 0},
   collapsed: {type: Boolean, default: false},
   root: {type: String, default: ""},
@@ -118,7 +120,14 @@ function cell(t) {
   // 排队区分等待前置任务与普通排队；stuck_on 与 stuck_on_no 由后端下发，前端不读 after 字段、不自行推导。
   if (s === "queued" || s === "open") {
     const no = String(t?.stuck_on_no || "").trim();
-    if (no) return {tone: "warn", kind: "word", text: tr("等待 #{no}", {no: bareNoLabel(no)})};
+    if (no) {
+      // 多个前置时给出剩余总数：首个编号会随完成逐个前移，只显示编号会被误读为等待目标被改动。
+      const waitCount = Number(t?.stuck_wait_count ?? 0);
+      const text = waitCount > 1
+        ? tr("等待 #{no} 等 {n} 项", {no: bareNoLabel(no), n: waitCount})
+        : tr("等待 #{no}", {no: bareNoLabel(no)});
+      return {tone: "warn", kind: "word", text};
+    }
     const id = String(t?.stuck_on || "").trim();
     if (id) {
       // 阻塞点是组时附注第一个未完成的成员：组是概括，成员号只作细节。

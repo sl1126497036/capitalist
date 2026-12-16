@@ -52,13 +52,17 @@ export interface Dispatch {
   note?: string;
   // `stage` 是阶段机制遗留的历史值，只读兼容，不再写入。
   source?: "plan" | "requeue" | "reverify" | "adhoc" | "stage";
-  // 插队标记。`fillSlots` 选取下一个 open 派单时优先处理。
+  /**
+   * 建单时的弱优先标记。仅人工命令行派单、诊断/修复、失败重试等插入路径写入；
+   * 监工常规 `dispatch` 不写，按普通 FIFO 与依赖调度。
+   * 排序只高于普通单，不腾槽、不越过依赖；队首与立即执行分别看 `front_at`、`promoted_at`。
+   */
   urgent?: boolean;
   /**
    * 手动置顶的时刻（ISO）。只有用户在看板上点击“立即执行”或 `capitalist promote` 时才写。
    *
-   * 与 `urgent` 分开记录是因为两者语义不同：`urgent` 表示“创建时就是插队派单”，
-   * 会在插队派单中按记录顺序排队；`promoted_at` 表示“用户将派单提到队首”，
+   * 与 `urgent` 分开记录是因为两者语义不同：`urgent` 只是建单时的排序权重，
+   * 同档内按记录顺序排队；`promoted_at` 表示“用户将派单提到队首”并可抢占槽位，
    * 调度层按 `promoted_at` 倒序取派单，后点击的先派发。缺少该字段的旧记录不受影响。
    */
   promoted_at?: string;

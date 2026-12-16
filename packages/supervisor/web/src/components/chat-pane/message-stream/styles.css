@@ -590,14 +590,16 @@
   outline-offset: 2px;
 }
 
-/* 手型光标只给带编号的回执标签；button 的 UA 默认样式须清除并重新继承字体，否则会退回 Arial 13.33px。 */
+/*
+ * 可点状态标签的按钮重置：只清 UA 默认字体族，字号与字重仍由 .sayst 统一给出。
+ * 不能在这里写 font-size/font-weight: inherit——本选择器优先级高于 .sayst，
+ * inherit 会从父行取到正文的 400，使按钮态（已执行 #34-1）比纯文本态（已回执）细。
+ */
 .sayst.jump {
   padding: 0;
   border: 0;
   background: none;
   font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
   cursor: pointer;
 }
 

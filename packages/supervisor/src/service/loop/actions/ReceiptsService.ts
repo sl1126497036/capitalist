@@ -143,14 +143,14 @@ export const RECEIPTS = {
     when: {
       now: "已立即执行：抢占槽位，运行中的派单退回队首",
       // 置顶失败：写明原因并说明当前按排队处理，避免立即执行标记静默消失。
-      nowFailed: (reason: string) => `立即执行未生效：${reason}（本派单已建，按排队优先处理）`,
+      nowFailed: (reason: string) => `立即执行未生效：${reason}（本派单已建，按普通队列调度）`,
       parent: (node: string, why: string) =>
         `已挂到父节点 ${node} 下（${why}）：父节点完成前不会启动，不占并行槽位`,
       after: (deps: string) => `已登记依赖 ${deps}：前置派单全部完成前不会启动，不占并行槽位`,
       slot: "本轮启动进程",
       // 调度暂停时建派单照常，只是不启动进程；答复要如实说“等恢复”，不能说已执行。
       paused: "调度暂停中：已入队，恢复调度后执行",
-      full: (busy: number, cap: number) => `当前 ${busy}/${cap} 个并行槽位已占用，待槽位释放后立即启动（已置于队首）`,
+      full: (busy: number, cap: number) => `当前 ${busy}/${cap} 个并行槽位已占用，槽位释放后按队列顺序启动`,
     },
     // `--now` 写在正文中间（不在指令开头或分类标签之后）：按正文保留，未按立即执行处理。
     nowMisplaced:
@@ -158,10 +158,10 @@ export const RECEIPTS = {
     // 已按立即执行处理，正文里另有一处未解析的标记：如实说明，不当作正文内容悄悄留下。
     nowExtra: "正文里另有一处“--now”未识别：本次只按一处立即执行，多余标记已作为正文保留",
     log: {
-      nowFailed: (reason: string) => `[监工] 立即执行标记未生效：${reason}（派单已创建，按排队优先处理）`,
+      nowFailed: (reason: string) => `[监工] 立即执行标记未生效：${reason}（派单已创建，按普通队列调度）`,
     },
     done: (label: string, head: string, when: string) =>
-      [`已插入队列优先执行 ${label}：${head}`, when].join(RECEIPT_JOIN.bit),
+      [`已入队 ${label}：${head}`, when].join(RECEIPT_JOIN.bit),
   },
 
   /** `diagnose` 与 `fix` 共用一套句式，动词由 {@link ADHOC_VERB} 选。 */

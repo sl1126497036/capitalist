@@ -36,6 +36,7 @@ const {
   threads,
   threadCounts,
   threadTotal,
+  pauseSync,
   guardQueue,
   askQueue,
   sel,
@@ -192,6 +193,7 @@ const queuePane = store.queuePane;
             :counts="threadCounts"
             :capitalist="capitalist || {}"
             :paused="pausedView"
+            :pause-sync="pauseSync || ''"
             :root="root"
             :asks="askQueue"
             :guard-queue="guardQueue"

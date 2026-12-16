@@ -42,7 +42,7 @@ export interface TriageVerdict {
 export interface TriageInput {
   root: string;
   msg: MqMessage;
-  // 本派单的原始任务（派单 action），供判断偏航。
+  // 本派单的原始任务（派单 action），供判断执行偏差。
   action: string;
   // 同一分片/同一派单最近的失败次数。
   failures: number;

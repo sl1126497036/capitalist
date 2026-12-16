@@ -4,6 +4,7 @@
 
 import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
@@ -140,7 +141,7 @@ export class RecoverPhase {
       const taken = DirectivesService.of().claimDirectives(root, {
         shard: d.shard ?? "",
         dispatchId: nid,
-        lane: DirectiveRefRules.of().laneKeyOf({shard: d.shard, lineage: String((d as DispatchEx).lineage ?? d.id)}),
+        lane: DirectiveRefRules.of().laneKeyOf({shard: d.shard, lineage: PrerequisitesRules.of().lineageOf(d)}),
       });
       // 换模型重试沿用原派单正文：验收清单已叠加在快照中，重复叠加会让清单出现两次。
       const action = DirectivesModel.of().spliceDirectives(d.action, taken);

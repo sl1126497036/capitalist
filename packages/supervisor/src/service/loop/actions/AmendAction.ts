@@ -2,6 +2,7 @@
  *  目标由 `target` 或正文编号指定，无目标即拒绝；收尾用 `--added` 说明改动，监工据此复审。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../DirectivesService";
@@ -127,7 +128,7 @@ export class AmendAction {
       text,
       target: String(appendDisp.id),
       shard: appendDisp.shard ?? null,
-      lineage: String((appendDisp as DispatchEx).lineage ?? appendDisp.id),
+      lineage: PrerequisitesRules.of().lineageOf(appendDisp),
       lane: DirectiveRefRules.of().laneKeyOf(appendDisp as { shard?: string | null; lineage?: string; id?: string }),
       via: "capitalist",
       // 追加下发给工作进程：界面按发件一侧排布，不按「对用户说的话」处理。

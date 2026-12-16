@@ -3,6 +3,7 @@
 // 监工自身的答复（CLI、受理工作进程提问）是指令，写入即送达，不进判定。
 
 import {DispatchPatchModel} from "../../model/dispatch/DispatchPatchModel";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {InboxModel, INBOX_STATUS, type InboxRecord} from "../../model/dispatch/InboxModel";
 import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
@@ -146,7 +147,7 @@ export class AnswerService {
     DirectivesService.of().appendDirective(root, {
       text,
       shard: d.shard ?? null,
-      lineage: String((d as { lineage?: string }).lineage ?? d.id),
+      lineage: PrerequisitesRules.of().lineageOf(d),
       target: String(d.id),
       via: "capitalist",
       audience: "worker",
@@ -264,7 +265,9 @@ export class AnswerService {
     }
     // 答复即授权：这条链的重做预算重新计算，后续判定才会实际执行，而非降级为静默放弃。
     const answered = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === target);
-    MqService.of().resetTriageChain(String((answered as { lineage?: string } | undefined)?.lineage ?? target));
+    MqService.of().resetTriageChain(
+      answered ? PrerequisitesRules.of().lineageOf(answered) : target,
+    );
     // 监工自身的答复不是用户要求：派单已由用户结束时不予重开，如实说明未送达。
     const sent = AnswerService.of().resumeDispatch({root, id: target, text, askId: String(ask.id), grant: REOPEN_GRANT.supervisor});
     if (!sent.resumed) {
@@ -494,7 +497,9 @@ export class AnswerService {
       return;
     }
     const answered = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === target);
-    MqService.of().resetTriageChain(String((answered as { lineage?: string } | undefined)?.lineage ?? target));
+    MqService.of().resetTriageChain(
+      answered ? PrerequisitesRules.of().lineageOf(answered) : target,
+    );
     // 答复由用户发起，属用户要求：派单由用户本人结束时同样放行，由授权规则区分监工自动路径。
     const sent = AnswerService.of().resumeDispatch({root, id: target, text: item.text, askId: String(ask.id), grant: REOPEN_GRANT.user});
     if (!sent.resumed) {

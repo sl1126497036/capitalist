@@ -3,6 +3,7 @@
  */
 
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
@@ -172,8 +173,8 @@ export class FailureCascadeService {
 
     // 非登录态的失败说明进程已启动，通道可用：清理上一条不可用记录。
     ChannelGateService.of().markChannelUp(root);
-    const chainKey = String((d as DispatchEx).lineage ?? d.id);
-    const chain = DispatchReadsModel.of().readDispatches(root).filter((x) => String((x as DispatchEx).lineage ?? x.id) === chainKey);
+    const chainKey = PrerequisitesRules.of().lineageOf(d);
+    const chain = DispatchReadsModel.of().readDispatches(root).filter((x) => PrerequisitesRules.of().lineageOf(x) === chainKey);
     const attempts = chain.filter((x) => x.status === DISPATCH_STATUS.failed).length + 1;
     const ok = DispatchWriteModel.of().settle(root, d.id, DISPATCH_STATUS.failed, {note});
     if (!ok) return false;
@@ -289,7 +290,7 @@ export class FailureCascadeService {
     // 记录事件，标明导致级联的祖先节点。
     LedgerModel.of().recordEvent(root, "dispatch_cascade_failed", {
       ancestor: failed.id,
-      ancestor_lineage: String((failed as DispatchEx).lineage ?? failed.id),
+      ancestor_lineage: PrerequisitesRules.of().lineageOf(failed),
       shard: failed.shard ?? "",
       attempts,
       limit: FailureCascadeService.LIMITS.redispatchLimit,
@@ -423,7 +424,7 @@ export class FailureCascadeService {
       action: AttachmentsRules.of().stripAttachments(String(failed.action ?? "")),
       source: "requeue",
       attempt: Number(failed.attempt ?? 1) + 1,
-      lineage: String(de.lineage ?? failed.id),
+      lineage: PrerequisitesRules.of().lineageOf(failed),
       atts: [],
       cascadeResets: resets,
       // 继承树边、标题、标签、模型与多前置，不继承 role。
@@ -658,7 +659,7 @@ export class FailureCascadeService {
       action: AttachmentsRules.of().stripAttachments(action),
       source: "requeue",
       attempt: Number(failed.attempt ?? 1) + 1,
-      lineage: String(de.lineage ?? failed.id),
+      lineage: PrerequisitesRules.of().lineageOf(failed),
       atts: [],
       // 继承树边、标题、标签、模型与多前置，不继承 role。
       keys: ["tree", "title", "tags", "model", "after"],

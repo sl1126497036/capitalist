@@ -47,7 +47,7 @@ export class TreeShapeRules {
     };
     const groups = new Map<string, Dispatch[]>();
     for (const r of rows) {
-      const key = String((r as unknown as Record<string, unknown>).lineage || r.id);
+      const key = PrerequisitesRules.of().lineageOf(r);
       const list = groups.get(key);
       if (list) list.push(r);
       else groups.set(key, [r]);

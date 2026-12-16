@@ -1,5 +1,5 @@
 /** 监工与工作进程的启动 / 终止原语：只回答“信号是否发出”“新进程是否拉起”，不判记录、不写答复。
- *  需要“先软后强并确认退出”的场景用 `ReapService` 的 `killWorkerPid`，等待进程实际消失。 */
+ *  需要“先软后强并确认退出”的场景用 `WorkerTerminateService.killTree`，等待进程实际消失。 */
 
 import {spawn} from "node:child_process";
 import {SupervisorRecordModel} from "../../model/record/SupervisorRecordModel";
