@@ -88,7 +88,7 @@ test("答复到达：无存活进程的挂起派单当场重开", () => {
   });
   const ask = InboxModel.of().openInboxAsks(root)[0];
 
-  const res = AnswerService.of().answerQuestion(root, String(ask.id), {choice: "重做"});
+  const res = AnswerService.of().answerQuestion(root, String(ask.id), {choice: "重做", by: "supervisor"});
   assert.strictEqual(res.ok, true);
   assert.notStrictEqual(res.resumed, "D-1", "应当重开成新派单");
   const rows = DispatchReadsModel.of().readDispatches(root);
@@ -109,7 +109,7 @@ test("答复后重开：原派单不再被退回重派", () => {
     by: "supervisor",
   });
   const ask = InboxModel.of().openInboxAsks(root)[0];
-  const res = AnswerService.of().answerQuestion(root, String(ask.id), {choice: "重做"});
+  const res = AnswerService.of().answerQuestion(root, String(ask.id), {choice: "重做", by: "supervisor"});
 
   // 窗口压到 0：只要仍可退回就会立即退回。
   const swept = DispatchWriteModel.of().sweepReported(root, {maxAgeMs: 0});

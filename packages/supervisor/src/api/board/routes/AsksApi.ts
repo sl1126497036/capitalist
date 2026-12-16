@@ -3,6 +3,7 @@
 
 import {AskScopeRules} from "../../../domain/ask/AskScopeRules";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import type {RouteDef} from "../RouteDef";
 import {API_CODE, ApiError} from "../../../kernel/Errors";
 import type {InboxRecord} from "../../../model/dispatch/InboxModel";
@@ -12,6 +13,7 @@ import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {ThreadNoService} from "../../../service/usage/ThreadNoService";
 import {AnswerService} from "../../../service/loop/AnswerService";
+import {AskDismissService} from "../../../service/board/message/AskDismissService";
 import {MessageRenderService} from "../../../service/board/message/MessageRenderService";
 import {SUPERVISOR_THREAD} from "../../../service/board/chat/ChatDirectionService";
 import type {BoardCtx} from "../../../service/board/BoardTypes";
@@ -63,7 +65,7 @@ export class AsksApi {
   private lanesOf(root: string): Map<string, string> {
     const out = new Map<string, string>();
     for (const d of DispatchReadsModel.of().readDispatches(root)) {
-      out.set(String(d.id), String((d as { lineage?: string }).lineage ?? d.id));
+      out.set(String(d.id), PrerequisitesRules.of().lineageOf(d));
     }
     return out;
   }
@@ -86,8 +88,22 @@ export class AsksApi {
     const input: { by: "user"; choice?: string; text?: string } = {by: "user"};
     if (typeof body.choice === "string") input.choice = body.choice;
     if (typeof body.text === "string") input.text = body.text;
-    BoardHttp.of().sendJson(ctx, AnswerService.of().answerQuestion(ctx.opts.root, id, input));
+    const result = AnswerService.of().answerQuestion(ctx.opts.root, id, input);
+    // 用户答复需要经过结论判定。接口先返回，判定在后台立即开始，避免看板空等下一轮轮询。
+    if (result.ok && result.pending) {
+      void AnswerService.of().applyPending(ctx.opts.root, () => {}).catch(() => {});
+    }
+    BoardHttp.of().sendJson(ctx, result);
   }
+
+  // 处理看板的“不再提醒”请求：关闭问题并记录事件，供监工后续读取。
+  handleAskDismiss(ctx: BoardCtx): void {
+    const body = (ctx.body ?? {}) as { id?: string };
+    const id = String(body.id ?? "").trim();
+    if (!id) throw new ApiError(API_CODE.bad_request, "缺少 id 参数");
+    BoardHttp.of().sendJson(ctx, AskDismissService.of().dismiss(ctx.opts.root, id));
+  }
+
 }
 
 
@@ -108,4 +124,14 @@ export const handleAskDecisionRoute: RouteDef = {
   body: "prose",
   empty: "reject",
   handler: AsksApi.of().handleAskDecision,
+};
+
+export const handleAskDismissRoute: RouteDef = {
+  path: "/api/asks/dismiss",
+  exact: true,
+  method: "POST",
+  localOnly: "all",
+  body: "prose",
+  empty: "reject",
+  handler: AsksApi.of().handleAskDismiss,
 };

@@ -60,8 +60,6 @@ export interface SupervisorResult {
   reason: string;
   // 成功时的界面回显文本（例如“已重派 supervisor-entry”）
   detail: string;
-  // 插队标记，仅 `dispatch` 建插队单时置真；随 result 写入记录供界面回显。
-  urgent?: boolean;
   /**
    * 目标派单 id：`dispatch` 并入既有派单或 `amend` 追加时指向实际对应的派单，界面据此显示任务编号。
    * 被拒或新建单时不存在。
@@ -171,7 +169,7 @@ export interface SupervisorDirective {
   scope?: string;
   // 目标命中依据原话（`WHY:` 行），留档供回查落到该派单的理由。
   why?: string;
-  // 补救链：本条是为哪条被拒指令补的，以及这是第几次补救。到上限即停手交用户。
+  // 补救链：本条是为哪条被拒指令补的，以及这是第几次补救。达到上限后停止自动补救并交由用户处理。
   recover_of?: string;
   recover_n?: number;
   consumed: boolean;
@@ -374,7 +372,7 @@ export class DirectService {
      */
     if (input.msg_id) rec.msg_id = String(input.msg_id);
     if (input.target) rec.target = String(input.target);
-    // 补救链随记录落盘：进程重启后仍能按次数停手，不靠内存计数。
+    // 补救链随记录落盘：进程重启后仍能按次数停止补救，不依赖内存计数。
     if (input.recover_of) {
       rec.recover_of = String(input.recover_of);
       rec.recover_n = Math.max(0, Number(input.recover_n ?? 0));
@@ -422,13 +420,14 @@ export class DirectService {
     }
   }
 
-  // 批量追加与附件字段：`reopen` 只在获准时落真，不写假值，旧读者不受影响。
+  // 批量追加与附件字段：`reopen` 只在获准时写入真值，不写假值，旧读者不受影响。
+  // 单条追加也可能获准重开已结束的派单，此前该结论只随批量记录落盘，单条无对应入口，本判定不再限定批次。
   private applyBatchFields(rec: SupervisorDirective, input: SupervisorDirectiveInput): void {
     const batchId = String(input.batch_id ?? "").trim();
     if (batchId) rec.batch_id = batchId;
     const batchSeq = Number(input.batch_seq ?? 0);
     if (batchId && Number.isFinite(batchSeq) && batchSeq > 0) rec.batch_seq = Math.trunc(batchSeq);
-    if (batchId && input.reopen === true) rec.reopen = true;
+    if (input.reopen === true) rec.reopen = true;
     const scope = String(input.scope ?? "").trim();
     if (batchId && scope) rec.scope = scope;
     const why = String(input.why ?? "").trim();

@@ -15,9 +15,9 @@ import {MsgViewService} from "./MsgViewService";
 
 export const MQ_KIND_LABEL: Record<string, string> = {
   stuck: "卡住",
-  question: "要方向",
+  question: "询问方向",
   risk: "红线风险",
-  deviation: "偏航",
+  deviation: "执行偏差",
   quality: "质量自评",
   blocked: "外部阻塞",
   progress: "进展",
@@ -102,13 +102,13 @@ export class MessageRenderService {
     const decision = MQ_DECISION_LABEL[String(e.decision ?? "")] ?? "已处理";
     const why = String(e.why ?? "").trim();
     const say = String(e.say ?? "").trim();
-    return [`处理结论：${decision}`, why ? `理由：${why}` : "", say ? `答复进程：${say}` : ""]
+    return [`处理结论：${decision}`, why ? `理由：${why}` : "", say ? `答复：${say}` : ""]
       .filter(Boolean)
       .join("\n");
   }
 
   cmdReceiptText(e: Record<string, unknown>): string {
-    const label = zh.cmd(e.action, e.urgent);
+    const label = zh.cmd(e.action);
     // 指令参数里可能带分类标签（`[supervisor-copy] …`），那是调度用的会话键，不进界面。
     const arg = DirectiveRefRules.of().splitDirectiveTag(String(e.arg ?? "").trim()).body;
     const ok = e.ok === true;

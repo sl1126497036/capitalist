@@ -1,7 +1,8 @@
 /**
  * 项目记忆：将用户习惯、运行环境与项目卡点持久化到 `.capitalist/config/memory.json`，
  * 监工重启后仍生效。只读写该文件，与任务记录解耦；写入失败不影响调度。
- * 条目受条数、单条字数、总字数与时效四道上限裁剪；面板删除留痕，自动记录不再写入同文条目。
+ * 条目数量、单条字数和总字数均有上限，卡点还会按保留期限清理。
+ * 用户在面板删除的条目会保留正文留痕，自动记录不再写入相同内容。
  */
 
 import {existsSync, statSync} from "node:fs";
@@ -15,9 +16,15 @@ export const LIMITS = Object.freeze({
   memoryNoteMax: 160,
   // 全部条目正文的总字符上限。
   memoryTotalChars: 6000,
-  // 时效：超过限定天数未再命中的条目淘汰。
+  // 卡点保留天数；超过期限且未再次命中的卡点在读取时清理。
   memoryTtlDays: 30,
-  // 人工删除留痕的条数上限，避免无限增长。
+  // 单次提示词最多注入的习惯条数。习惯长期保留，不使用卡点过期时间。
+  habitPromptMax: 6,
+  // 单次提示词最多注入的相关卡点条数。
+  blockerPromptMax: 4,
+  // 渲染条数的总上限，避免调用方传入整表后撑大提示词。
+  memoryRenderMax: 10,
+  // 删除留痕的条数上限，避免无限增长。
   memoryDismissedMax: 40,
   dayMs: 24 * 60 * 60 * 1000,
 });
@@ -39,7 +46,7 @@ export interface MemoryEntry {
   keys: string[];
   // 描述文本，供界面展示与提示词注入。
   note: string;
-  // 命中同类卡点的累计次数。
+  // 合并到同一条目的累计次数。
   count: number;
   first_at: string;
   last_at: string;
@@ -50,7 +57,7 @@ export interface MemoryEntry {
 interface MemoryFile {
   at: string;
   entries: MemoryEntry[];
-  // 面板人工删除的正文；自动记录不再写入同文条目。
+  // 用户在面板删除的正文；自动记录不再写入相同内容。
   dismissed?: string[];
 }
 
@@ -138,11 +145,15 @@ export class MemoryModel {
     return Number.isFinite(t) ? t : 0;
   }
 
-  // 按三道上限裁剪：时效 -> 条数 -> 总字数，顺序固定，优先移除最旧条目；单条字数上限在写入时截断。
+  // 裁剪顺序固定：先清理过期卡点，再限制条数和总字数；超限时优先删除最旧条目。单条字数在写入时截断。
   private prune(entries: MemoryEntry[]): { entries: MemoryEntry[]; changed: boolean } {
     const before = entries.length;
     const now = Date.now();
-    let out = entries.filter((e) => now - Math.max(this.tsOf(e.last_at), this.tsOf(e.first_at)) <= LIMITS.memoryTtlDays * LIMITS.dayMs);
+    const blockerTtlMs = LIMITS.memoryTtlDays * LIMITS.dayMs;
+    // 习惯和环境属于长期约定，超过卡点保留期也不自动删除；但仍受条数和总字数限制。
+    let out = entries.filter(
+      (e) => e.kind === "habit" || now - Math.max(this.tsOf(e.last_at), this.tsOf(e.first_at)) <= blockerTtlMs,
+    );
     out.sort((a, b) => this.tsOf(a.last_at) - this.tsOf(b.last_at) || this.tsOf(a.first_at) - this.tsOf(b.first_at));
     while (out.length > LIMITS.memoryMax) out.shift();
     let chars = out.reduce((n, e) => n + e.note.length, 0);
@@ -235,7 +246,7 @@ export class MemoryModel {
     return this.loadMemories(root);
   }
 
-  // 从卡点文本提炼匹配关键词：英文长词 + 中文二元组，去停用词，取信息量最大的若干词。
+  // 从记忆正文提取匹配关键词：英文长词加中文二元组，过滤停用词后保留信息量较高的词。
   keywordsOf(text: string, max = 5): string[] {
     const s = String(text || "").toLowerCase();
     if (!s.trim()) return [];
@@ -261,7 +272,7 @@ export class MemoryModel {
       .filter(Boolean);
   }
 
-  // 两条文本的关键词重合数（≥1 即算命中；重合越多越可能是同一类卡点）。
+  // 两组关键词的重合数；至少重合 1 个即视为相关，重合越多越可能属于同一类记忆。
   private overlap(a: readonly string[], b: readonly string[]): number {
     const set = new Set(a);
     let n = 0;
@@ -408,6 +419,14 @@ export class MemoryModel {
     const keys = this.keywordsOf(String(text || ""), 24);
     if (keys.length === 0) return [];
     return this.loadMemories(root).filter((e) => this.overlap(e.keys, keys) > 0);
+  }
+
+  // 最近更新的习惯。通用习惯可能与当前任务没有相同关键词，但仍需作为稳定约束注入提示词。
+  recentHabits(root: string, limit = LIMITS.habitPromptMax): MemoryEntry[] {
+    return this.loadMemories(root)
+      .filter((e) => e.kind === "habit")
+      .sort((a, b) => this.tsOf(b.last_at) - this.tsOf(a.last_at) || this.tsOf(b.first_at) - this.tsOf(a.first_at))
+      .slice(0, limit);
   }
 
 }

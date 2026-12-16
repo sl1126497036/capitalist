@@ -77,7 +77,7 @@ export class RepairPromptService {
       `【${CN[n + 2]}、收尾】`,
       `  ${readonly ? "查清后" : "修完并验证后"}：capitalist report ${d.id} done --note "<${readonly ? "根因" : "修改了什么"}>" --evidence "<${readonly ? "支持这个根因的证据" : "核对了什么、结果如何"}>"`,
       `排查受阻：capitalist report ${d.id} failed --note "<已排除的项、尚缺的项>"`,
-      `  需人工裁决：capitalist ask "<问题>" 后停手。`,
+      `  需人工裁决：capitalist ask "<问题>" 后停止操作。`,
     ].join("\n");
   }
 }

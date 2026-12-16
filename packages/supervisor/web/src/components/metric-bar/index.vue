@@ -9,6 +9,7 @@ import {numOr} from "../../lib/thread.js";
 import {t} from "../../lib/i18n.js";
 import {get as apiGet, post as apiPost} from "../../api/client.js";
 import {loadModels, setSupervisorModel, setConcurrency} from "../../lib/models.js";
+import {archiveStamp} from "../../lib/stamp.js";
 
 const props = defineProps({
   // `/api/supervisor`：running / queued / tasks / usage 均由本模块读取。
@@ -143,6 +144,8 @@ async function togglePause() {
 
 // 重启按 root 作用于当前监工。
 const confirmAsk = ref(null);
+// “重建任务根”的勾选状态：每次打开确认框时重置为未勾选。
+const askRebuild = ref(false);
 
 function confirmYes() {
   const run = confirmAsk.value?.run;
@@ -241,13 +244,21 @@ function shutdown() {
 
 // 新建会话与清空任务列表互不影响：清空只归档任务卡，会话单独由本面板更换。
 function newSession() {
+  // 归档时间戳在打开弹窗时生成，提示中的目录名与实际归档目录一致。
+  const stamp = archiveStamp();
+  askRebuild.value = false;
   confirmAsk.value = {
-    // 标题与按钮同名，正文只讲影响面：用户不需要知道监工对话与派单会话是两套。
+    // 标题与按钮同名，正文只说明操作影响，不展开监工会话与派单会话的内部实现。
     title: t("新会话"),
     text: t("将新建监工会话，任务和产物不受影响，是否确认？"),
     ok: t("新建"),
     danger: false,
-    run: () => emit("new-session"),
+    // 附加选项默认不勾选，避免扩大常规“新会话”操作的影响范围。
+    option: {
+      label: t("重建任务根"),
+      hint: t("将清空.capitalist并恢复默认，旧数据归档到 .capitalist_{stamp}", {stamp}),
+    },
+    run: () => (askRebuild.value ? emit("new-session", {rebuild: true, stamp}) : emit("new-session")),
   };
 }
 
@@ -266,6 +277,9 @@ const taskStats = computed(() => props.capitalist?.tasks || {});
 const stat = (k) => (Number.isFinite(Number(taskStats.value?.[k])) ? Number(taskStats.value[k]) : null);
 
 const run = computed(() => stat("running"));
+// 人工提问等待期间进程会退出，但并发槽仍保留；并行数按“运行进程 + 等待答复占槽”展示。
+const held = computed(() => stat("held") ?? 0);
+const occupied = computed(() => (run.value === null ? null : run.value + held.value));
 
 // 并行度上限取监工写入的 max_workers（--workers 或面板指令值）。
 const par = computed(() => {
@@ -335,15 +349,19 @@ async function submitConc() {
 const cells = computed(() => [
   {
     k: t("并行"),
-    // 由模板的 vparts 分段渲染，分子（当前运行数）与分母（并行度上限）分别配色。
-    v: par.value === null ? "—" : `${run.value === null ? "—" : run.value}/${par.value}`,
+    // 由模板的 vparts 分段渲染，分子（运行中与等待答复保留的槽位）与分母分别配色。
+    v: par.value === null ? "—" : `${occupied.value === null ? "—" : occupied.value}/${par.value}`,
     vparts:
-      par.value === null || run.value === null
+      par.value === null || occupied.value === null
         ? null
-        : [{t: String(run.value), cls: "run"}, {t: `/${par.value}`}],
+        : [{t: String(occupied.value), cls: "run"}, {t: `/${par.value}`}],
     na: par.value === null,
     btn: par.value !== null,
-    tip: par.value === null ? t("并行度不可用") : t("调整并行度"),
+    tip: par.value === null
+      ? t("并行度不可用")
+      : held.value > 0
+        ? t("运行中 {run}，等待答复保留 {held} 个槽位；点击调整并行度", {run: run.value ?? 0, held: held.value})
+        : t("调整并行度"),
   },
   {
     k: t("排队中"),

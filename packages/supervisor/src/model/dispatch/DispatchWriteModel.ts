@@ -6,9 +6,11 @@
 
 import {AttachmentsRules} from "../rules/AttachmentsRules";
 import {ACTOR, DISPATCH_STATUS, DispatchStatusModel} from "../record/DispatchStatusModel";
+import {LedgerModel} from "../record/LedgerModel";
 import {TasksModel} from "../record/TasksModel";
 import {type WriteResult, DispatchModel} from "../record/DispatchModel";
 import {DispatchReadsModel, type Dispatch} from "../record/DispatchReadsModel";
+import {ReopenRules, type ReopenGrant, type ReopenRefusal} from "../../domain/dispatch/ReopenRules";
 
 
 // 唤醒结果：`from` 为唤醒前状态，`to` 为唤醒后状态。
@@ -17,6 +19,11 @@ export interface WakeResult {
   from: string;
   to: string;
 }
+
+// 原地重新排队的结果：失败原因分开，调用方据此重试或说明。
+export type RequeueResult =
+  | {ok: true; dispatch: Dispatch}
+  | {ok: false; reason: ReopenRefusal};
 
 // 同一派单上报后无人裁决、被退回重排的次数上限。达到上限后停在 reported 等人工处理，不再启动新进程。
 export const STALE_SWEEP_LIMIT = 3;
@@ -297,27 +304,49 @@ export class DispatchWriteModel {
     return got.value.row;
   }
 
-  requeueDispatch(root: string, id: string, note?: string): Dispatch | null {
-    const got = DispatchModel.of().mutateRow(root, id, (cur) => {
+  // 原地重新排队：同一派单号退回 `open`，用于换模型重启与重新派发。
+  //
+  // 与重开同样受授权约束：用户取消或用户暂停的派单，监工的自动路径不得原地放回队列，
+  // 否则暂停与取消会在换写法重启环节被绕开。用户本人的动作放行。
+  // `grant` 无默认值，新增调用点必须表态。
+  requeueDispatch(root: string, id: string, grant: ReopenGrant, note?: string): RequeueResult {
+    const cur = DispatchModel.of().mutateRow(root, id, () => null);
+    const row = cur.ok ? cur.value.row : null;
+    const refused = ReopenRules.of().refuseRequeue(grant, row);
+    if (refused) {
+      if (refused === "user_canceled" || refused === "user_paused" || refused === "delivered") {
+        LedgerModel.of().recordEvent(root, "reopen_refused", {
+          dispatch: id,
+          grant,
+          reason: refused,
+          via: "requeue",
+          why: String(note ?? "").slice(0, 200),
+        });
+      }
+      return {ok: false, reason: refused};
+    }
+    const got = DispatchModel.of().mutateRow(root, id, (c) => {
       // 已在排队：重复切换不应重排队列顺序。
-      if (cur.status === DISPATCH_STATUS.open) return null;
+      if (c.status === DISPATCH_STATUS.open) return null;
 
       const now = new Date().toISOString();
       const next = {
-        ...cur,
+        ...c,
         status: DISPATCH_STATUS.open,
         wake_at: now,
         ...(note ? {note} : {}),
       } as Dispatch & { wake_at?: string; by?: string };
       delete next.done_at;
-      // 重新排队之后“谁结束的”不再成立，由下一个终态重新写入。
-      delete next.by;
+      /*
+       * 保留 `by`：用户取消过的派单被本人重新放回队列后，记录上仍应能看出上一次是谁终结的。
+       * 下一个终态写入时会覆盖该字段。
+       */
       return next;
     });
-    if (!got.ok) return null;
-    if (!got.value.changed) return got.value.row;
+    if (!got.ok) return {ok: false, reason: "missing"};
+    if (!got.value.changed) return {ok: true, dispatch: got.value.row};
     TasksModel.of().syncTaskForDispatch(root, got.value.row);
-    return got.value.row;
+    return {ok: true, dispatch: got.value.row};
   }
 
   // 同片上一个未结束的派单所带的附件，补充到本派单 action 末尾。

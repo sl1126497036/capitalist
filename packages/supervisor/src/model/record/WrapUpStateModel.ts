@@ -1,7 +1,7 @@
 /**
  * 收尾补派的状态：`.capitalist/runtime/wrapup.json` 的唯一读写入口。
- *
- * 只存两项状态：哪一批已补过一轮、哪一轮正等待用户确认。两项状态不能记在派单上，`note` 会被裁决结论覆盖。
+ * 记录两项状态：已自动补派的批次与轮次；待用户确认的一轮补派。
+ * 这两项不能记在派单上：`note` 会被裁决结论覆盖。
  */
 
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
@@ -26,8 +26,10 @@ export interface WrapUpPending {
 
 // 文件内容。
 export interface WrapUpState {
-  // 已自动补过一轮的批次键；与当前批次相同即不再自动补派。
+  // 已自动补派的批次键；与当前批次相同时才计入轮次。
   filled_batch?: string;
+  // 该批次已自动补派的轮次；旧版文件只记批次标记，读入时按 1 轮换算。
+  filled_rounds?: number;
   pending?: WrapUpPending;
 }
 
@@ -49,17 +51,21 @@ export class WrapUpStateModel {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
     const pending = WrapUpStateModel.of().pendingOf(raw.pending);
     const batch = String(raw.filled_batch ?? "").trim();
+    const filled = Math.trunc(Number(raw.filled_rounds));
+    const rounds = Number.isSafeInteger(filled) && filled >= 1 ? filled : 1;
     return {
-      ...(batch ? {filled_batch: batch} : {}),
+      ...(batch ? {filled_batch: batch, filled_rounds: rounds} : {}),
       ...(pending ? {pending} : {}),
     };
   }
 
-  // 写状态。待确认为空时不保留字段，文件中只保留批次标记。
+  // 写状态。待确认为空时不保留字段；轮次只在有批次标记时一并写入。
   save(root: string, state: WrapUpState): void {
     const pending = state.pending;
+    const batch = String(state.filled_batch ?? "").trim();
+    const rounds = Math.max(1, Math.trunc(Number(state.filled_rounds ?? 0)));
     JsonFileUtils.of().writeJson(WrapUpStateModel.of().wrapUpPath(root), {
-      ...(state.filled_batch ? {filled_batch: state.filled_batch} : {}),
+      ...(batch ? {filled_batch: batch, filled_rounds: rounds} : {}),
       ...(pending ? {pending} : {}),
       at: new Date().toISOString(),
     });

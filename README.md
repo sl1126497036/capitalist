@@ -151,6 +151,7 @@ hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 descript
 | 派单与裁决   | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"`  |
 | 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>`                        |
 | 证据与预检   | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
+| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，按全新默认根重建：清空目标、守卫恢复通用） |
 | 上下文重载   | `capitalist reload`                                                                                         |
 | 安装与卸载   | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts`                             |
 | 登录态       | `capitalist auth-check`（宿主能否正常调用模型）                                                             |
@@ -166,7 +167,7 @@ hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 descript
 | 守卫            | 纯 JSON 文件：红线、本机边界与判据来源                                     |
 | 任务树          | 由派单的 `parent` / `after` 连成的有向图；监工只派前置已交付的单           |
 | 派单 / 分片     | 监工写入 `inbox/dispatch.jsonl` 的工作单元；同分片共用一个会话与一份上下文 |
-| 补派            | 收尾复核发现缺口时补派的一单。看板输入框底部有自动补派开关                 |
+| 补派            | 收尾复核发现缺口后补发的派单。看板输入框底部可设定自动补派模式             |
 | 红线 / 本机边界 | 守卫中的命令文本正则规则与路径范围；级别为 `BLOCK` / `NEED_USER` / `WARN`  |
 | 权限档位        | `plan` / `default` / `accept_edits` / `bypass`，改变规则判定尺度           |
 | 验收凭据        | `.capitalist/` 下的 JSONL 文件，记录需求、改动、结论与违规                 |
@@ -235,8 +236,6 @@ packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
 skill/                  agent 手册（安装到各宿主的 skills 目录）
 web/                    看板前端源码（构建产物进 dist/board-web）
 ```
-
-`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service` 属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js` 检查；个别遗留文件按条目登记在 `test/structure.whitelist.json`。
 
 ### 许可证
 

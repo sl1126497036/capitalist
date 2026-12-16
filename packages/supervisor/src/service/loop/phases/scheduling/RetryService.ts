@@ -2,6 +2,7 @@
 
 import {RetryLadderService} from "../../schedule/RetryLadderService";
 import {DirectiveRefRules} from "../../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../../model/rules/PrerequisitesRules";
 import {DispatchPatchModel} from "../../../../model/dispatch/DispatchPatchModel";
 import {LIMITS, EFFORT_LEVELS, LoopConfigService} from "../../LoopConfigService";
 import {
@@ -46,7 +47,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import type {SupervisorOptions} from "../../Types";
 import {FailureCascadeService} from "../../failure/FailureCascadeService";
@@ -76,6 +77,7 @@ import {UsageService} from "../../../usage/UsageService";
 import {RootService} from "../../../bootstrap/RootService";
 import {StatusLineService} from "../../../StatusLineService";
 import {ReopenDispatchService} from "../../../ReopenDispatchService";
+import {REOPEN_GRANT} from "../../../../domain/dispatch/ReopenRules";
 import {WorkerCommand} from "../../../worker/WorkerCommand";
 import {WorkerHandle, type WorkerHost} from "../../../worker/WorkerHandle";
 import {BLOCKER_MARKER, BlockerPromptService} from "../../../worker/prompts/BlockerPromptService";
@@ -100,6 +102,8 @@ interface RetryCandidate {
   lastAt: number;
   // 已达重派硬上限：不再自动补派，需要用户改写要求或介入。
   exhausted: boolean;
+  // 阻塞自动重试的裁决原因；空串表示可按退避补派。
+  blockReason: "" | "pending" | "hold" | "give_up";
 }
 
 export class RetryService {
@@ -145,12 +149,12 @@ export class RetryService {
       const target = String((r as { target?: string }).target ?? "");
       if (target && !/^W-/i.test(target)) {
         const d = byId.get(target);
-        if (d) chain = String((d as DispatchEx).lineage ?? d.id);
+        if (d) chain = PrerequisitesRules.of().lineageOf(d);
       }
       if (!chain && r.lineage) chain = String(r.lineage);
       if (!chain && r.lane) {
         const hit = rows.find((d) => laneOfRow(d) === String(r.lane));
-        if (hit) chain = String((hit as DispatchEx).lineage ?? hit.id);
+        if (hit) chain = PrerequisitesRules.of().lineageOf(hit);
       }
       if (!chain) continue;
       const at = Date.parse(String(r.at ?? "")) || 0;
@@ -166,7 +170,7 @@ export class RetryService {
     ]);
     for (const [chainId, want] of chains) {
       const chain = rows
-        .filter((d) => String((d as DispatchEx).lineage ?? d.id) === chainId)
+        .filter((d) => PrerequisitesRules.of().lineageOf(d) === chainId)
         .sort((a, b) => String(a.at ?? "").localeCompare(String(b.at ?? "")));
       if (chain.length === 0) continue;
       if (chain.some((d) => LIVE.has(String(d.status)))) continue;
@@ -196,17 +200,27 @@ export class RetryService {
       if (want.latest && endedAt && want.latest <= endedAt) continue;
 
       const why = `有 ${want.count} 条未读的用户追加`;
-      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, last.id, why);
-      if (!fresh) continue;
+      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, last.id, why, REOPEN_GRANT.supervisor);
+      if (!fresh.ok) {
+        // 失败链也只按监工授权重开：取号冲突留待下一轮，其余按“无可重开”留痕。
+        if (fresh.reason === "lock_busy") continue;
+        LedgerModel.of().recordEvent(root, "directive_rescue_skipped", {
+          dispatch: last.id,
+          status: last.status,
+          count: want.count,
+          reason: fresh.reason,
+        });
+        continue;
+      }
       // 写入 rescued_at，防止重开后立即再次结束的循环。
-      DispatchPatchModel.of().patchDispatch(root, fresh.id, {rescued_at: new Date().toISOString()} as Partial<Dispatch>);
+      DispatchPatchModel.of().patchDispatch(root, fresh.dispatch.id, {rescued_at: new Date().toISOString()} as Partial<Dispatch>);
       LedgerModel.of().recordEvent(root, "directive_rescue", {
-        dispatch: fresh.id,
+        dispatch: fresh.dispatch.id,
         source: last.id,
         from: String(last.status),
         count: want.count,
       });
-      ActionLogService.of().detail(`[监工] 派单 ${last.id} ${why}，已新建派单 ${fresh.id}`);
+      ActionLogService.of().detail(`[监工] 派单 ${last.id} ${why}，已新建派单 ${fresh.dispatch.id}`);
       return; // 每轮只处理一条链
     }
   }
@@ -215,13 +229,12 @@ export class RetryService {
 
 
   /**
-   * 等待补派的失败链。
+   * 汇总仍停在失败态的派单链。
    *
-   * 判据：链上有失败派单、链上无存活派单、未被判定为放弃或暂停、无暂停标记。
-   * 退避窗口内的链也算在内：补派确实要等退避窗口结束，但对“任务是否已完成”来说这条链仍属未完成。
-   * 少了这一条，监工会在退避窗口里判任务完成并转待命，失败派单将不再被重派。
+   * 链上有暂停、后续结果或存活派单时不参与失败恢复。裁决结论保留在 verdict 中，
+   * 由自动补派和待命判断分别筛选，避免两处各扫一遍派单而产生口径漂移。
    */
-  pendingRetryChains(root: string): RetryCandidate[] {
+  private failureChains(root: string): RetryCandidate[] {
     // 复验派单由重载流程按批次回填，不参与自动重派。
     const rows = DispatchReadsModel.of().readDispatches(root).filter((d) => d.source !== "reverify");
     if (rows.length === 0) return [];
@@ -232,7 +245,7 @@ export class RetryService {
      */
     const chains = new Map<string, Dispatch[]>();
     for (const d of rows) {
-      const key = String((d as DispatchEx).lineage ?? d.id);
+      const key = PrerequisitesRules.of().lineageOf(d);
       const list = chains.get(key) ?? [];
       list.push(d);
       chains.set(key, list);
@@ -244,17 +257,17 @@ export class RetryService {
       if (failed.length === 0) continue;
       // 链上仍有暂停派单：用户未唤醒，不补派；否则会绕过暂停而重复执行。
       if (chain.some((x) => LoopQueriesService.of().isHeldUnsettled(x))) continue;
-      const alive = chain.some((x) => LoopQueriesService.of().chainHasOutcomeOrLive(x));
-      if (alive) continue;
-      // give_up、pending、hold 的链不再自动补派。
-      if (
-        chain.some((x) => {
-          const v = (x as DispatchEx).retry_verdict;
-          return v === "give_up" || v === "pending" || v === "hold";
-        })
-      ) {
-        continue;
-      }
+      if (chain.some((x) => LoopQueriesService.of().chainHasOutcomeOrLive(x))) continue;
+
+      const hasVerdict = (verdict: string): boolean =>
+        chain.some((x) => String((x as DispatchEx).retry_verdict ?? "") === verdict);
+      const blockReason = hasVerdict("pending")
+        ? "pending"
+        : hasVerdict("hold")
+          ? "hold"
+          : hasVerdict("give_up")
+            ? "give_up"
+            : "";
 
       const last = failed.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] as Dispatch;
       const lastAt = Math.max(...failed.map((x) => Date.parse(String(x.done_at ?? x.at ?? "")) || 0));
@@ -265,9 +278,35 @@ export class RetryService {
         failures: failed.length,
         lastAt,
         exhausted: failed.length >= FailureCascadeService.LIMITS.hardStopFailures,
+        blockReason,
       });
     }
     return out;
+  }
+
+  /**
+   * 等待补派的失败链。
+   *
+   * 判据：链上有失败派单、链上无存活派单、未被判定为放弃或暂停、无暂停标记。
+   * 退避窗口内的链也算在内：补派确实要等退避窗口结束，但对“任务是否已完成”来说这条链仍属未完成。
+   * 少了这一条，监工会在退避窗口里判任务完成并转待命，失败派单将不再被重派。
+   */
+  pendingRetryChains(root: string): RetryCandidate[] {
+    return this.failureChains(root).filter((c) => c.blockReason === "");
+  }
+
+  /**
+   * 待命阶段是否还有失败恢复工作。
+   *
+   * 模型裁决期间结论为 pending；裁决为 retry 后还要等退避窗口。这两种情况都不能转入只处理
+   * 插话的待命分支，否则退避结束后没有调度轮次调用 requeueFailed，看板会一直显示待重派。
+   * hold/give_up 已转人工或等待级联提问，由提问、阻塞或用户操作唤醒。
+   */
+  hasPendingRecovery(root: string): boolean {
+    return this.failureChains(root).some((c) => {
+      if (c.blockReason === "pending") return true;
+      return c.blockReason === "" && !c.exhausted;
+    });
   }
 
   requeueFailed(root: string, out: (s: string) => void): void {
@@ -359,7 +398,7 @@ export class RetryService {
      * 重开是新建派单、旧派单保持终态，所以指令的 target 仍指向旧派单；无这条判据，同一条未消费
      * 追加会在每一轮均开一个新派单。追加本身会由新派单在启动时按 lineage 领走。
      */
-    const chainOf = (d: Dispatch): string => String((d as Dispatch & { lineage?: string }).lineage ?? d.id);
+    const chainOf = (d: Dispatch): string => PrerequisitesRules.of().lineageOf(d);
     const liveChains = new Set(
       rows.filter((d) => live.has(String(d.status ?? ""))).map((d) => chainOf(d)),
     );
@@ -373,7 +412,7 @@ export class RetryService {
       const st = String(d.status ?? "");
       if (live.has(st)) continue;
       if (reopened.includes(target)) continue;
-      // 同一派生链已有进行中派单：该追加等待其启动时领取，不再重复开单。
+      // 同一派生链已有运行中的派单：追加内容等待该派单启动后领取，不重复创建派单。
       if (liveChains.has(chainOf(d))) continue;
 
       /*
@@ -396,21 +435,25 @@ export class RetryService {
         continue;
       }
       const why = `追加内容补投递（${st} -> 重开）`;
-      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, target, why);
-      if (!fresh) {
-        ActionLogService.of().detail(`[监工] 追加补投递未执行：${target} 重开失败（该派单已在执行，或取号锁被占用）`);
+      const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, target, why, REOPEN_GRANT.supervisor);
+      if (!fresh.ok) {
+        ActionLogService.of().detail(
+          fresh.reason === "lock_busy"
+            ? `[监工] 追加补投递未执行：${target} 取号锁被占用，下一轮再试`
+            : `[监工] 追加补投递未执行：${target} 不可重开（${fresh.reason}）`,
+        );
         continue;
       }
       LedgerModel.of().recordEvent(root, "directive_reopen", {
-        dispatch: fresh.id,
+        dispatch: fresh.dispatch.id,
         source: target,
         from: st,
         text: String(r.text ?? "").slice(0, 200),
       });
-      ActionLogService.of().detail(`[监工] 追加的目标派单 ${target} 已终结（${st}），已新建派单 ${fresh.id} 补投递`);
-      reopened.push(fresh.id);
+      ActionLogService.of().detail(`[监工] 追加的目标派单 ${target} 已终结（${st}），已新建派单 ${fresh.dispatch.id} 补投递`);
+      reopened.push(fresh.dispatch.id);
       // 同一轮内这条链后续的追加均归入新派单，不再分别开派单。
-      liveChains.add(chainOf(fresh));
+      liveChains.add(chainOf(fresh.dispatch));
     }
     return reopened;
   }

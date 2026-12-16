@@ -2,7 +2,9 @@
  * 模型回退：连续失败后按策略切换至下一个候选模型。
  */
 
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
@@ -50,9 +52,9 @@ export class RecoverPhase {
       if (cc) {
         rt.detail(
           Lang.of().t(
-            `[supervisor] guard file changed (${cc.from.slice(0, 16).replace("T", " ")} -> ${cc.to.slice(0, 16).replace("T", " ")})` +
+            `[supervisor] guard file changed (${ClockUtils.dateTimeOf(cc.from).slice(0, 16)} -> ${ClockUtils.dateTimeOf(cc.to).slice(0, 16)})` +
             `${cc.gap_hours === null ? "" : `, ${cc.gap_hours}h apart`}; reloaded with the new content`,
-            `[监工] 守卫文件已更新（${cc.from.slice(0, 16).replace("T", " ")} -> ${cc.to.slice(0, 16).replace("T", " ")}` +
+            `[监工] 守卫文件已更新（${ClockUtils.dateTimeOf(cc.from).slice(0, 16)} -> ${ClockUtils.dateTimeOf(cc.to).slice(0, 16)}` +
             `${cc.gap_hours === null ? "" : `，间隔 ${cc.gap_hours} 小时`}），已按新内容重读`,
           ),
         );
@@ -139,7 +141,7 @@ export class RecoverPhase {
       const taken = DirectivesService.of().claimDirectives(root, {
         shard: d.shard ?? "",
         dispatchId: nid,
-        lane: DirectiveRefRules.of().laneKeyOf({shard: d.shard, lineage: String((d as DispatchEx).lineage ?? d.id)}),
+        lane: DirectiveRefRules.of().laneKeyOf({shard: d.shard, lineage: PrerequisitesRules.of().lineageOf(d)}),
       });
       // 换模型重试沿用原派单正文：验收清单已叠加在快照中，重复叠加会让清单出现两次。
       const action = DirectivesModel.of().spliceDirectives(d.action, taken);

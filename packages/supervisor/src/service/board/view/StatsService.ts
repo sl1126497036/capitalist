@@ -7,6 +7,7 @@ import {closeSync, openSync, readSync} from "node:fs";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
 import {FsCacheUtils} from "../../../kernel/util/FsCacheUtils";
 import {Limits} from "../../../model/guard/Limits";
+import {WindowConfigService} from "../../context/WindowConfigService";
 import {WORKER_STATUS, WorkerRecord} from "../../../model/record/WorkersModel";
 import type {Dispatch} from "../../../model/record/DispatchReadsModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
@@ -192,21 +193,28 @@ export class StatsService {
   /**
    * 补齐每行数值的上下文分母。
    *
-   * 分母按作用域分别取：监工的窗口由 {@link buildSupervisorContextView} 单独算，这里只处理工作进程。
-   * 每个工作进程自行设置的值优先（`scopeOf` 给出对应行的作用域键），未设置时使用默认值，
-   * 两种情况均不超过该行模型的真实窗口。
+   * 分母按任务作用域分别取：监工的窗口由 {@link buildSupervisorContextView} 单独算，这里只处理工作进程。
+   * 行上的工作进程 id 先归一到任务会话基名，同一任务换代、重派后的设置保持延续；任务未单设时
+   * 回落到全局默认窗口。两种取值最后都不超过该行模型的真实窗口。
    */
   fillContextWindow<T extends { usage: { model: string; context_window: number | null } }>(
     rows: T[],
     root = "",
     scopeOf?: (row: T) => string,
   ): T[] {
+    const normalize = root ? WindowConfigService.of().scopeNormalizer(root) : null;
     for (const r of rows) {
       const u = r.usage;
       if (!u.model) continue;
-      const scope = scopeOf ? scopeOf(r) : "default";
-      const chosen = root && scope ? Limits.of().readCtxWindowChosen(root, scope) : null;
-      const w = Limits.of().effectiveCtxWindow(u.model, u.context_window, chosen);
+      const rawScope = scopeOf ? scopeOf(r) : "default";
+      const scope = normalize ? normalize(rawScope) : "default";
+      const limits = Limits.of();
+      // 默认作用域直接读默认值；任务作用域先取单设，再回落到默认配置（含内置 600k）。
+      const chosen = root
+        ? (scope !== "default" ? limits.readCtxWindowChosen(root, scope) : null)
+          ?? limits.readCtxWindow(root, "default")
+        : null;
+      const w = limits.effectiveCtxWindow(u.model, u.context_window, chosen);
       if (w !== u.context_window) r.usage = {...u, context_window: w};
     }
     return rows;

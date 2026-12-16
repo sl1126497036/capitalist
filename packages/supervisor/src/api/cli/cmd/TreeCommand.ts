@@ -42,7 +42,7 @@ export class TreeCommand {
   // 只要任务根：树相关命令不依赖 state / 守卫，记录在就能看。
   private rootOf(p: Parsed): string {
     const root = CommandArgs.of().flagString(p, "root") ?? PathsModel.of().findRoot();
-    if (!root) throw new Error("当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>");
+    if (!root) throw new Error("当前目录不在任务根内。初始化命令：capitalist start <目标> --policy <守卫名>");
     return root;
   }
 
@@ -187,10 +187,10 @@ export class TreeCommand {
     }
 
     process.stdout.write(
-      "用法：capitalist tree [list] | capitalist tree rebuild [--apply] | capitalist tree next\n" +
+      "用法：capitalist tree [list] [--all] | capitalist tree rebuild [--apply] | capitalist tree next\n" +
       "      capitalist tree restructure [--apply] [--plan <计划.json>] [--reason <原因>]\n" +
-      "      capitalist tree group [ls] | new <标题> <派单...> | add|rm <#G> <派单...> | attach <#G> <父> | close <#G>\n" +
-      "      capitalist tree move <派单...> --under <父|#G> [--reason X] | capitalist tree detach <派单...>\n",
+      "      capitalist tree group ls | new <标题> <派单...> | add|rm <#G> <派单...> | attach <#G> <父|none> | cancel <#G>\n" +
+      "      capitalist tree move <派单...> --under <父|#G|none> [--reason X]（none 与旧写法 detach 同义：摘出为根）\n",
     );
     return 2;
   }

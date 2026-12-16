@@ -43,7 +43,7 @@ import {BoardRuntimeService} from "../../board/BoardRuntimeService";
 import {TickService} from "../../TickService";
 import {StallService} from "../../StallService";
 import type {TickRuntime} from "../Types";
-import {ReapService, killWorkerPid} from "../../worker/ReapService";
+import {ReapService} from "../../worker/ReapService";
 import {BoardStampService} from "../../board/BoardStampService";
 import type {SupervisorOptions} from "../../Types";
 import {FailureCascadeService} from "../../failure/FailureCascadeService";
@@ -97,6 +97,8 @@ export interface StepInput {
   wopts: WorkerSpawnOpts;
   throttle: SchedulingThrottle;
   paused?: boolean;
+  /** 当前全局暂停门闩；重构冻结时为空，冻结不允许单步放行。 */
+  pauseGate?: PauseFile | null;
 }
 
 export class SchedulingStepService {
@@ -109,7 +111,7 @@ export class SchedulingStepService {
 
   // 单个调度轮次的派发与结算。paused 时仅结算，不派发新派单。
   step(input: StepInput): "continue" | "done" {
-    const {root, policy, host, capacity, wopts, throttle, paused = false} = input;
+    const {root, policy, host, capacity, wopts, throttle, paused = false, pauseGate = null} = input;
     const state = TaskStateModel.of().load(root);
     if (!state) return "continue";
 
@@ -143,6 +145,19 @@ export class SchedulingStepService {
       // 悬空追加先于 fillSlots 改回 open，同一轮可被 claim 启动。
       RetryService.of().rescueOrphanDirectives(root, ActionLogService.of().detail);
       SlotPlanningService.of().fillSlots({root, policy, state, host, capacity, wopts, throttle});
+    } else if (pauseGate?.at && !pauseGate.drain) {
+      // 排空式停止等待在途进程结束，不接受新的单步放行。
+      // 普通全局暂停不做失败重排和悬空指令救回，只启动用户显式放行的派单。
+      SlotPlanningService.of().fillSlots({
+        root,
+        policy,
+        state,
+        host,
+        capacity,
+        wopts,
+        throttle,
+        manualGateAt: pauseGate.at,
+      });
     }
 
     // 新建派单受待裁决问题与阻塞登记影响。

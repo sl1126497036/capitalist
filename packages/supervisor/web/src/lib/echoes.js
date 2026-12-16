@@ -10,7 +10,7 @@ export const ECHO_TTL = 3 * 60 * 1000;
 const CLAIM_SKEW_MS = 4000;
 
 // 追加一条本地回显；`id` 与 `at` 由调用方生成（同一进程内需唯一）。
-export function pushEcho(list, {id, at, thread, text, attachments, skills}) {
+export function pushEcho(list, {id, at, thread, text, attachments, skills, revocable, revoke_scope}) {
   const item = {
     id: String(id || ""),
     at: String(at || ""),
@@ -23,6 +23,8 @@ export function pushEcho(list, {id, at, thread, text, attachments, skills}) {
     attachments: Array.isArray(attachments) ? attachments : [],
     // 生成消息时选中的技能：本地回显与刷新后回读的气泡均按这一项展示。
     skills: Array.isArray(skills) ? skills : [],
+    // 发送后立即显示撤回入口，服务端结算为纯对话或派单收尾后由回读消息接管显隐。
+    ...(revocable ? {revocable: true, revoke_scope: revoke_scope || "pending"} : {}),
   };
   return [...list, item];
 }

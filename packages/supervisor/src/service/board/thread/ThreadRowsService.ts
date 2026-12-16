@@ -1,6 +1,7 @@
 /** 会话行组装：将派单、工作进程与指令记录合成为一行，供 threads 排序与分页。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {ThreadSummary, MessageSnapshotService} from "../message/MessageSnapshotService";
 import {WORKER_STATUS, WorkerRecord} from "../../../model/record/WorkersModel";
 import {Dispatch, DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
@@ -10,6 +11,7 @@ import {DispatchActorModel} from "../../../model/record/DispatchActorModel";
 import {GroupOpsModel} from "../../../model/dispatch/GroupOpsModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {TakeoverModel} from "../../../model/dispatch/TakeoverModel";
+import {PauseModel} from "../../../model/record/PauseModel";
 import {StatsService} from "../view/StatsService";
 import {SourcesService} from "../message/SourcesService";
 import {UsageService} from "../../usage/UsageService";
@@ -124,6 +126,9 @@ export class ThreadRowsService {
   // 排队原因：暂停 > 让位 > 人工接管 > 不派进程 > 名额满 > 有空位待派。
   private queuedReasonOf(ctx: ThreadCtx, d: Dispatch): string {
     if (DispatchReadsModel.of().dispatchPaused(d)) return String(d.paused_reason ?? "").trim() || "上次中断未完成，等待唤醒";
+    const gateAt = PauseModel.of().readPause(ctx.root)?.at;
+    if (PauseModel.of().releasedForGate(d, gateAt)) return "已单步放行，等待调度启动";
+    if (gateAt) return "全局调度暂停中，可单步执行";
     if (d.yielded_at) return ThreadRowsService.of().yieldedReason(d);
     if (ctx.isHeld(d.shard)) return "人工接管中，监工不自动派单";
     if (ctx.capacity <= 0) return "等待外部领单（--no-spawn）";
@@ -335,7 +340,7 @@ export class ThreadRowsService {
       stuck_on: "",
       stuck_on_no: "",
       shard: d.shard ?? "",
-      lineage: String((d as { lineage?: string }).lineage ?? d.id),
+      lineage: PrerequisitesRules.of().lineageOf(d),
       status,
       by: DispatchActorModel.of().actorOf(d),
       model: SourcesService.of().dispatchModel(d),

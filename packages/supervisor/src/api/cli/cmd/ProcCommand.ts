@@ -1,3 +1,4 @@
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
@@ -9,6 +10,7 @@ import {inbox as inboxLoc, runtime as runtimeLoc} from "../../../model/record/Pa
 import {SupervisorRowRules} from "../../../model/rules/SupervisorRowRules";
 import {DirectivesModel, DIRECTIVE_OUTCOMES, type DirectiveOutcome} from "../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../../../service/loop/DirectivesService";
+import {AskHoldService} from "../../../service/loop/AskHoldService";
 import {TakeoverService} from "../../../service/loop/TakeoverService";
 import {WorkerControlService} from "../../../service/worker/WorkerControlService";
 import {ThreadNoService} from "../../../service/usage/ThreadNoService";
@@ -29,6 +31,7 @@ import {RestartIntentRules} from "../../../model/rules/RestartIntentRules";
 import {Lang} from "../../../kernel/Lang";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
+import {RecordsCommand} from "./RecordsCommand";
 import {OutputUtils} from "../../../kernel/util/OutputUtils";
 
 export class ProcCommand {
@@ -111,8 +114,8 @@ export class ProcCommand {
     }
     if (!Number.isFinite(startedAt) || !Number.isFinite(dispatchedAt) || startedAt <= dispatchedAt) {
       return Lang.of().t(
-        `Same supervisor instance (pid ${capitalist?.pid ?? "?"}, started ${capitalist?.started_at ?? "unknown"}); no restart since this dispatch`,
-        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${capitalist?.started_at ?? "未知"}），本派单创建后未重启`,
+        `Same supervisor instance (pid ${capitalist?.pid ?? "?"}, started ${ClockUtils.dateTimeOf(capitalist?.started_at) || "unknown"}); no restart since this dispatch`,
+        `仍是同一监工实例（pid ${capitalist?.pid ?? "?"}，启动于 ${ClockUtils.dateTimeOf(capitalist?.started_at) || "未知"}），本派单创建后未重启`,
       );
     }
     return "";
@@ -182,9 +185,22 @@ export class ProcCommand {
     }
   }
 
-  // 派单是否挂有未答问题：挂有表示等待用户答复，并非监工尚未轮到。
+  // 派单是否仍有问题等待用户答复或答复结论落地：此时不能按完成/失败上报收尾。
   private waitsForUser(root: string, id: string): boolean {
-    return InboxModel.of().openInboxAsks(root).some((q) => String(q.dispatch ?? "") === id);
+    return Boolean(AskHoldService.of().decisionForDispatch(root, id));
+  }
+
+  // 报告前的提问闸：问题未落地时，工作进程应结束回合，由退出回收把派单挂到答复上。
+  private reportAskGate(root: string, id: string): number | null {
+    const ask = AskHoldService.of().decisionForDispatch(root, id);
+    if (!ask) return null;
+    OutputUtils.write(
+      Lang.of().t(
+        `Cannot report yet: question ${ask.id} is still waiting for an answer. End this turn now and do not call report. The dispatch keeps its slot and resumes in the same session after the answer arrives.\n`,
+        `暂不能上报结束：问题 ${ask.id} 仍在等待答复。现在结束当前回合，不要调用 report；派单继续占用并发名额，答复到达后沿用同一会话继续执行。\n`,
+      ),
+    );
+    return 1;
   }
 
   // 打回的原因：就地打回时用刚读到的答复，否则读取派单 note；两者均无时如实说明未提供原因。
@@ -203,7 +219,7 @@ export class ProcCommand {
       Lang.of().t(
         'Usage: capitalist report <dispatch-id> --status done|failed --note "<what was done>" [--evidence "<deliverable and check results>"]' +
         ' [--added "<new user requirements>"] [--outcome "<ref>=done|not_mine|blocked;…"]',
-        '用法：capitalist report <派单id> --status done|failed --note "<做了什么>" [--evidence "<产出物与核对结果>"]' +
+        '用法：capitalist report <派单id> --status done|failed --note "<完成内容>" [--evidence "<产出物路径、验证方式与结果>"]' +
         ' [--added "<用户新增的需求>"] [--outcome "<编号>=done|not_mine|blocked;…"]',
       ),
     );
@@ -237,15 +253,15 @@ export class ProcCommand {
     return null;
   }
 
-  // “重启监工”类派单的证据闸：没有真实重启就不能算完成。格式已固定，逐行打印。
+  // “重启监工”类派单的证据闸：未实际重启不得结束。格式已固定，逐行打印。
 
   private reportRestartGap(root: string, id: string, gap: string): number {
-    OutputUtils.write(Lang.of().t(`Not accepted: ${gap}\n`, `不能算完成：${gap}\n`));
-    OutputUtils.write(Lang.of().t("This dispatch can only be closed after a real supervisor restart (new pid and start time).\n", "重启派单的合法完成方式只有一种：监工已重启（新 pid 与新启动时间）。\n"));
+    OutputUtils.write(Lang.of().t(`Not accepted: ${gap}\n`, `暂不能结束：${gap}\n`));
+    OutputUtils.write(Lang.of().t("This dispatch can only be closed after a real supervisor restart (new pid and start time).\n", "重启类派单只有在监工实际重启后才能结束（新 pid 与新启动时间）。\n"));
     OutputUtils.write(Lang.of().t("Workers must not restart the supervisor; it schedules them. Options:\n", "工作进程不得重启监工：监工负责调度工作进程。处理方式：\n"));
-    OutputUtils.write(Lang.of().t("  1) Start it externally (scripts\\restart-supervisor.bat or a scheduled task);\n", "  1) 由外部拉起（scripts\\restart-supervisor.bat 或计划任务）；\n"));
-    OutputUtils.write(Lang.of().t("  2) Or run capitalist reload to persist progress, then restart it externally;\n", "  2) 或先 capitalist reload 将进度落盘，再由外部重新启动；\n"));
-    OutputUtils.write(Lang.of().t(`  3) After the restart is confirmed, cancel it with capitalist cancel ${id} --note "<new pid / start time>".\n`, `  3) 确认已重启后，用 capitalist cancel ${id} --note "<新 pid / 重启时间>" 手动取消任务。\n`));
+    OutputUtils.write(Lang.of().t("  1) Start it externally (scripts\\restart-supervisor.bat or a scheduled task);\n", "  1) 由外部启动（scripts\\restart-supervisor.bat 或计划任务）；\n"));
+    OutputUtils.write(Lang.of().t("  2) Or run capitalist reload to persist progress, then restart it externally;\n", "  2) 或先执行 capitalist reload 保存进度，再由外部重新启动；\n"));
+    OutputUtils.write(Lang.of().t(`  3) After the restart is confirmed, cancel it with capitalist cancel ${id} --note "<new pid / start time>".\n`, `  3) 确认重启后，执行 capitalist cancel ${id} --note "<新 pid / 新启动时间>" 取消该派单。\n`));
     return 1;
   }
 
@@ -289,7 +305,7 @@ export class ProcCommand {
     }
     OutputUtils.write(Lang.of().t("Report one outcome per directive, then run capitalist report --outcome \"<ref>=done\":\n", "逐条回报结论后再执行 capitalist report --outcome \"<编号>=done\"：\n"));
     OutputUtils.write(Lang.of().t("For directives owned elsewhere, use not_mine and state the owner; for ones you cannot complete, use blocked and name the blocker.\n", "不属于本派单的要求填写 not_mine 并注明归属；无法执行的要求填写 blocked 并说明卡点。\n"));
-    OutputUtils.write(Lang.of().t("If one is hard to judge, register it with capitalist ask; the gate lets registered questions pass.\n", "难以判断的，用 capitalist ask 登记说明；收工闸对已登记的问题放行。\n"));
+    OutputUtils.write(Lang.of().t("If one is hard to judge, register it with capitalist ask and end the turn; an unanswered question blocks the final report.\n", "难以判断的，用 capitalist ask 登记后结束回合；问题未答复前不能上报结束。\n"));
     return 1;
   }
 
@@ -313,7 +329,7 @@ export class ProcCommand {
     });
     OutputUtils.write(Lang.of().t(`Supervisor is not running, so no verdict is possible. ${id} closed as-is.\n`, `监工未运行，无法裁决：${id} 已按现状结束。\n`));
     if (note) OutputUtils.write(Lang.of().t(`Note: ${note}\n`, `备注：${note}\n`));
-    OutputUtils.write(Lang.of().t("After the supervisor starts, `capitalist tasks` shows it accepted. If that is wrong, reopen it from the board.\n", "监工启动后 `capitalist tasks` 显示已验收；结论不符时由看板重新派单。\n"));
+    OutputUtils.write(Lang.of().t("After the supervisor starts, `capitalist tasks` shows it accepted. If that is wrong, reopen it from the board.\n", "监工启动后 `capitalist tasks` 会显示为已验收；若状态有误，可在看板重新打开该派单。\n"));
     return 0;
   }
 
@@ -420,14 +436,14 @@ export class ProcCommand {
   ): number {
     if (verdict === "accepted") {
       /*
-       * 验收也要给理由：等裁决期间监工对申报的答复只能随裁决交回（进程阻塞等待，不领指令），
+       * 验收也要给出理由：等待裁决期间，监工对申报的答复只能随裁决返回（进程阻塞等待，不领取指令），
        * 只写“已验收”会让工作进程读不到答复。
        */
       OutputUtils.write(Lang.of().t(`Accepted. Dispatch closed.\n${this.verdictReason(root, id)}\n`, `监工已验收，本派单已结。\n${this.verdictReason(root, id)}\n`));
       return 0;
     }
     if (verdict === "rejected") {
-      OutputUtils.write(Lang.of().t(`Report rejected. Do not re-dispatch; keep working in this process.\n${this.verdictReason(root, id)}\n`, `监工退回本报告：不要重派，在本进程继续修改。\n${this.verdictReason(root, id)}\n`));
+      OutputUtils.write(Lang.of().t(`Report rejected. Do not re-dispatch; keep working in this process.\n${this.verdictReason(root, id)}\n`, `监工退回本次报告：不要重派，在当前进程继续处理。\n${this.verdictReason(root, id)}\n`));
       return 1;
     }
     if (verdict === "escalated") {
@@ -436,23 +452,23 @@ export class ProcCommand {
       return 1;
     }
     if (verdict === "error") {
-      OutputUtils.write(Lang.of().t(`Error (not a rejection). Stop as recorded by the supervisor:\n${this.verdictReason(root, id)}\n`, `本派单出现异常（非打回），按监工记录停手：\n${this.verdictReason(root, id)}\n`));
-      OutputUtils.write(Lang.of().t("Once the blocker is clear, describe it with capitalist ask. Do not open a new dispatch.\n", "确认受阻原因后用 capitalist ask 说明，不要重开新派单。\n"));
+      OutputUtils.write(Lang.of().t(`Error (not a rejection). Stop as recorded by the supervisor:\n${this.verdictReason(root, id)}\n`, `本派单出现异常（非打回），按监工记录停止当前操作：\n${this.verdictReason(root, id)}\n`));
+      OutputUtils.write(Lang.of().t("Once the blocker is clear, describe it with capitalist ask. Do not open a new dispatch.\n", "确认受阻原因后，用 capitalist ask 说明，不要另开派单。\n"));
       return 0;
     }
     if (verdict === "suspended") {
       /*
        * 等待用户答复：监工已将问题挂给用户，本进程继续占用终端无意义。
-       * 退出后派单仍占一个并发名额，用户答复到达时监工会重开一单并继续执行。
+       * 退出后原派单保留并发名额，用户答复到达时在同一会话上继续执行。
        */
       OutputUtils.write(Lang.of().t(
-        "Waiting for the user's answer; this process stops here. The dispatch keeps its slot and resumes when the answer arrives.\n",
-        "等用户答复，本进程到此停下。派单继续占一个并发名额，答复到达后自动重开并继续执行。\n",
+        "Waiting for the user's answer; this process stops here. The dispatch keeps its slot and resumes in the same session when the answer arrives.\n",
+        "等待用户答复，本进程随后退出。派单继续占用并发名额，答复到达后沿用同一会话继续执行。\n",
       ));
       return 0;
     }
     OutputUtils.write(Lang.of().t("No verdict yet (the supervisor is busy). Do not re-report; keep working on what remains.\n", "裁决未出（监工正忙）。不要重复上报，继续完成剩余部分。\n"));
-    OutputUtils.write(Lang.of().t("Blocked: capitalist ask \"<what blocks it>\" and stop. Finished: wait for the verdict; do not redo the same work.\n", "确实受阻：capitalist ask \"<受阻原因>\" 后停止；确实完成：等待监工结论，不要重复修改同一处。\n"));
+    OutputUtils.write(Lang.of().t("Blocked: capitalist ask \"<what blocks it>\" and stop. Finished: wait for the verdict; do not redo the same work.\n", "受阻时执行 capitalist ask \"<受阻原因>\" 后停止；完成后等待监工结论，不要重复执行同一工作。\n"));
     return 1;
   }
 
@@ -499,6 +515,10 @@ export class ProcCommand {
 
     const selfWorkerId = process.env.CAPITALIST_WORKER_ID ?? "";
     if (selfWorkerId) FileLockModel.of().releaseAll(root, selfWorkerId);
+    if (status === DISPATCH_STATUS.done) {
+      const askGateCode = this.reportAskGate(root, id);
+      if (askGateCode !== null) return askGateCode;
+    }
     if (status !== DISPATCH_STATUS.done) return this.reportFailed(root, id, status, note);
 
     // 报“完成”不直接结束，先挂成待确认。
@@ -507,7 +527,7 @@ export class ProcCommand {
     const pendingCode = this.reportPendingGate(root, id);
     if (pendingCode !== null) return pendingCode;
 
-    // 先判断监工是否在线：不在线时自行结束，不空等。
+    // 先判断监工是否在线：不在线时直接结束，避免无意义等待。
     if (!SupervisorRecordModel.of().isSupervisorAlive(root)) return this.closeWithoutSupervisor(root, id, note);
 
     const sent = this.submitReport(root, id, note, evidence, added);
@@ -517,14 +537,14 @@ export class ProcCommand {
     }
     // 入队已在 submitReport 内完成，本命令只负责唤醒监工。
     await this.wakeSupervisor(root);
-    OutputUtils.write(Lang.of().t(`Reported ${id}; waiting for the supervisor's verdict (it reviews the report and evidence before closing).\n`, `已上报完成 ${id}，等监工裁决（监工审阅报告与证据后决定是否结束）\n`));
+    OutputUtils.write(Lang.of().t(`Reported ${id}; waiting for the supervisor's verdict (it reviews the report and evidence before closing).\n`, `已上报完成 ${id}，等待监工裁决（监工审阅报告与证据后决定是否结束）\n`));
     if (note) OutputUtils.write(Lang.of().t(`Note: ${note}\n`, `说明：${note}\n`));
     if (added) OutputUtils.write(Lang.of().t(`New requirement recorded; review follows it: ${added.slice(0, 200)}\n`, `已记录新增要求，监工按最新要求审阅本派单：${added.slice(0, 200)}\n`));
     OutputUtils.write(Lang.of().t("The dispatch stays in flight until the verdict. Do not start another one for the same work.\n", "派单在监工裁决前仍视为进行中：不要为同一工作另开派单。\n"));
 
     /*
-     * 等多久由宿主给命令留的时间决定：超时上限约 300s，留 240s 收尾。
-     * 宿主允许更长等待时可通过 `CAPITALIST_REPORT_WAIT_MS` 调整；上限压到 30 分钟，避免忘记结束的命令长时间占用终端。
+     * 等待时长由宿主为命令预留的时间决定：超时上限约 300s，保留 240s 收尾。
+     * 宿主允许更长等待时，可通过 `CAPITALIST_REPORT_WAIT_MS` 调整；上限为 30 分钟，避免未结束的命令长期占用终端。
      */
     const waitMs = Math.min(Number(process.env.CAPITALIST_REPORT_WAIT_MS) || 240_000, 30 * 60_000);
     return this.printVerdict(root, id, await this.awaitVerdict(root, id, waitMs));
@@ -567,7 +587,7 @@ export class ProcCommand {
       Lang.of().t(`Dispatch ${claimed.id} (${claimed.shard || "no shard"})\n`, `派单 ${claimed.id}（${claimed.shard || "不分片"}）\n`) +
       `${claimed.action}\n\n` +
       `${GroundingPromptService.of().buildGroundingBlock(claimed).join("\n")}\n\n` +
-      Lang.of().t(`When done: capitalist report ${claimed.id} done --note "<what was done>" --evidence "<deliverable / checks / result>"\n`, `完成后：capitalist report ${claimed.id} done --note "<做了什么>" --evidence "<产出物在哪里 / 核对了什么 / 结果>"\n`) +
+      Lang.of().t(`When done: capitalist report ${claimed.id} done --note "<what was done>" --evidence "<deliverable / checks / result>"\n`, `完成后：capitalist report ${claimed.id} done --note "<完成内容>" --evidence "<产出物路径、验证方式与结果>"\n`) +
       Lang.of().t(`Blocked: capitalist ask "<question>" or capitalist block <type> "<what blocks it>"\n`, `受阻：capitalist ask "<问题>" 或 capitalist block <类型> "<受阻原因>"\n`),
     );
     return 0;
@@ -633,7 +653,7 @@ export class ProcCommand {
         by: "user",
       });
     }
-    OutputUtils.write(Lang.of().t(`${lines.length} dispatch(es) woken; they join the queue from the next round.\n`, `已唤醒 ${lines.length} 个派单，随后按队列顺序参与调度。\n`));
+    OutputUtils.write(Lang.of().t(`${lines.length} dispatch(es) woken; they join the queue from the next round.\n`, `已唤醒 ${lines.length} 个派单，下一轮进入队列。\n`));
     for (const line of lines) OutputUtils.write(`  ${line}\n`);
     if (existsSync(runtimeLoc.pause(root))) {
       OutputUtils.write(Lang.of().t("Global pause is still in effect (.capitalist/runtime/pause.json); run capitalist resume before dispatching.\n", "全局暂停仍有效（.capitalist/runtime/pause.json），执行 capitalist resume 后才会派单。\n"));
@@ -648,6 +668,9 @@ export class ProcCommand {
    */
 
   cmdWorkers(p: Parsed): number {
+    // 带进程号时输出该进程的详情与动作时间线；详情实现在 RecordsCommand，本方法只做入口分流。
+    if (String(p.positional[0] ?? "").trim()) return RecordsCommand.of().cmdWorker(p);
+
     const root = CommandContext.of().rootOrDie(p);
     const rows = WorkersModel.of().listWorkers(root);
 
@@ -705,12 +728,12 @@ export class ProcCommand {
       Lang.of().t(`Worker ${r.id} (pid ${r.pid}) stopped${termNote}.\n`, `已中断工作进程 ${r.id}（pid ${r.pid}）${termNote}。\n`) +
       (r.dispatch
         ? requeue
-          ? Lang.of().t(`Dispatch ${r.dispatch} requeued; it restarts next round.\n`, `派单 ${r.dispatch} 已退回待派，下一轮重新启动。\n`)
+          ? Lang.of().t(`Dispatch ${r.dispatch} requeued; it restarts next round.\n`, `派单 ${r.dispatch} 已退回待派队列，下一轮重新启动。\n`)
           : Lang.of().t(`Dispatch ${r.dispatch} canceled by user.\n`, `派单 ${r.dispatch} 已取消（操作者：用户）。\n`)
-        : Lang.of().t("This worker had no open dispatch.\n", "工作进程没有进行中派单。\n")) +
+        : Lang.of().t("This worker had no open dispatch.\n", "该工作进程没有关联的未结派单。\n")) +
       (requeue
-        ? Lang.of().t("Effect: the dispatch is re-dispatched next round; the session continues on the same thread with history intact.\n", "后果：派单下一轮重派，沿用原会话续接，历史不丢失。\n")
-        : Lang.of().t("Effect: the dispatch stays canceled; the supervisor will not re-dispatch it unless the user asks to.\n", "后果：派单保持已取消，监工不会重派；需要重新运行时由用户明确要求重派。\n")),
+        ? Lang.of().t("Effect: the dispatch is re-dispatched next round; the session continues on the same thread with history intact.\n", "影响：派单下一轮重新派发，沿用原会话续接，会话历史保留。\n")
+        : Lang.of().t("Effect: the dispatch stays canceled; the supervisor will not re-dispatch it unless the user asks to.\n", "影响：派单保持已取消状态，监工不会自动重派；需要重新运行时，由用户明确要求重派。\n")),
     );
     return 0;
   }
@@ -746,8 +769,8 @@ export class ProcCommand {
       (r.worker
         ? Lang.of().t(`Worker ${r.worker} (pid ${r.pid}) ${r.killed ? "SIGTERM sent" : "already terminal or gone"}.\n`, `工作进程 ${r.worker}（pid ${r.pid}）${r.killed ? "已发送 SIGTERM" : "已处于终态或已不在"}。\n`)
         : Lang.of().t("It was still queued with no process and has been removed from the queue.\n", "派单还在排队，没有运行中的进程，已从队列撤下。\n")) +
-      Lang.of().t("Record: .capitalist/inbox/dispatch.jsonl now has it canceled (done_at / canceled_by / note), and directives aimed at it are no longer delivered (otherwise the dispatch would be set back to open); event dispatch_canceled written to .capitalist/ledger/events.jsonl.\n", "记录：.capitalist/inbox/dispatch.jsonl 中派单状态为 canceled（done_at / canceled_by / note），指向本派单的追加内容已标记不再投递（否则该派单会重新置为 open）；事件 dispatch_canceled 已写入 .capitalist/ledger/events.jsonl。\n") +
-      Lang.of().t("Effect: no re-dispatch. To reopen: capitalist update inbox/dispatch <id> status open.\n", "后果：监工不再重新派单；如需重开，请使用 capitalist update inbox/dispatch <id> status open。\n"),
+      Lang.of().t("Record: .capitalist/inbox/dispatch.jsonl now has it canceled (done_at / canceled_by / note), and directives aimed at it are no longer delivered (otherwise the dispatch would be set back to open); event dispatch_canceled written to .capitalist/ledger/events.jsonl.\n", "记录：.capitalist/inbox/dispatch.jsonl 已写入 canceled 状态及 done_at、canceled_by、note 字段；指向该派单的指令不再投递，避免派单被重新置为 open；事件 dispatch_canceled 已写入 .capitalist/ledger/events.jsonl。\n") +
+      Lang.of().t("Effect: no re-dispatch. To reopen: capitalist update inbox/dispatch <id> status open.\n", "影响：监工不再重新派单；如需重开，执行 capitalist update inbox/dispatch <id> status open。\n"),
     );
     return 0;
   }
@@ -778,11 +801,11 @@ export class ProcCommand {
         `已置顶 ${r.dispatch}（${where}）${r.already ? "（重复置顶，已刷新到队首）" : ""}：越过 ${r.ahead} 个排队中的派单。\n`,
       ) +
       (r.behind
-        ? Lang.of().t(`An immediate-run dispatch (${r.behind}) is running; this one waits at the front and starts when it finishes.\n`, `立即执行 ${r.behind} 正在运行，本派单按置顶排队；结束后按队列顺序派发。\n`)
+        ? Lang.of().t(`An immediate-run dispatch (${r.behind}) is running; this one waits at the front and starts when it finishes.\n`, `立即执行派单 ${r.behind} 正在运行，本派单在队首等待，待其结束后启动。\n`)
         : live < cap
-          ? Lang.of().t(`${live}/${cap} slots free; the process starts next round (within 5 s).\n`, `当前 ${live}/${cap} 个并发名额空闲，即将启动进程。\n`)
+          ? Lang.of().t(`${live}/${cap} slots free; the process starts next round (within 5 s).\n`, `当前 ${live}/${cap} 个并发名额空闲，工作进程将在下一轮启动（5 秒内）。\n`)
           : Lang.of().t(`${live}/${cap} slots busy: the supervisor suspends one running task to free a slot (shown as “yielded”); it resumes in order afterwards.\n`, `当前 ${live}/${cap} 个并发名额均已占用：监工将挂起一个运行中的任务以释放并发名额，挂起的任务显示“已让位”，结束后按原顺序恢复。\n`)) +
-      Lang.of().t("Record: urgent / promoted_at / promoted_by written to .capitalist/inbox/dispatch.jsonl; event dispatch_promoted recorded.\n", "记录：.capitalist/inbox/dispatch.jsonl 写 urgent / promoted_at / promoted_by，事件 dispatch_promoted 已写入。\n"),
+      Lang.of().t("Record: urgent / promoted_at / promoted_by written to .capitalist/inbox/dispatch.jsonl; event dispatch_promoted recorded.\n", "记录：.capitalist/inbox/dispatch.jsonl 已写入 urgent、promoted_at、promoted_by 字段，事件 dispatch_promoted 已记录。\n"),
     );
     return 0;
   }

@@ -1,5 +1,6 @@
-/** 按派单派生会话基名，决定工作进程续接哪条 AI 会话：每条派单对应一条会话——不同派单不共享上下文，
- *  同一派单的重开、追加与重派续接原会话。上下文占用超过窗口比例时换代；同一会话同时仅允许一个进程续接；
+/** 派生会话基名，决定工作进程续接哪条 AI 会话：有任务号的按任务号聚合，不同任务号相互隔离、不共享上下文，
+ *  同一任务的重开、追加与重派续接原会话；缺少任务号的历史派单按派单 id 独立派生。
+ *  换代判定统一见 LaneStateService（占用比例、闲置时间等门槛）；同一会话同时仅允许一个进程续接；
  *  action 指纹仅作记录、不参与换代判定。 */
 
 import {LaneStateService} from "./LaneStateService";
@@ -15,22 +16,15 @@ import {LedgerModel} from "../../model/record/LedgerModel";
 import {sessions} from "../../model/record/PathLayoutModel";
 import {Limits} from "../../model/guard/Limits";
 import {DispatchReadsModel, type Dispatch} from "../../model/record/DispatchReadsModel";
+import {laneBaseOfDispatch} from "../../domain/lane/laneBase";
 import type {WorkerRecord} from "../../model/record/WorkersModel";
 import type {WorkerSession} from "../../adapter/agent/ContractGateway";
 
 
 // 会话记录：一条会话一代，更换只改 `current`。
 
-// 本文件的阈值。调参仅在此处修改。
+// 会话 id 生成参数；换代阈值统一在 LaneStateService 的 LIMITS 维护。
 const LIMITS = Object.freeze({
-  // 上下文的更换会话阈值：占窗口的比例。
-  ctxRatio: 0.5,
-  // 无法获取窗口时的回退上限（常见窗口 300k，取一半）。
-  ctxFallbackLimit: 150_000,
-  // 占用未知时同一代最多续接几次，超过则换代。
-  ctxUnknownMaxResume: 2,
-  // 会话可复用的最长时间窗：距上次更新超过时间窗即换代，避免久置会话续接时重发大段历史。
-  ctxMaxAgeMs: 3600_000,
   // 生成唯一会话 id 时查重冲突的重试上限；UUID 重名概率极低，一旦冲突则抛出异常，不静默复用。
   idRetryMax: 5,
 });
@@ -51,10 +45,17 @@ export interface LaneState {
   ctx_window: number | null;
   // 上一次数值对应的模型名，用于校正占位窗口值。
   ctx_model?: string;
-  /** 当前代已续接次数；`ctx_used` 为 null 时按 {@link LIMITS.ctxUnknownMaxResume} 上限换代。 */
+  /** 当前代已续接次数；`ctx_used` 为 null 时由 {@link LaneStateService} 按未知占用续接上限换代。 */
   resumes?: number;
   // 上一次更新的时刻。
   at: string;
+  /**
+   * 上一次模型回复的时刻。
+   *
+   * 续接复用宿主侧前缀缓存，缓存有效期按最后一条模型回复计算。
+   * `at` 会在启动和占用写回时刷新，不能代表模型最后响应时间。
+   */
+  reply_at?: string;
   /**
    * 上一代的会话 id。
    *
@@ -88,30 +89,14 @@ export class SessionLaneService {
     return sessions.lane(root, base);
   }
 
-  // 会话基名的字符集归一化：仅保留小写字母、数字与连字符。
-  private slug(text: string): string {
-    return String(text ?? "")
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/-+/g, "-")
-      .replace(/^-|-$/g, "");
-  }
-
   /**
-   * 会话基名：一个任务一条会话。
+   * 会话基名：一个任务一条会话，派生规则统一在 {@link laneBaseOfDispatch}。
    *
-   * 主键取派单 id 的任务号：`4-1`、`4-2` 均为 `capitalist-4`。同一任务的重派与暂停恢复续接同一条会话，
-   * 上下文只在任务内流动，其他任务无法访问。
-   *
-   * 无任务号的派单（历史 `D-<随机串>`）按派单号单独新建一条会话：既不与其他任务共用，也不进行任务内续接。
-   * 不按分片或分类标签派生——同分片会跨任务，旧实现即如此将两个任务的上下文合并。
+   * `4-1`、`4-2` 均为 `capitalist-4`，同一任务的重派、暂停恢复与换代续接同一条会话，
+   * 上下文只在任务内流动；无任务号的历史派单按派单号单独派生，不与其他派单合并。
    */
   laneBaseId(dispatchId: string): string {
-    const raw = String(dispatchId ?? "").trim().replace(/^d-/i, "");
-    if (!raw) return "";
-    const taskNo = /^\d+/.exec(raw)?.[0] ?? "";
-    // 任务号仅含数字；无任务号时用派单号自身，截断仅防超长标识。
-    return `capitalist-${(taskNo || SessionLaneService.of().slug(raw)).slice(0, 24)}`;
+    return laneBaseOfDispatch(dispatchId);
   }
 
   // 扫描 `.capitalist/sessions` 下已登记映射，返回已占用的 current 集合。
@@ -224,7 +209,7 @@ export class SessionLaneService {
      * 达到上限、未知续接次数达上限、闲置过久、宿主会话缺失，任一成立才换代。
      * 占用判定读取会话文件的实时数值：`WorkersPhase` 的 `refreshLaneUsage` 每轮按日志增量刷新，不等进程退出。
      */
-    const tooFull = LaneStateService.of().laneTooFull(st);
+    const tooFull = LaneStateService.of().laneTooFull(st, root);
     const unknownSpent = LaneStateService.of().laneUnknownSpent(st);
     const stale = LaneStateService.of().laneStale(st);
     const missing = !LaneStateService.of().laneUsable(st);
@@ -268,7 +253,7 @@ export class SessionLaneService {
       from_gen: st.gen,
       to_gen: gen,
       ctx_used: st.ctx_used,
-      limit: LaneStateService.of().laneLimit(st),
+      limit: LaneStateService.of().laneLimit(st, root),
       why,
     });
     const next: LaneState = {
@@ -296,7 +281,7 @@ export class SessionLaneService {
   /**
    * 将该任务根下仍在用的派单会话整体切换到下一代；派单已清空归档的任务号不再参与，切换这类会话没有意义。
    * 用户新建会话时调用：任务卡不变，此后的续接一律经由新会话，不再携带旧上下文。
-   * 进行中进程仍持有旧会话；`recordLaneUsage` 只写当前代，旧代的数值不会覆盖新代。
+   * 运行中的进程仍持有旧会话；`recordLaneUsage` 只写当前代，旧代数值不会覆盖新代。
    */
   rotateAllLanes(root: string, why = "user_new_session"): number {
     const dir = SessionLaneService.of().sessionsDir(root);
@@ -341,7 +326,7 @@ export class SessionLaneService {
   recordLaneUsage(
     root: string,
     laneId: string,
-    figures: { context_used: number | null; context_window: number | null; context_model?: string },
+    figures: { context_used: number | null; context_window: number | null; context_model?: string; replied_at?: string },
   ): void {
     if (!laneId) return;
     const base = SessionLaneService.of().laneBaseOf(root, laneId);
@@ -349,12 +334,15 @@ export class SessionLaneService {
     if (!st) return;
     // 旧代的退出回调晚到，不覆盖新代数值。
     if (st.current !== laneId) return;
+    const now = new Date().toISOString();
     SessionLaneService.of().writeLane(root, {
       ...st,
       ctx_used: figures.context_used ?? st.ctx_used,
       ctx_window: figures.context_window ?? st.ctx_window,
       ctx_model: figures.context_model || st.ctx_model || "",
-      at: new Date().toISOString(),
+      at: now,
+      // 续接时限按最后一条模型回复计算：调用方从日志解析该时刻；旧日志或空日志无法解析时，使用本次写回时间。
+      reply_at: figures.replied_at || now,
     });
   }
 

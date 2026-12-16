@@ -11,7 +11,9 @@ const test = require("node:test");
 const assert = require("node:assert");
 const {mkdtempSync, mkdirSync, rmSync} = require("node:fs");
 const {tmpdir} = require("node:os");
-const {join} = require("node:path");
+const {join, resolve} = require("node:path");
+
+const PKG = resolve(__dirname, "..");
 
 const {GuardLedgerModel} = require("../dist/model/guard/GuardLedgerModel.js");
 const {GuardRequestsModel} = require("../dist/model/guard/GuardRequestsModel.js");
@@ -23,7 +25,7 @@ function tmpRoot() {
 }
 
 function add(root, paths, action = "write", kind = "outside") {
-  const id = GuardLedgerModel.of().newGuardId();
+  const id = GuardLedgerModel.of().newGuardId("185-2");
   GuardLedgerModel.of().appendRequest(root, {
     id,
     at: new Date().toISOString(),
@@ -39,6 +41,23 @@ function add(root, paths, action = "write", kind = "outside") {
   });
   return id;
 }
+
+test("申请编号：归属任务号-G-毫秒，无派单归 S0，脚本审核记 S", () => {
+  const scoped = GuardLedgerModel.of().newGuardId("185-2");
+  const loose = GuardLedgerModel.of().newGuardId("");
+  const script = GuardLedgerModel.of().newScriptId("185-2");
+  assert.match(scoped, /^185-G-\d+(?:-\d+)?$/, "越界与删除申请归所属派单的任务号");
+  assert.match(loose, /^S0-G-\d+(?:-\d+)?$/, "无派单的申请归 S0");
+  assert.match(script, /^185-S-\d+(?:-\d+)?$/, "脚本审核沿用独立段位 S");
+});
+
+test("申请号显示：新形态补 #，旧的临时串原样返回", async () => {
+  const {guardNo} = await import(join(PKG, "web", "src", "lib", "no.js"));
+  assert.strictEqual(guardNo("185-G-1797254000000"), "#185-G-1797254000000");
+  assert.strictEqual(guardNo("S0-G-1797254000000"), "#S0-G-1797254000000");
+  assert.strictEqual(guardNo("185-S-1797254000000"), "#185-S-1797254000000");
+  assert.strictEqual(guardNo("G-mxo716ksier"), "G-mxo716ksier", "历史编号不为临时串补 #");
+});
 
 test("指纹与路径顺序、重复无关", () => {
   const a = GuardLedgerModel.of().fingerprintOf("outside", "write", ["/tmp/a", "/tmp/b"]);

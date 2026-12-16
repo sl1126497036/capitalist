@@ -26,7 +26,7 @@ export const RECEIPTS = {
     reason: (id: string) => `面板指令 ${id}`,
     // 三种结果各一句：门闩已落盘是共同前提，差别只在这次冻结了什么。
     done: {
-      marked: (n: number) => `已暂停调度：${n} 条未结派单已置为暂停中；进行中进程下一轮停止，恢复后按原状态继续`,
+      marked: (n: number) => `已暂停调度：${n} 条未结派单已置为暂停中；运行中的进程将在下一轮停止，恢复后按原状态继续`,
       idle: "已暂停调度：当前无未结派单，之后新建的派单先以暂停态入列，恢复调度后才开始运行",
       again: "已在暂停调度，状态未变；新建派单仍先以暂停态入列",
     },
@@ -104,16 +104,17 @@ export const RECEIPTS = {
       noDispatch: (no: number) => `#${no} 无派单记录：确认编号后重试，或新开派单`,
       missingNo: "这条追加缺少编号：正文前写 #编号（如 #1）",
       writeFailed: "追加内容写入失败：.capitalist 不可写",
-      reopenFailed: "追加已写入，但重开派单失败（该派单已在执行，或取号锁被占用）。请稍后重试，追加内容不会丢失。",
-      // 批量记录落到已结束的目标派单，但解析层未给出重开授权：不擅自重开。
+      reopenFailed: (reason: string) =>
+        `追加未能重开派单（${reason}）：原派单状态未改动，追加内容仍保留在记录中。`,
+      // 目标派单已结束，且解析层未从用户原话中读出重新运行的意图：不擅自重开。
       batchSettled: (label: string) =>
-        `批量追加的目标派单${label ? ` ${label}` : ""}已结束，且本次未要求重新运行；未投递（需要重新运行时在要求里写明）`,
+        `目标派单${label ? ` ${label}` : ""}已结束，本次追加不触发重新运行；需要重新执行时在指令中说明，或用 redo 指定任务号`,
     },
     done: {
       reopened: (label: string) =>
         `已追加到派单${label ? ` ${label}` : ""}（原派单已终结，已开新派单，下一轮携带原上下文重新启动）`,
       live: (label: string, open: boolean) =>
-        `已追加到进行中派单${label ? ` ${label}` : ""}（${open ? "尚未启动，启动时带入" : "执行中的进程会在下一个动作间隙获取"}）` +
+        `已追加到进行中派单${label ? ` ${label}` : ""}（${open ? "尚未启动，启动时带入" : "运行中的进程会在下一个动作间隙获取"}）` +
         "；该进程收尾时用 --added 说明改动，复审按新规则验收",
     },
     log: {
@@ -142,14 +143,14 @@ export const RECEIPTS = {
     when: {
       now: "已立即执行：抢占槽位，运行中的派单退回队首",
       // 置顶失败：写明原因并说明当前按排队处理，避免立即执行标记静默消失。
-      nowFailed: (reason: string) => `立即执行未生效：${reason}（本派单已建，按排队优先处理）`,
+      nowFailed: (reason: string) => `立即执行未生效：${reason}（本派单已建，按普通队列调度）`,
       parent: (node: string, why: string) =>
         `已挂到父节点 ${node} 下（${why}）：父节点完成前不会启动，不占并行槽位`,
       after: (deps: string) => `已登记依赖 ${deps}：前置派单全部完成前不会启动，不占并行槽位`,
       slot: "本轮启动进程",
       // 调度暂停时建派单照常，只是不启动进程；答复要如实说“等恢复”，不能说已执行。
       paused: "调度暂停中：已入队，恢复调度后执行",
-      full: (busy: number, cap: number) => `当前 ${busy}/${cap} 个并行槽位已占用，待槽位释放后立即启动（已置于队首）`,
+      full: (busy: number, cap: number) => `当前 ${busy}/${cap} 个并行槽位已占用，槽位释放后按队列顺序启动`,
     },
     // `--now` 写在正文中间（不在指令开头或分类标签之后）：按正文保留，未按立即执行处理。
     nowMisplaced:
@@ -157,10 +158,10 @@ export const RECEIPTS = {
     // 已按立即执行处理，正文里另有一处未解析的标记：如实说明，不当作正文内容悄悄留下。
     nowExtra: "正文里另有一处“--now”未识别：本次只按一处立即执行，多余标记已作为正文保留",
     log: {
-      nowFailed: (reason: string) => `[监工] 立即执行标记未生效：${reason}（派单已创建，按排队优先处理）`,
+      nowFailed: (reason: string) => `[监工] 立即执行标记未生效：${reason}（派单已创建，按普通队列调度）`,
     },
     done: (label: string, head: string, when: string) =>
-      [`已插入队列优先执行 ${label}：${head}`, when].join(RECEIPT_JOIN.bit),
+      [`已入队 ${label}：${head}`, when].join(RECEIPT_JOIN.bit),
   },
 
   /** `diagnose` 与 `fix` 共用一套句式，动词由 {@link ADHOC_VERB} 选。 */
@@ -223,7 +224,9 @@ export const RECEIPTS = {
       live: (no: number, id: string) =>
         `#${no} 正在执行（派单 ${id}），不重开。改规则用 amend #${no} <内容>；放弃该派单用 cancel #${no}`,
       noSettled: (no: number) => `无可重开的 #${String(no).padStart(2, "0")}，该任务无已结束的派单。`,
-      reopenFailed: "重开未执行：原派单状态已变化或取号锁被占用。请稍后重试。原派单状态未改动。",
+      reopenBusy: "重开未执行：取号锁被占用，请稍后重试。原派单状态未改动。",
+      reopenFailed: (reason: string) =>
+        `重开未执行（${reason}）：原派单不处于可重开的状态，或取号过程被中断。原派单状态未改动。`,
     },
     done: (label: string, nextLabel: string) => `已重开 ${label}：新派单 ${nextLabel}，下一轮调度启动`,
   },
@@ -257,12 +260,12 @@ export const RECEIPTS = {
       bits.push(
         `并行 ${v.parallel}，进行中 ${v.inflight}，派单 ${v.rows} 条（完成 ${v.done}，失败 ${v.failed}），任务树 ${v.roots} 个根`,
       );
-      // 排空式停止与用户暂停分开写：前者指进行中进程仍在运行，不能说成“进程已停”。
+      // 排空式停止与用户暂停分开写：前者表示运行中的进程尚未停止，不能写成“进程已停”。
       bits.push(
         v.pause
           ? v.pause.drain
-            ? `停止中（${v.pause.reason || "等待进行中结束"}），不再派新派单`
-            : `调度暂停中（${v.pause.reason || "手动暂停"}），进行中进程已停，恢复后按原状态继续`
+            ? `停止中（${v.pause.reason || "等待运行中的派单结束"}），不再派发新派单`
+            : `调度暂停中（${v.pause.reason || "手动暂停"}），运行中的进程已停止，恢复后按原状态继续`
           : "派单未暂停",
       );
       if (v.asks) bits.push(`有 ${v.asks} 条待裁决问题（capitalist inbox）`);

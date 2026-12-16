@@ -16,7 +16,7 @@ import type {BoardCtx} from "../../service/board/BoardTypes";
 
 import {BODY_LIMIT, type BodyTier, type RouteDef} from "./RouteDef";
 
-import {handleAskDecisionRoute, handleAsksRoute} from "./routes/AsksApi";
+import {handleAskDecisionRoute, handleAskDismissRoute, handleAsksRoute} from "./routes/AsksApi";
 
 import {ChatApi, handleCapitalistChatRoute} from "./routes/ChatApi";
 
@@ -297,6 +297,7 @@ export class BoardHttp {
       handleGuardRoute,
       handleAsksRoute,
       handleAskDecisionRoute,
+      handleAskDismissRoute,
       handleOverviewRoute,
       handleStateRoute,
       handleMqRoute,

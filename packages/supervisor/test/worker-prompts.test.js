@@ -15,6 +15,7 @@ const {LIMITS, BLOCKER_MARKER} = require("../dist/service/worker/prompts/Blocker
 const {BlockerPromptService} = require("../dist/service/worker/prompts/BlockerPromptService.js");
 const {AcceptPromptService} = require("../dist/service/worker/prompts/AcceptPromptService.js");
 const {CloseOutPromptService} = require("../dist/service/worker/prompts/CloseOutPromptService.js");
+const {ClockUtils} = require("../dist/kernel/util/ClockUtils.js");
 const {GroundingPromptService} = require("../dist/service/worker/prompts/GroundingPromptService.js");
 const {BoundaryPromptService} = require("../dist/service/worker/prompts/BoundaryPromptService.js");
 const {HelpPromptService} = require("../dist/service/worker/prompts/HelpPromptService.js");
@@ -26,6 +27,14 @@ test("actionTail：取最靠前的标记，无标记返回空串", () => {
   const all = `${body}${ACTION_TAIL_MARKERS.join("x")}`;
   assert.equal(TailPromptService.of().actionTail(all), all.slice(body.length));
   assert.equal(TailPromptService.of().actionTail(body), "");
+});
+
+test("actionTail：识别当前插话标题与旧版间隔号标题", () => {
+  const current = "正文\n\n【用户插话，只对本次派单生效】\n- 新要求";
+  assert.equal(TailPromptService.of().actionTail(current), "\n\n【用户插话，只对本次派单生效】\n- 新要求");
+
+  const legacy = "正文\n\n【用户插话 · 只对本次派单生效】\n- 旧要求";
+  assert.equal(TailPromptService.of().actionTail(legacy), "\n\n【用户插话 · 只对本次派单生效】\n- 旧要求");
 });
 
 test("actionTail：标记互相包含时不误命中", () => {
@@ -94,8 +103,11 @@ test("buildGroundingBlock：标题可换，第五条固定；at 决定第 4 条�
 
   assert.equal(GroundingPromptService.of().buildGroundingBlock(null, "【三、动手前先核对现状】")[0], "【三、动手前先核对现状】");
 
-  const withAt = GroundingPromptService.of().buildGroundingBlock({at: "2026-11-06T00:00:00.000Z"});
-  assert.ok(withAt.some((l) => l.includes("2026-11-06T00:00:00.000Z")));
+  const at = "2026-11-06T00:00:00.000Z";
+  const withAt = GroundingPromptService.of().buildGroundingBlock({at});
+  /* 断言只出现本机时区文本，避免阅读者把 UTC ISO 字符串误读为本地时间。 */
+  assert.ok(withAt.some((l) => l.includes(ClockUtils.dateTimeOf(at))));
+  assert.ok(!withAt.some((l) => l.includes(at)));
   const without = GroundingPromptService.of().buildGroundingBlock({});
   assert.ok(without.some((l) => l.includes("在本派单创建之后被修改过")));
 });
@@ -108,6 +120,13 @@ test("buildBoundaryBlock：brief 路径按 id 取值，编号 1–6 连续", () 
     lines.filter((l) => /^  \d\./.test(l)).map((l) => /^  (\d)\./.exec(l)[1]),
     ["1", "2", "3", "4", "5", "6"],
   );
+});
+
+test("buildBoundaryBlock：任务记录按纯任务号匹配，不把派发序当前缀", () => {
+  const text = BoundaryPromptService.of().buildBoundaryBlock("1-1").join("\n");
+  assert.ok(text.includes("任务号是 1"));
+  assert.ok(text.includes("id 或 no 等于 1"));
+  assert.ok(!text.includes("`任务号-` 前缀"));
 });
 
 test("buildHelpBlock：带派单号的收尾说明", () => {

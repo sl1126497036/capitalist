@@ -157,6 +157,11 @@ export interface DirectiveScope {
   lineageOf?: (dispatchId: string) => string;
 }
 
+export const DIRECTIVE_SECTION_HEADER = "【用户插话，只对本次派单生效】";
+
+// 兼容旧版本写入的间隔号标题；展示剥离与续跑分段都需识别。
+const DIRECTIVE_SECTION_HEAD_RE = /^【用户插话\s*[，·]\s*只对本次派单生效】\s*$/;
+
 export class DirectivesModel {
   private static instance: DirectivesModel | null = null;
 
@@ -218,7 +223,34 @@ export class DirectivesModel {
       "（逐条处理，每条均须给出结论，收尾时用 capitalist report 的 --outcome 逐条回报：" +
       "本派单完成写 `<编号>=done`；判定不属于本派单写 `<编号>=not_mine` 并说明归属派单；" +
       "无法完成写 `<编号>=blocked` 并说明受阻原因。存在未给结论的条目时无法收工，届时将列出缺失编号。）";
-    return DirectivesModel.of().appendSection(action, "【用户插话，只对本次派单生效】", [hint, ...lines]);
+    return DirectivesModel.of().appendSection(action, DIRECTIVE_SECTION_HEADER, [hint, ...lines]);
+  }
+
+  /**
+   * 派单卡展示用正文：去掉随启动投递追加的插话段。
+   *
+   * `action` 落盘的是发给工作进程的完整投递快照，续跑时还要据此恢复插话；看板派单卡按派单创建时间展示，
+   * 不能把之后产生的插话显示成建单原文。插话另有独立消息气泡，未完结时也会进入验收面板。
+   * `spliceDirectives` 会把每条插话压成单行，段内没有空行；遇到空行即到达后续附件、记忆等系统追加段。
+   */
+  displayAction(action: string): string {
+    const kept: string[] = [];
+    let skipping = false;
+    for (const line of String(action ?? "").split(/\r?\n/)) {
+      if (DIRECTIVE_SECTION_HEAD_RE.test(line.trim())) {
+        skipping = true;
+        continue;
+      }
+      if (skipping) {
+        if (line.trim() === "") {
+          skipping = false;
+          kept.push(line);
+        }
+        continue;
+      }
+      kept.push(line);
+    }
+    return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
   /**

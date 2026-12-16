@@ -14,6 +14,7 @@ import {
   rootIndex as rootIndexLoc
 } from "../../../model/record/PathLayoutModel";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
+import {AskLifecycleService} from "../../loop/AskLifecycleService";
 import {GroupsModel} from "../../../model/record/GroupsModel";
 import {LedgerModel} from "../../../model/record/LedgerModel";
 import {DispatchWriteModel} from "../../../model/dispatch/DispatchWriteModel";
@@ -107,18 +108,8 @@ export class ClearByBucketService {
     // 先停止进程再移动记录：记录一旦移走，监工将无法再定位这批进程，只能留成孤儿进程。
     const stopped = ClearByBucketService.of().stopScopeWorkers(root, scope.workers);
     const r = ArchiveService.of().archiveScope(root, {dispatchIds: scope.dispatches, workerIds: scope.workers});
-    // 无法移动的派单就地结束，保证清空范围内的派单不会再被调度拉起。
-    const closed = ClearByBucketService.of().closeLeftovers(root, scope.dispatches);
-
-    // bucket=all 才整根重置任务记录；监工对话由“新会话”单独处理，此处不动。
-    let wiped: { dir: string; moved: number } | null = null;
-    if (bucket === "all") {
-      try {
-        wiped = ClearByBucketService.of().clearRuntimeLedger(root);
-      } catch {
-        wiped = null;
-      }
-    }
+    const {closed, asks} = ClearByBucketService.of().settleScope(root, bucket, scope.dispatches);
+    const wiped = ClearByBucketService.of().wipeRuntime(root, bucket);
 
     const label = bucket === "all" ? "全部" : TASK_BUCKET_WORD[bucket];
     const bits: string[] = [`已清空“${label}”${scope.keys.length} 个任务卡`];
@@ -127,6 +118,7 @@ export class ClearByBucketService {
       bits.push(`进程记录 ${r.workers} 个、派单 ${r.dispatches} 张移进归档目录`);
     }
     if (closed > 0) bits.push(`无法移动的派单 ${closed} 张已就地结束，不再执行`);
+    if (asks > 0) bits.push(`关闭待答问题 ${asks} 个`);
     if (wiped && wiped.moved > 0) bits.push(`任务记录 ${wiped.moved} 份一并归档`);
 
     return {
@@ -137,6 +129,7 @@ export class ClearByBucketService {
       dispatches: r.dispatches,
       stopped,
       closed,
+      asks,
       dir: r.dir,
       effective: bits.join("，"),
     };
@@ -180,6 +173,34 @@ export class ClearByBucketService {
   // 发 SIGTERM；返回 `term` 表示信号已送达，`gone` 表示进程已不在或 pid 不可用。
   private sendTerm(pid: number): "term" | "gone" {
     return ProcessStore.of().signal(pid, "SIGTERM") ? "term" : "gone";
+  }
+
+  /**
+   * 清空后的收尾处理：就地结束无法移动的派单，并关闭其下问题，返回两者数量。
+   * 派单归档后，问题答复已无投递对象；保留问题会导致界面反复弹出。
+   */
+  private settleScope(root: string, bucket: TaskBucket | "all", dispatchIds: readonly string[]): {
+    closed: number;
+    asks: number;
+  } {
+    const closed = ClearByBucketService.of().closeLeftovers(root, dispatchIds);
+    const asks = bucket === "all"
+      ? AskLifecycleService.of().closeAll(root, "看板清空：任务已清空")
+      : AskLifecycleService.of().closeScope(root, dispatchIds, "看板清空：派单已移进归档");
+    return {closed, asks};
+  }
+
+  /**
+   * 只有清空全部任务时才整根重置任务记录；监工对话由“新会话”单独处理，此处不涉及。
+   * 记录重置失败不影响已完成的清空。
+   */
+  private wipeRuntime(root: string, bucket: TaskBucket | "all"): { dir: string; moved: number } | null {
+    if (bucket !== "all") return null;
+    try {
+      return ClearByBucketService.of().clearRuntimeLedger(root);
+    } catch {
+      return null;
+    }
   }
 
   /**

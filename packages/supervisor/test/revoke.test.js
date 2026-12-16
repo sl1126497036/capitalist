@@ -59,7 +59,7 @@ test("revoke：未派单的指令直接结案，不再被循环执行", () => {
 
   const res = CommandRouterService.of().runCommand(root, {action: "revoke", id: rec.id});
   assert.equal(res.ok, true, String(res.detail || res.error || ""));
-  assert.equal(res.detail, "已撤回：这条指令还没有派单");
+  assert.match(res.detail, /不再派单/, "未派单撤回要明确告知不再派发");
 
   const row = rowsOf(root, rec.id)[0];
   assert.equal(row.consumed, true, "撤回即结案，循环不会再次读取");
@@ -108,14 +108,88 @@ test("revoke：控制类指令不可撤回", () => {
   assert.notEqual(row.consumed, true, "拒绝时不动指令状态");
 });
 
-test("revoke：没有指令的消息不可撤回", () => {
+test("revoke：完全未知的消息号不可撤回", () => {
   const root = sandbox();
-  // 消息刚发出、对话轮次仍在执行：此刻无任何指令，因此不存在可撤回的对象。
   assert.throws(
     () => CommandRouterService.of().runCommand(root, {action: "revoke", id: "S0-U2S-1796475900000"}),
-    (e) => e.code === "rule_rejected",
+    (e) => e.code === "rule_rejected" && /不存在或尚未保存/.test(e.message),
   );
-  assert.deepEqual(rowsOf(root, "S0-U2S-1796475900000"), [], "拒绝时不留记录");
+  assert.deepEqual(rowsOf(root, "S0-U2S-1796475900000"), [], "拒绝时不留指令记录");
+});
+
+test("revoke：对话轮次在途、尚未派生指令时可撤回，墓碑拦住后到指令", () => {
+  const root = sandbox();
+  const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+  const {ChatSettleService} = require("../dist/service/board/chat/ChatSettleService.js");
+  const msgId = "S0-U2S-1796475900600";
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {msg_id: msgId, text: "帮我重构整个模块", from: "user"});
+
+  const res = CommandRouterService.of().runCommand(root, {action: "revoke", id: msgId});
+  assert.equal(res.ok, true, String(res.detail || res.error || ""));
+  assert.equal(res.scope, "pending");
+  assert.match(res.detail, /不再派单/);
+
+  // 模型回复在撤回后才落指令：墓碑命中，直接结案，不建派单。
+  const late = DirectService.of().appendSupervisorDirective(root, {
+    text: "派单：重构模块", action: "dispatch", arg: "重构模块", via: "capitalist", msg_id: msgId,
+  }).rec;
+  const row = DirectService.of().listSupervisorDirectives(root).find((r) => r.id === late.id);
+  assert.equal(row.consumed, true);
+  assert.ok(row.revoked_at);
+  assert.equal(DispatchReadsModel.of().readDispatches(root).length, 0);
+
+  // 结算为 revoked，不产生“待处理问题”。
+  const settled = ChatSettleService.of().listUnhandled(root).filter((u) => u.msg_id === msgId);
+  assert.deepEqual(settled, []);
+});
+
+test("revoke：对话已结算为纯回答后不再可撤回", () => {
+  const root = sandbox();
+  const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+  const {ChatSettleService} = require("../dist/service/board/chat/ChatSettleService.js");
+  const msgId = "S0-U2S-1796475900700";
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {msg_id: msgId, text: "你好", from: "user"});
+  ChatSettleService.of().settleChat(root, {msg_id: msgId, verdict: "answered_only", text: "你好"});
+
+  assert.throws(
+    () => CommandRouterService.of().runCommand(root, {action: "revoke", id: msgId}),
+    (e) => e.code === "rule_rejected" && /已经处理完/.test(e.message),
+  );
+});
+
+test("revoke：消息投影按对话结算状态显示和移除入口", () => {
+  const root = sandbox();
+  const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+  const {ChatSettleService} = require("../dist/service/board/chat/ChatSettleService.js");
+  const msgId = "S0-U2S-1796475900800";
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {msg_id: msgId, text: "马上派个活", from: "user"});
+  const events = () => require("../dist/kernel/util/JsonFileUtils.js").JsonFileUtils.of()
+    .readJsonl(LedgerModel.of().eventsPath(root));
+
+  const inflight = [{id: msgId, role: "user", text: "马上派个活"}];
+  RevokedMessageService.of().apply(root, inflight, [], [], events());
+  assert.equal(inflight[0].revocable, true, "思考中的消息先给撤回入口");
+  assert.equal(inflight[0].revoke_scope, "pending");
+
+  ChatSettleService.of().settleChat(root, {msg_id: msgId, verdict: "answered_only", text: "马上派个活"});
+  const done = [{id: msgId, role: "user", text: "马上派个活"}];
+  RevokedMessageService.of().apply(root, done, [], [], events());
+  assert.equal(done[0].revocable, undefined, "结算为纯对话后入口移除");
+});
+
+test("revoke：撤回原文不进入最近用户消息上下文", () => {
+  const root = sandbox();
+  const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+  const {ReloadCompareService} = require("../dist/service/context/ReloadCompareService.js");
+  const msgId = "S0-U2S-1796475900900";
+  LedgerModel.of().recordEvent(root, "supervisor_chat_ask", {
+    msg_id: msgId, text: "撤回前的特殊需求 XYZ", from: "user",
+  });
+  CommandRouterService.of().runCommand(root, {action: "revoke", id: msgId});
+
+  const lines = ReloadCompareService.of().recentUserLines(root).join("\n");
+  assert.ok(!/XYZ/.test(lines), "撤回原文不得出现在上下文里");
+  assert.match(lines, /已撤回/, "保留不含正文的撤回标记");
 });
 
 test("revoke：派单收尾之后不可撤回", () => {
@@ -200,5 +274,5 @@ test("revoke：撤回是终态，气泡尾标改为已撤回且不再提供入�
   RevokedMessageService.of().apply(root, after, DirectService.of().listSupervisorDirectives(root), dispatches);
   assert.equal(after[0].revoked, true, "撤回后气泡尾标改为已撤回");
   assert.equal(after[0].status, "revoked");
-  assert.equal(after[0].revocable, undefined, "终态不再提供入口");
+  assert.notEqual(after[0].revocable, true, "终态不再提供入口");
 });

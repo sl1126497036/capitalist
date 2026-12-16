@@ -106,15 +106,17 @@ export function installRestartMask(store) {
   store.ctxMask = computed(() => Boolean(store.capitalist.value?.reload?.active) || store.restartMask.value);
 
   /*
-   * 阻塞蒙版：重载/重启与新建会话共用同一层，场景不同、说法不同。
-   * 文案由本层决定，模板只负责渲染，避免把场景判断写进模板。
+   * 阻塞蒙版：重载、重启和新建会话共用同一层，场景不同，提示文案也不同。
+   * 优先使用动作写入的 busyNote，缺省时由本层生成；模板只负责渲染，不判断场景。
    */
   store.busyMask = computed(() => {
-    if (store.globalBusy.value) return {title: t("加载中…"), note: t("正在新建会话，任务与产物不受影响。")};
+    if (store.globalBusy.value) {
+      return {title: t("加载中…"), note: store.busyNote.value || t("正在新建会话，任务与产物不受影响。")};
+    }
     if (!store.ctxMask.value) return null;
     return {
       title: t("重启中…"),
-      note: t("重启期间界面暂停，完成后自动恢复调度。如未恢复，请重新执行 capitalist supervise。"),
+      note: t("若重启失败，请重新执行 capitalist supervise。"),
     };
   });
   onUnmounted(() => clearTimeout(restartTimer));

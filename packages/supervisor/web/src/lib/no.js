@@ -100,6 +100,17 @@ export function isProcNo(no) {
 }
 
 /**
+ * 申请号显示：`185-G-1797254000000` -> `#185-G-1797254000000`。
+ *
+ * 只认新形态（`任务号-G|S-时间戳`，任务号段补零到两位）；旧的 `G-mxo716ksier` 这类临时串原样返回，
+ * 不补 `#`，处理规则与消息编号一致。
+ */
+export function guardNo(id) {
+  const bare = stripHash(id);
+  return /^[^-\s]+-[GS]-\d+(?:-\d+)?$/.test(bare) ? noLabel(bare) : String(id ?? "").trim();
+}
+
+/**
  * 消息编号里的方向段：`任务号-方向-时间戳` 的第二段，如 `S2W`。
  *
  * 方向段由发送方在落盘时写下，是收件人的第一手凭证。过程号（第二段固定为 `proc`）

@@ -1,4 +1,6 @@
-/** `dispatch`：立即创建一个 urgent 派单（`fillSlots` 当轮即派发）。shard 留空——临时派单单独占用一条并发线，不并入既有会话。
+/** `dispatch`：创建一条普通派单并入队，由 `fillSlots` 按依赖与并行槽位调度，不自带插队语义。
+ *  需要队首优先用 `queue`，需要腾槽立即执行用 `promote`（或建单时带 `--now`）。
+ *  shard 留空——临时派单单独占用一条并发线，不并入既有会话。
  *  顺序与原分支一致：暂停检查 → 去重 → 解析树字段 → 合并 → 取号 → 组装 → 落盘 → 插入/置顶 → 记事件 → 答复。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
@@ -361,7 +363,6 @@ export class DispatchAction {
         action: claim.actionText,
         source: "adhoc",
         attempt: 1,
-        urgent: true,
         // `atts` 在建单时固化，重派按此字段重建附件行。
         atts: claim.ownAtts,
         srcMsg: p.bound.msgId,
@@ -401,7 +402,6 @@ export class DispatchAction {
       attempt: 1,
       model: adhocModel ?? "",
       directives: claim.taken.length,
-      urgent: true,
       tag: p.tag,
       atts: claim.ownAtts,
       src_msg: p.bound.msgId,
@@ -451,8 +451,6 @@ export class DispatchAction {
       ]
         .filter(Boolean)
         .join(RECEIPT_JOIN.bit),
-      // urgent 标识插队单，回显前缀据此显示。
-      urgent: true,
       // dispatch 供执行答复卡查任务编号。
       dispatch: id,
     };

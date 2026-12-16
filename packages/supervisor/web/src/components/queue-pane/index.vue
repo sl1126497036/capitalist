@@ -18,7 +18,7 @@ import {get as apiGet, post as apiPost} from "../../api/client.js";
 import {numberQueue} from "../../lib/shortId.js";
 import {noLabel, bareNoLabel, stripHash} from "../../lib/no.js";
 // 结局词与状态条、详情面板共用 lib/status.js。
-import {endOf, settled} from "../../lib/status.js";
+import {askHoldWord, endOf, settled} from "../../lib/status.js";
 import {taskTitle} from "../../lib/taskTitle.js";
 // 单位与模型名的换算统一在 lib/usage.js。
 import {fmtCtx, modelOf, spendOf, totalUsageText} from "../../lib/usage.js";
@@ -36,6 +36,9 @@ const props = defineProps({
   // counts 为服务端全量聚合，不受筛选、搜索与折叠影响。
   counts: {type: Object, default: () => ({})},
   capitalist: {type: Object, default: () => ({})},
+  paused: {type: Boolean, default: false},
+  // 暂停/恢复后等待列表门状态追平的蒙版："pause" | "resume" | ""，由 store 状态机控制开关。
+  pauseSync: {type: String, default: ""},
   supervisorUnread: {type: Number, default: 0},
   collapsed: {type: Boolean, default: false},
   root: {type: String, default: ""},
@@ -99,6 +102,9 @@ function cell(t) {
    */
   const end = endOf(t);
   if (end.kind) return {tone: end.tone, kind: "word", text: end.word};
+  // 用户已提交答复时，后端还要完成结论判定和原派单恢复；这不是普通手动暂停。
+  const askHold = askHoldWord(t);
+  if (askHold) return {tone: "run", kind: "word", text: askHold};
   /*
    * 暂停先于动作词判定：调度暂停后进程不再推进，`doing` 只是暂停前最后一帧，
    * 据此显示会被误读为“还在汇报”，与右侧详情里的“暂停中”不一致。
@@ -114,7 +120,14 @@ function cell(t) {
   // 排队区分等待前置任务与普通排队；stuck_on 与 stuck_on_no 由后端下发，前端不读 after 字段、不自行推导。
   if (s === "queued" || s === "open") {
     const no = String(t?.stuck_on_no || "").trim();
-    if (no) return {tone: "warn", kind: "word", text: tr("等待 #{no}", {no: bareNoLabel(no)})};
+    if (no) {
+      // 多个前置时给出剩余总数：首个编号会随完成逐个前移，只显示编号会被误读为等待目标被改动。
+      const waitCount = Number(t?.stuck_wait_count ?? 0);
+      const text = waitCount > 1
+        ? tr("等待 #{no} 等 {n} 项", {no: bareNoLabel(no), n: waitCount})
+        : tr("等待 #{no}", {no: bareNoLabel(no)});
+      return {tone: "warn", kind: "word", text};
+    }
     const id = String(t?.stuck_on || "").trim();
     if (id) {
       // 阻塞点是组时附注第一个未完成的成员：组是概括，成员号只作细节。
@@ -137,9 +150,9 @@ function cell(t) {
     return {tone: "bad", kind: "word", text: tr("异常")};
   }
   if (s === "held") return {tone: "warn", kind: "word", text: tr("接管中")};
-  /*
+  /**
    * 没有派单记录的兜底：只说进程事实，不推断结局。
-      * 记录正常存在时上面已按结束码出词，不会走到兜底分支。
+   * 记录正常存在时上面已按结束码出词，不会走到兜底分支。
    */
   if (s === "done" || s === "finished") return {tone: "done", kind: "word", text: tr("已完成")};
   if (s === "exited") return {tone: "warn", kind: "word", text: tr("进程已退出")};
@@ -463,6 +476,16 @@ function canPromote(t) {
 // 只有暂停任务能唤醒：其余状态没有暂停标记，调用后端会按 409 拒绝。
 function canWake(t) {
   return String(t?.status || "") === "paused";
+}
+
+function wakeLabel() {
+  return props.paused ? t("单步执行") : t("唤醒");
+}
+
+function wakeTip() {
+  return props.paused
+    ? t("全局调度仍暂停，仅允许当前派单进入调度；结束后不自动启动后续派单")
+    : t("只解除该派单，转为待调度");
 }
 
 // 同一后端动作在排队行称“取消”、运行中行称“关闭”。

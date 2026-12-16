@@ -3,10 +3,6 @@
  * 监工取正在处理的动作、待执行指令与待答申报，不按时间推断。未命中枚举时由调用方回退到运行中/空闲。
  */
 
-/**
- * 工作进程当前动作。`report` 取自派单状态 `reported`，不来自日志事件。
- */
-
 // 本模块的可变状态。模块外不可见。
 const state = {
   /**
@@ -19,6 +15,7 @@ const state = {
 };
 
 
+// `report` 取自派单状态 `reported`，不来自日志事件。
 export type WorkerDoing = "report" | "test" | "build" | "command" | "reply" | "waiting";
 
 
@@ -110,7 +107,7 @@ export class ActivityService {
     return (ActivityService.instance ??= new ActivityService());
   }
 
-  // 仅识别常见测试与构建入口；无法识别时归入 `command`，不推断更具体的动作。
+  // 仅覆盖常见测试入口。
   isTestCommand(command: string): boolean {
     const c = String(command || "");
     return TEST_COMMAND.test(c);

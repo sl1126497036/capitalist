@@ -1,7 +1,8 @@
 /**
  * 上下文窗口预设（300k / 600k / 1M）。
  *
- * 监工与各工作进程各存一份，按作用域隔离；刚写入的值在服务端返回前先用作分母，
+ * 监工、全局默认与各任务各存一份，按作用域隔离；任务设置由后端按任务号归并，
+ * 换代或重派后的新工作进程继续沿用。刚写入的值在服务端返回前先用作分母，
  * 避免蒙版关闭后指标回到旧预设。模型窗口不支持所选预设时后端返回 409，原因直接
  * 显示在弹层内，不另开提示通道。
  */
@@ -11,7 +12,7 @@ import {get as apiGet, post as apiPost} from "../../api/client.js";
 export function useCtxWindow(props, {emit}) {
   const ctxPick = reactive({
     open: false,
-    // 作用域：supervisor 是监工，其余为工作进程 id。
+    // 作用域：supervisor 是监工；工作进程传自身 id，由后端归并到所属任务。
     scope: "supervisor",
     window: 600000,
     presets: [300000, 600000, 1000000],
@@ -22,7 +23,7 @@ export function useCtxWindow(props, {emit}) {
     applying: false,
   });
 
-  // 当前会话的窗口作用域：工作进程按 id 各存一份；没有 worker 记录（尚未派发）时使用默认预设。
+  // 当前会话的窗口作用域：传当前工作进程 id，后端按任务号归并；没有 worker 记录（尚未派发）时使用默认预设。
   function threadScope() {
     return String(props.thread?.worker || "") || "default";
   }

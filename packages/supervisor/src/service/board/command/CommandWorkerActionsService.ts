@@ -190,7 +190,7 @@ export class CommandWorkerActionsService {
     }
     const done = RECEIPTS.pause.done;
     const msg = o.phase === "marked"
-      ? [done.marked(o.marked), "不再派发新的派单，进行中进程停止；恢复调度后按原状态继续"]
+      ? [done.marked(o.marked), "不再派发新的派单，运行中的进程停止；恢复调度后按原状态继续"]
       : o.phase === "idle"
         ? [done.idle, "派单与任务树照常，恢复调度后由下一轮启动"]
         : [done.again, "恢复调度后按原状态继续"];

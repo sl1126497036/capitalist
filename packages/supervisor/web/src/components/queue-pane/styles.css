@@ -1,4 +1,5 @@
 .queue {
+  position: relative;
   flex: 0 0 var(--w-left);
   width: var(--w-left);
 
@@ -9,6 +10,38 @@
   padding: var(--s12);
   border-right: 1px solid var(--line-3);
   min-height: 0;
+}
+
+/* 暂停/恢复后等待列表状态追平的局部蒙版：覆盖整个左栏，同步通常在一次刷新内结束。 */
+.syncmask {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s8);
+  background: color-mix(in srgb, var(--pop-bg) 72%, transparent);
+  color: var(--t4);
+  font-size: var(--f-tiny);
+  pointer-events: auto;
+}
+
+.syncspin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--accent-2);
+  animation: busyspin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syncspin {
+    animation: none;
+    border-top-color: var(--accent-2);
+  }
 }
 
 .qhead {

@@ -2,6 +2,7 @@
  *  单点读写保留在 `TakeoverModel` 与 `DispatchModel`，此处仅负责串联执行顺序。 */
 
 import {DispatchTreeRules} from "../../model/rules/DispatchTreeRules";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {ACTOR, DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
@@ -9,6 +10,7 @@ import {PreemptModel} from "../../model/dispatch/PreemptModel";
 import {TakeoverModel, type TakeoverItem} from "../../model/dispatch/TakeoverModel";
 import {WORKER_STATUS, WorkersModel, type WorkerRecord} from "../../model/record/WorkersModel";
 import {DispatchReadsModel, Dispatch} from "../../model/record/DispatchReadsModel";
+import {InboxModel} from "../../model/dispatch/InboxModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
 import {WorkerProcessService} from "../worker/WorkerProcessService";
 import {DirectivesService} from "./DirectivesService";
@@ -123,13 +125,29 @@ export class TakeoverService {
       ? TakeoverService.of().stopWorkerForCancel(root, worker, reason)
       : {killed: false, pid: 0};
 
-    /*
-     * 指向这条派单、尚未被消费的追加内容一并作废。
-     *
-     * 若保留这些内容，下一轮调度会判定“目标已收尾、追加未投递”，将刚取消的派单重新置为 open 以补投递，
-     * 用户会看到派单取消后自行恢复执行。
-     */
+    // 指向该派单、尚未被消费的追加内容一并作废。保留下来，下一轮调度会判定“目标已收尾、追加未投递”，
+    // 把刚取消的派单重新置为 open 以补投递，用户会看到取消后自行恢复执行。
+
     DirectivesService.of().dropDirectivesFor(root, String(d.id), reason || "已取消，追加内容不再投递");
+
+    // 同一重试链上已完成或已取消的旧派单可能残留未答问题（旧版本曾允许 ask 后 report 被裁决通过）。
+    // 只清理终态尝试，不碰仍可能被失败重试使用的 failed 行；用户取消当前派单后，这条链不再等待答复。
+    const chainKey = PrerequisitesRules.of().lineageOf(done.lineage ? done : d);
+    const askScopeIds = new Set<string>([String(done.id)]);
+    for (const x of DispatchReadsModel.of().readDispatches(root)) {
+      const sameChain = PrerequisitesRules.of().lineageOf(x) === chainKey;
+      const settled = x.status === DISPATCH_STATUS.done || x.status === DISPATCH_STATUS.canceled;
+      if (sameChain && settled) askScopeIds.add(String(x.id));
+    }
+
+    // 问题与未落地答复一并作废：派单终结后监工仍可能补出问句（消息在取消前入队），
+    // 用户答复又会沿“答复后恢复执行”重开一张派单。问题关掉、答复作废，该回路才彻底断开。
+    let asks = 0;
+    let answers = 0;
+    for (const dispatchId of askScopeIds) {
+      asks += InboxModel.of().closeAsks(root, {dispatch: dispatchId}, reason || "派单已取消");
+      answers += InboxModel.of().dropAnswersFor(root, dispatchId, reason || "派单已取消");
+    }
 
     const held = TakeoverService.of().freezeIdleShard(root, d.shard, reason, opts.by ?? ACTOR.user);
 
@@ -141,6 +159,8 @@ export class TakeoverService {
       killed,
       reason: reason || "已取消",
       by: opts.by ?? ACTOR.user,
+      asks_closed: asks,
+      answers_dropped: answers,
     });
 
     return {

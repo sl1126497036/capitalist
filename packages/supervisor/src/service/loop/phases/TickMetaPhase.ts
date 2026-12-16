@@ -4,6 +4,7 @@
 
 import {LedgerModel} from "../../../model/record/LedgerModel";
 import {PauseModel, PauseFile} from "../../../model/record/PauseModel";
+import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {PauseService} from "../PauseService";
 import {InboxService} from "../InboxService";
 import {LoopWorkerTerminateService} from "../worker/LoopWorkerTerminateService";
@@ -43,7 +44,14 @@ export class TickMetaPhase {
   pauseRun(root: string, rec: PauseFile, out: (s: string) => void): void {
     // 排空式停止仅阻止新派单：停止进程或设置暂停标记会将“等待进行中的派单完成”变成“立即中断”。
     if (rec.drain) return;
-    LoopWorkerTerminateService.of().stopLiveWorkers(root, out);
+    const gateAt = rec.at || "";
+    const released = new Set(
+      DispatchReadsModel.of()
+        .readDispatches(root)
+        .filter((d) => PauseModel.of().releasedForGate(d, gateAt))
+        .map((d) => String(d.id)),
+    );
+    LoopWorkerTerminateService.of().stopLiveWorkers(root, out, undefined, released);
     const marks = PauseModel.of().pauseLiveDispatches(root, String(rec.by ?? "supervisor"), rec.reason || "调度暂停", {
       since: rec.at || undefined,
     });

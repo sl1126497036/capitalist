@@ -7,6 +7,7 @@ import {OutputUtils} from "../../../kernel/util/OutputUtils";
 import {FoldService} from "../../../service/context/FoldService";
 import {LIMITS as HISTORY_LIMITS, HistoryQueryService} from "../../../service/context/HistoryQueryService";
 import {type FoldIndexRow, type FoldItem, type FoldRecord} from "../../../model/record/FoldModel";
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 
 
@@ -33,7 +34,9 @@ export class HistoryCommand {
 
   private fmtAt(at: string): string {
     const s = String(at ?? "");
-    return s.length >= 16 ? `${s.slice(0, 16).replace("T", " ")}` : s;
+    // 分钟精度：先转本机时区再截断，直接截 ISO 会得到 UTC 钟点。
+    const text = ClockUtils.dateTimeOf(s);
+    return text ? text.slice(0, 16) : s;
   }
 
   private listLine(row: FoldIndexRow): string {
@@ -45,7 +48,7 @@ export class HistoryCommand {
 
   private detailLines(rec: FoldRecord): string[] {
     const lines = [
-      `${rec.lane} 第 ${rec.gen} 代（${rec.cause}，${rec.at}）`,
+      `${rec.lane} 第 ${rec.gen} 代（${rec.cause}，${ClockUtils.dateTimeOf(rec.at)}）`,
       `条目 ${rec.items.length} 条，${rec.metrics.chars} 字${rec.truncated ? "，已截断" : ""}`,
       "",
     ];

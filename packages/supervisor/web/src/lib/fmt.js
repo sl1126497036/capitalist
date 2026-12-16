@@ -28,6 +28,15 @@ export function hhmm(iso) {
   return d.toLocaleTimeString(locale(), {hour12: false, hour: "2-digit", minute: "2-digit"});
 }
 
+// 日期（`2026-12-15`）：按本机时区取，直接截 ISO 会得到 UTC 日期，本地凌晨会显示成前一天。
+export function day(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+
 // 秒 -> 12:34 / 1:02:03，用于进程行右侧时长（等宽数字）。
 export function dur(sec) {
   const n = Math.max(0, Math.floor(Number(sec) || 0));
@@ -102,11 +111,8 @@ export function mqKindLabel(kind) {
   return k ? t(MQ_KIND_ZH[k] || k) : "";
 }
 
-// 指令动作 -> 中文名。dispatch 依据事件的 urgent 字段区分“插队派单”与“已派单”，不二次推断。
-export function cmdLabel(action, urgent) {
-  if (String(action || "") === "dispatch") {
-    return urgent === true ? t("插队派单") : t("已派单");
-  }
+// 指令动作 -> 中文名。插队语义由 queue / promote 动作表达，普通 dispatch 统一显示“已派单”。
+export function cmdLabel(action) {
   return t(CMD_ZH[String(action || "")] || "其他指令");
 }
 

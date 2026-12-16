@@ -13,6 +13,7 @@ import {ThreadNoService} from "../../usage/ThreadNoService";
 import type {ThreadKind, ThreadMessage, ThreadRole} from "../message/MessageSnapshotService";
 import {SourcesService} from "../message/SourcesService";
 import {ThreadStateService} from "./ThreadStateService";
+import {RELAY_PREFIX} from "../../context/TermsService";
 
 
 // 事件尾读上限：只读最近 2MB，历史消息由会话记录负责。
@@ -112,7 +113,14 @@ export class ThreadFlowService {
     const hit = body
       ? baseMessages.find((m) => {
         if (!near(m)) return false;
-        if (m.kind === "say" && m.role === "supervisor") return TextUtils.bodyKey(m.text) === TextUtils.bodyKey(`amend ${body}`);
+        if (m.kind === "say" && m.role === "supervisor") {
+          /*
+           * 追加气泡的正文就是追加原文。监工发送给工作进程时会添加转告前缀，旧记录使用
+           * `amend <正文>` 格式；三种形态对应同一次追加，补充说明据此并入气泡。
+           */
+          const said = TextUtils.bodyKey(m.text);
+          return said === TextUtils.bodyKey(body) || said === TextUtils.bodyKey(`${RELAY_PREFIX}${body}`) || said === TextUtils.bodyKey(`amend ${body}`);
+        }
         if (m.kind === "verdict") {
           const vt = String(m.text ?? "");
           const bodyClean = TextUtils.bodyKey(body.replace(/^\s*#\s*\d{1,4}\s*/, ""));

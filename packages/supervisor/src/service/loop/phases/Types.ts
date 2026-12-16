@@ -62,7 +62,7 @@ export interface TickRuntime {
   stall: StallState;
   standby: boolean;
   doneAnnounced: boolean;
-  // 上一轮仍在进行的派单 id：由有到无时判断这批是自然做完，还是被取消、被清空。
+  // 上一轮仍在运行的派单 id：集合从非空变为空时，据此判断这批派单是正常完成，还是被取消或清空。
   prevLive: string[];
   // 收尾复核与结束总结共用同一把锁：同一批任务仅执行一次。
   wrapUpRunning: boolean;

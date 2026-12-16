@@ -4,6 +4,7 @@ import {
   ArrowUpOutlined,
   EnterOutlined,
   FolderOpenOutlined,
+  IssuesCloseOutlined,
   LeftOutlined,
   SendOutlined,
   ThunderboltOutlined,
@@ -40,6 +41,8 @@ const props = defineProps({
   held: {type: Boolean, default: false},
   // 派单正在等待用户答复：输入区不可用，避免答复被普通消息覆盖。
   waiting: {type: Boolean, default: false},
+  // 用户已答复，监工正在判定并恢复原派单。
+  answering: {type: Boolean, default: false},
   // 'capitalist' | 'worker'。
   mode: {type: String, default: "capitalist"},
   // 引用条：{ref, text} | null。
@@ -51,8 +54,8 @@ const props = defineProps({
   // 服务端下发的派单模型；空串表示宿主默认。
   nextModel: {type: String, default: ""},
   hostDefault: {type: String, default: ""},
-  // 收尾复核发现缺口时是否自动补派一轮。
-  autoGap: {type: Boolean, default: false},
+  // 自动补派模式：{mode: 'off' | 'limited' | 'unlimited', rounds, max}，max 由服务端下发。
+  autoGap: {type: Object, default: () => ({mode: "off", rounds: 0, max: 0})},
   // 监工介入开关。
   intervention: {type: Boolean, default: false},
   // 预览请求，原样转交附件区。
@@ -106,7 +109,23 @@ const {
   pickNext,
   closeNext
 } = useNextModel(props, {emit});
-const {autoOn, autoBusy, autoTitle, toggleAuto} = useAutoGap(props, {emit});
+const {
+  gapOpen,
+  gapPos,
+  gapBtnEl,
+  gapBoxEl,
+  gapInputEl,
+  gapValue,
+  gapDraft,
+  gapBusy,
+  gapLabel,
+  gapMax,
+  toggleGap,
+  focusGapInput,
+  closeGap,
+  onGapInput,
+  pickGap
+} = useAutoGap(props, {emit});
 const {dragging, onDragEnter, onDragOver, onDragLeave, onPaste, onDrop} = useDragPaste({
   draft,
   attRef,
@@ -131,12 +150,13 @@ watch(draft, () => {
 /* pointerdown 捕获阶段按下即关闭弹层，排除弹层自身与触发按钮，避免点击后又被 click 重新打开。
    技能弹层由 SkillPicker 自行处理，不在此列。 */
 function closePops(e) {
-  if (!nextOpen.value && !pickOpen.value) return;
+  if (!nextOpen.value && !pickOpen.value && !gapOpen.value) return;
   const t0 = e.target;
   if (!(t0 instanceof Element)) return;
   if (t0.closest(".pickbox") || t0.closest(".pickbtn")) return;
   closeNext();
   closePick();
+  closeGap();
 }
 
 // 附件路径按一行一个拼进正文，供工作进程按路径读取。
@@ -204,6 +224,7 @@ function openSupervisor() {
 
 const placeholder = computed(() => {
   if (props.readonly) return tr("没有可发送的进程：先在左栏选择");
+  if (props.answering) return tr("答复已收到，正在恢复执行…");
   if (props.waiting) return tr("该派单正在等待答复：请在上方提交答复，提交后自动继续");
   if (!isSupervisor.value) {
     const st = String(props.thread?.status || "");

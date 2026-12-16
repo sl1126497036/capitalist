@@ -1,19 +1,21 @@
 /** 提问期间的挂起：暂停被提问的任务以等待答复，答复到达后恢复调度。
  *
  *  挂起有两层，代价不同：
- *  - 同一任务：不写入任何状态，仅依靠调度判定“该任务存在未答问题”便不再创建新派单。用户答复后，
- *    记录中无残留标记，下一轮自然恢复。第一层覆盖多数场景，也无需清理。
+ *  - 同一任务：运行中不写暂停标记，仅依靠调度判定“该任务存在未答问题”便不再创建新派单；
+ *    工作进程结束回合后，再把原派单写成 ask 挂起并保留名额，答复后原地唤醒。
  *  - 其他任务：监工判定答复会影响其他任务时，使用 `pause-tasks` 显式暂停。这类暂停必须记录：
  *    暂停的派单须能被答复解除，因此将 `paused_reason` 设为 `asked:<问题 id>`，答复时按前缀逐条恢复。
  *
  *  两层均不涉及 `pause.json`：那是调度暂停，会停止整个循环，与“等待答复”并不相同。
  */
 
-import {InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
+import {INBOX_STATUS, InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
+import {AskAnswerRules} from "../../domain/ask/AskAnswerRules";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
-import {DispatchStatusModel} from "../../model/record/DispatchStatusModel";
+import {DISPATCH_STATUS, DispatchStatusModel} from "../../model/record/DispatchStatusModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {TasksModel} from "../../model/record/TasksModel";
+import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
 import {PauseService} from "./PauseService";
 
 
@@ -61,11 +63,18 @@ export class AskHoldService {
    */
   blockedTaskNos(root: string): Set<number> {
     const nos = new Set<number>();
-    const asks = InboxModel.of().openInboxAsks(root);
-    if (asks.length === 0) return nos;
+    const rows = InboxModel.of().readInbox(root).rows;
+    const asks = rows.filter((q) => q.type === "ask" && q.status === INBOX_STATUS.open);
+    /*
+     * 已作答、结论尚未落地的答复也挂起该任务：结论出来之前放开，派单会被重新拉起，
+     * 答复会进入一个本不该存在的进程。
+     */
+    const waiting = new Set(AskAnswerRules.of().pendingOf(rows).map((a) => a.qid));
+    if (asks.length === 0 && waiting.size === 0) return nos;
     const open = new Set(asks.map((q) => String(q.id)));
-    for (const q of asks) {
-      const own = AskHoldService.of().taskNoOf(q.dispatch);
+    const asksById = new Map(rows.filter((r) => r.type === "ask").map((r) => [String(r.id), r]));
+    for (const id of [...open, ...waiting]) {
+      const own = AskHoldService.of().taskNoOf(asksById.get(id)?.dispatch);
       if (own > 0) nos.add(own);
     }
     for (const d of DispatchReadsModel.of().readDispatches(root)) {
@@ -79,10 +88,106 @@ export class AskHoldService {
   }
 
   /**
+   * 派单当前尚未落地的提问：包括待用户回答的问题，以及用户已回答但结论仍在判定中的问题。
+   * 从后向前取最新一条，追问期间以新问题为准。
+   */
+  decisionForDispatch(root: string, dispatchId: unknown): InboxRecord | undefined {
+    const id = String(dispatchId ?? "");
+    if (!id) return undefined;
+    const rows = InboxModel.of().readInbox(root).rows;
+    const pending = new Set(AskAnswerRules.of().pendingOf(rows).map((answer) => answer.qid));
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const q = rows[i] as InboxRecord;
+      if (q.type !== "ask" || String(q.dispatch ?? "") !== id) continue;
+      if (q.status === INBOX_STATUS.open || pending.has(String(q.id))) return q;
+    }
+    return undefined;
+  }
+
+  /** 是否进入人工等待链路。旧问题没有受理方字段时按用户问题处理。 */
+  isUserRoutedAsk(ask: InboxRecord | undefined): boolean {
+    return Boolean(ask) && String(ask?.to ?? "user") === "user";
+  }
+
+  /**
+   * 看板使用的提问状态：等待用户输入，或用户已答复但结论尚未落地。
+   * 同一派单同时存在多条记录时，判定中的状态优先，避免界面短暂回跳成“暂停中”。
+   */
+  boardStatesByDispatch(root: string): Map<string, "waiting" | "answering"> {
+    const rows = InboxModel.of().readInbox(root).rows;
+    const asksById = new Map(
+      rows.filter((row) => row.type === "ask").map((row) => [String(row.id), row as InboxRecord]),
+    );
+    const out = new Map<string, "waiting" | "answering">();
+    const mark = (ask: InboxRecord | undefined, state: "waiting" | "answering"): void => {
+      if (!ask || !this.isUserRoutedAsk(ask)) return;
+      const dispatch = String(ask.dispatch ?? "");
+      if (!dispatch) return;
+      if (state === "answering" || !out.has(dispatch)) out.set(dispatch, state);
+    };
+
+    // 答复写入时问题会先变成 answered，因此判定中状态不能只扫描 open 问题。
+    for (const answer of AskAnswerRules.of().pendingOf(rows)) {
+      mark(asksById.get(String(answer.qid)), "answering");
+    }
+    for (const ask of asksById.values()) {
+      if (ask.status === INBOX_STATUS.open) mark(ask, "waiting");
+    }
+    return out;
+  }
+
+  /**
+   * 工作进程按 ask 结束回合后，把原派单就地挂到问题上：状态退回排队但保留并发名额，
+   * 不记失败、不换派单号。答复到达后由同一派单、同一会话拉起。
+   */
+  hibernateAfterAskExit(root: string, dispatchId: string, expectedAskId: string): string {
+    const id = String(dispatchId ?? "");
+    const askId = String(expectedAskId ?? "");
+    if (!id || !askId) return "";
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === id);
+    if (!d || String(d.status ?? "") !== DISPATCH_STATUS.claimed || DispatchReadsModel.of().dispatchPaused(d)) return "";
+    const ask = AskHoldService.of().decisionForDispatch(root, id);
+    if (!ask || String(ask.id) !== askId || !AskHoldService.of().isUserRoutedAsk(ask)) return "";
+    return AskHoldService.of().holdWaitingDispatch(root, id, askId) ? askId : "";
+  }
+
+  /**
+   * 将已退出、等待用户答复的派单写成 ask 挂起。允许 claimed 与 open：前者是进程刚退出，
+   * 后者可能已在答复判定期间解除过旧问题标记，随后结论转为继续追问。
+   */
+  holdWaitingDispatch(root: string, dispatchId: string, askId: string): boolean {
+    const id = String(dispatchId ?? "");
+    const qid = String(askId ?? "");
+    if (!id || !qid) return false;
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === id);
+    if (!d || DispatchReadsModel.of().dispatchPaused(d)) return false;
+    const status = String(d.status ?? "");
+    if (status !== DISPATCH_STATUS.claimed && status !== DISPATCH_STATUS.open) return false;
+
+    PauseService.of().pauseDispatches(root, [id], {
+      by: "supervisor",
+      reason: `${ASK_PAUSE_PREFIX}${qid}`,
+      holdSlot: true,
+      reserveSlot: true,
+      stopWorkers: false,
+      scope: "ask",
+      note: "等待用户答复；答复后沿用原会话继续",
+    });
+    const taskNo = AskHoldService.of().taskNoOf(id);
+    LedgerModel.of().recordEvent(root, "tasks_held_by_ask", {
+      ask: qid,
+      tasks: taskNo > 0 ? [taskNo] : [],
+      dispatches: [id],
+      hibernated: true,
+    });
+    return true;
+  }
+
+  /**
    * 按问题暂停一组任务：保留并发名额，不停止进程。
    *
-   * 被提问的派单本身不添加标记。这条派单可能正在运行（进程中持有该问题的上下文），也可能已上报待裁决；
-   * 前者若标记为暂停，状态将改回 `open`，进程退出时视为“无进程认领”并记为一次失败。
+   * 被提问的派单在运行中不由此处添加标记，避免把存活进程的 claimed 状态提前改回 open；
+   * 它正常结束回合后由退出回收调用 holdWaitingDispatch 挂起。已上报待裁决的派单也不在这里拦截。
    *
    * @param except 不参与挂起的派单，通常是被提问的派单。
    */
@@ -115,14 +220,26 @@ export class AskHoldService {
     return {tasks, marked: ids, skipped};
   }
 
-  /** 答复后解除本问题添加的暂停标记：仅处理 `asked:<本问题>` 的派单，用户手动暂停不受影响。 */
-  release(root: string, askId: string): string[] {
+  /** 解除本问题添加的暂停标记：仅处理 `asked:<本问题>` 的派单，用户手动暂停不受影响。
+   *  `why` 是唤醒原因；答复时使用默认值，关闭问题时由调用方传入关闭原因。 */
+  release(
+    root: string,
+    askId: string,
+    why = `答复 问${askId}`,
+    opts: {silentOwnWake?: boolean} = {},
+  ): string[] {
     const prefix = `${ASK_PAUSE_PREFIX}${askId}`;
+    const ask = InboxModel.of().readInbox(root).rows.find((r) => r.type === "ask" && String(r.id) === askId);
+    const ownDispatch = String(ask?.dispatch ?? "");
     const ids = DispatchReadsModel.of()
       .readDispatches(root)
       .filter((d) => String(d.paused_reason ?? "") === prefix)
       .map((d) => String(d.id));
-    for (const id of ids) PauseService.of().wakeDispatch(root, id, `答复 问${askId}`);
+    for (const id of ids) {
+      // 答复续接时，被提问派单的休眠/唤醒是内部状态迁移，不写“消息唤醒”事件，避免看板出现一次退出重开。
+      if (opts.silentOwnWake && id === ownDispatch) DispatchWriteModel.of().wakeDispatch(root, id);
+      else PauseService.of().wakeDispatch(root, id, why);
+    }
     if (ids.length > 0) LedgerModel.of().recordEvent(root, "tasks_released_by_ask", {ask: askId, dispatches: ids});
     return ids;
   }

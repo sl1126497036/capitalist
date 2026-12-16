@@ -1,6 +1,7 @@
-/** 越界与删除的申请记录（`.capitalist/guard/requests.jsonl`）：只追加、不改写已有行。
- *  四类事件 request / reason / decision / used，状态由事件顺序推出而不是字段。
- *  批准按「动作 + 路径集合」绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。 */
+/** 越界、删除与脚本审核的申请记录（`.capitalist/guard/requests.jsonl`）：只追加、不改写已有行。
+ *  四类事件 request / reason / decision / used，状态由事件顺序推出，而非字段。
+ *  批准按「动作 + 路径集合」绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
+ *  脚本审核按「文件 + 行 + 形状 + 内容哈希」绑定：文件改动后，原批复失效。 */
 import {GuardLedgerModel} from "./GuardLedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {guard as guardLoc} from "../record/PathLayoutModel";
@@ -8,14 +9,56 @@ import type {ActionKind} from "../../kernel/Types";
 import {LocalGuardRules} from "../rules/LocalGuardRules";
 
 
-// 申请类型：允许范围外的操作，或任意删除。
+// 申请类型：允许范围外的操作、任意删除，或脚本里目标不可解析的破坏性动作。
 export const GUARD_KIND = Object.freeze({
   outside: "outside",
   delete: "delete",
+  script: "script",
 } as const);
 
 
 export type GuardKind = (typeof GUARD_KIND)[keyof typeof GUARD_KIND];
+
+
+/**
+ * 脚本审核的一处命中：定位、形状与判定对象。
+ *
+ * 形状用于绑定批复；`expr` 是命中的表达式（截取 160 字），`why` 是不可解析的原因（≤100 字）。
+ */
+export interface ScriptHitRef {
+  line: number;
+  shape: string;
+  expr: string;
+  target: string;
+  why: string;
+}
+
+
+/**
+ * 脚本审核的载荷：只带定位与判定对象，不含整份脚本。
+ * 载荷在入队时由判定层生成，无需工作进程补理由：静态判定已写明无法确认的对象。
+ * 同一文件的命中合并进一条载荷，最多 3 处。
+ */
+export interface ScriptPayload {
+  // 脚本路径（相对命令的解析基准）。
+  file: string;
+  // 文件内容哈希：文件改动一个字节后，原批复失效。
+  hash: string;
+  // 命中的位置与形状，最多 3 处。
+  hits: ScriptHitRef[];
+  // 是否允许“本文件本形状”批复。策略关闭后只放行本次。
+  allow_file: boolean;
+}
+
+
+// 批复的作用域：仅限本次，或本文件本形状有效直到内容改动。
+export const GUARD_SCOPE = Object.freeze({
+  once: "once",
+  file: "file",
+} as const);
+
+
+export type GuardScope = (typeof GUARD_SCOPE)[keyof typeof GUARD_SCOPE];
 
 
 // 裁决结果。`escalate` 表示监工无法判断，转给用户。
@@ -53,20 +96,24 @@ export interface GuardRequest {
   paths: string[];
   worker: string;
   dispatch: string;
-  // 工作进程补充的理由；未补充时为空串。
+  // 工作进程补充的理由；未补充时为空串。脚本审核的说明在 `script` 里。
   reason: string;
   status: GuardStatus;
-  // 批准是否已被使用。一次批准只使用一次。
+  // 批准是否已被使用。一次批准只使用一次；“本文件本形状”批复按内容哈希失效，不因使用次数作废。
   used: boolean;
   // 裁决说明。
   why: string;
-  // 拒绝时给出的替代做法。
+  // 拒绝时给出的替代做法。脚本审核拒绝时写固定理由枚举。
   alternative: string;
   // 裁决方与时间。
   by: "supervisor" | "user" | "";
   decidedTs: number;
   // 转用户裁决时登记的问题 id，用户裁决后关闭对应问题。
   ask: string;
+  // 脚本审核的载荷；其余类型为 null。
+  script: ScriptPayload | null;
+  // 批复作用域；尚未裁决时为空串。
+  scope: GuardScope | "";
 }
 
 
@@ -83,6 +130,7 @@ type Row =
   paths: string[];
   worker: string;
   dispatch: string;
+  script?: ScriptPayload;
 }
   | { type: "reason"; id: string; at_ts: number; reason: string; paths?: string[] }
   | {
@@ -94,6 +142,7 @@ type Row =
   why: string;
   alternative: string;
   ask?: string;
+  scope?: GuardScope;
 }
   | { type: "used"; id: string; at_ts: number };
 
@@ -120,8 +169,8 @@ export class GuardRequestsModel {
           id,
           at: String(raw.at ?? ""),
           atTs: Number(raw.at_ts ?? 0),
-          kind: raw.kind === GUARD_KIND.delete ? GUARD_KIND.delete : GUARD_KIND.outside,
-          action: raw.action === GUARD_KIND.delete || raw.action === "write" ? raw.action : "read",
+          kind: raw.kind === GUARD_KIND.delete || raw.kind === GUARD_KIND.script ? raw.kind : GUARD_KIND.outside,
+          action: GuardRequestsModel.of().actionOf(raw.action),
           tool: String(raw.tool ?? ""),
           command: String(raw.command ?? ""),
           paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
@@ -135,6 +184,8 @@ export class GuardRequestsModel {
           by: "",
           decidedTs: 0,
           ask: "",
+          script: GuardRequestsModel.of().payloadOf(raw.script),
+          scope: "",
         });
         continue;
       }
@@ -158,6 +209,7 @@ export class GuardRequestsModel {
         rec.why = String(raw.why ?? "");
         rec.alternative = String(raw.alternative ?? "");
         rec.decidedTs = Number(raw.at_ts ?? 0);
+        rec.scope = raw.scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : raw.scope === GUARD_SCOPE.once ? GUARD_SCOPE.once : "";
         if (raw.ask) rec.ask = String(raw.ask);
         continue;
       }
@@ -166,19 +218,60 @@ export class GuardRequestsModel {
     return [...out.values()];
   }
 
+  // 动作类型的折叠：脚本审核记 `command`，非法值与缺失值按读取处理。
+  private actionOf(raw: unknown): ActionKind {
+    return raw === "delete" || raw === "write" || raw === "command" ? raw : "read";
+  }
+
+  // 脚本载荷的折叠。字段缺失或类型不符时按无载荷处理，不完整的记录不进入审核。
+  private payloadOf(raw: unknown): ScriptPayload | null {
+    if (!raw || typeof raw !== "object") return null;
+    const s = raw as Partial<ScriptPayload>;
+    if (typeof s.file !== "string" || !s.file) return null;
+    const hits = Array.isArray(s.hits) ? s.hits.map((x) => GuardRequestsModel.of().hitRefOf(x)).filter((x): x is ScriptHitRef => x !== null) : [];
+    if (hits.length === 0) return null;
+    return {
+      file: s.file,
+      hash: String(s.hash ?? ""),
+      hits,
+      allow_file: s.allow_file === true,
+    };
+  }
+
+  // 单处命中的折叠。行号非数值时丢弃该处，其余字段正常保留。
+  private hitRefOf(raw: unknown): ScriptHitRef | null {
+    if (!raw || typeof raw !== "object") return null;
+    const h = raw as Partial<ScriptHitRef>;
+    if (!Number.isFinite(Number(h.line))) return null;
+    return {
+      line: Number(h.line),
+      shape: String(h.shape ?? ""),
+      expr: String(h.expr ?? ""),
+      target: String(h.target ?? ""),
+      why: String(h.why ?? ""),
+    };
+  }
+
   // 仍在等待裁决的申请。
   openGuardRequests(root: string): GuardRequest[] {
     return GuardRequestsModel.of().readGuardRequests(root).filter((r) => r.status === GUARD_STATUS.open);
   }
 
-  // 已提交理由、可以裁决的申请。
+  // 已提交理由、可以裁决的申请。脚本审核的载荷在入队时已生成，无需工作进程补理由。
   reasonedGuardRequests(root: string): GuardRequest[] {
-    return GuardRequestsModel.of().openGuardRequests(root).filter((r) => r.reason.trim() !== "");
+    return GuardRequestsModel.of().openGuardRequests(root).filter(
+      (r) => r.kind === GUARD_KIND.script || r.reason.trim() !== "",
+    );
+  }
+
+  // 脚本审核的申请，按写入顺序。用于计算每任务预算与合并窗口。
+  scriptRequests(root: string): GuardRequest[] {
+    return GuardRequestsModel.of().readGuardRequests(root).filter((r) => r.kind === GUARD_KIND.script);
   }
 
   // 同指纹且仍在等待的申请，用于避免同一动作重复入队。
   findOpenByFingerprint(root: string, fp: string): GuardRequest | null {
-    // 指纹不进记录，按记录实时计算，避免记录字段与判定规则漂移。
+    // 指纹不写入记录，按记录实时计算，避免记录字段与判定规则漂移。
     for (const rec of GuardRequestsModel.of().readGuardRequests(root)) {
       if (rec.status !== GUARD_STATUS.open) continue;
       if (GuardLedgerModel.of().fingerprintOf(rec.kind, rec.action, rec.paths) === fp) return rec;
@@ -187,14 +280,14 @@ export class GuardRequestsModel {
   }
 
   /**
-   * 同一问题反复出现时的追加提示。第 1 次不提示，第 3 次要求登记后再停手。
+   * 同一问题反复出现时的追加提示。第 1 次不提示，第 3 次要求登记后停止操作。
    *
-   * 拦截文案共用同一份：越界、删除、红线三类拦截均要在同一时刻升级到“停手等裁决”。
+   * 拦截文案共用同一份：越界、删除、红线三类拦截均在同一时刻升级为停止操作并等待裁决。
    */
   escalation(nth: number): string {
     if (nth <= 1) return "";
     if (nth === 2) return "\n\n（同一问题第 2 次：更换做法，不要重试同一条命令。）";
-    return '\n\n（同一问题第 3 次：停手，先 capitalist ask "<为什么反复失败>" 登记，等待监工裁决。）';
+    return '\n\n（同一问题第 3 次：停止当前操作，先执行 capitalist ask "<为什么反复失败>" 登记，等待监工裁决。）';
   }
 
   /**
@@ -212,6 +305,33 @@ export class GuardRequestsModel {
     for (const rec of GuardRequestsModel.of().readGuardRequests(root)) {
       if (rec.status !== GUARD_STATUS.allowed || rec.used) continue;
       if (GuardLedgerModel.of().fingerprintOf(rec.kind, rec.action, rec.paths) === fp) return rec;
+    }
+    return null;
+  }
+
+  /**
+   * 脚本审核的批复是否覆盖该命中。
+   * 绑定条件是「文件 + 形状 + 表达式 + 内容哈希」：文件改动一个字节后，哈希不同，原批复不再命中；
+   * 行号不参与绑定，插行导致的行号平移不影响已批复的写法。
+   * 一条批复覆盖其载荷里列出的全部命中。“本文件本形状”批复不因使用次数作废，只按内容失效；
+   * 本次放行由调用方使用后标记。
+   */
+  approvedScriptFor(root: string, hit: {file: string; line: number; shape: string; hash: string; expr: string}): GuardRequest | null {
+    const file = LocalGuardRules.of().normLocal(hit.file, root);
+    for (const rec of GuardRequestsModel.of().readGuardRequests(root)) {
+      if (rec.kind !== GUARD_KIND.script || rec.status !== GUARD_STATUS.allowed) continue;
+      const payload = rec.script;
+      if (!payload) continue;
+      // 本次放行使用一次即作废；本文件本形状只核对内容是否与批复时一致。
+      if (rec.used && rec.scope !== GUARD_SCOPE.file) continue;
+      if (LocalGuardRules.of().normLocal(payload.file, root) !== file) continue;
+      if (payload.hash !== hit.hash) continue;
+      /**
+       * 只核对形状与表达式：批复针对该写法，行号平移不影响；
+       * 同文件里同形状但写法不同的另一处，不能沿用该批复放行。
+       */
+      if (!payload.hits.some((x) => x.shape === hit.shape && x.expr === hit.expr)) continue;
+      return rec;
     }
     return null;
   }

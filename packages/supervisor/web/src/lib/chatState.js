@@ -4,7 +4,7 @@
  * 只接收数据并返回数据，不碰 DOM、不发请求；`endOf` 与活动文案由调用方传入或取自 lib。
  */
 
-import {actorNote, endOf} from "./status.js";
+import {actorNote, askHoldWord, endOf} from "./status.js";
 import {supervisorActivityText, workerDoingText} from "./doing.js";
 
 // 上层压成一行的思考占位文案不进入消息流。
@@ -45,6 +45,10 @@ export function stateRowBase(ctx) {
     tr
   } = ctx;
   if (live.tone === "bad") return {text: live.text, bad: true, warn: false, dots: false};
+  const askHold = askHoldWord(thread);
+  if (!supervisor && askHold) {
+    return {text: askHold, bad: false, warn: false, run: true, dots: true};
+  }
   // 重载期间服务端 activity.kind 为 compacting，气泡文案走 doing.js 的同一张表，不单独维护状态机。
   const act = supervisor ? capActivity || null : null;
   const kind = String(act?.kind || "");

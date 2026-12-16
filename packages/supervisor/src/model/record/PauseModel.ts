@@ -125,7 +125,12 @@ export class PauseModel {
     at: string,
     by: string,
     reason: string,
-    opts: { holdSlot?: boolean; scope?: PauseScope | undefined } = {},
+    opts: {
+      holdSlot?: boolean;
+      reserveSlot?: boolean;
+      scope?: PauseScope | undefined;
+      note?: string | undefined;
+    } = {},
   ): Dispatch {
     const origin = PauseModel.of().pauseOriginOf(root, cur);
     const next: Dispatch = {
@@ -136,10 +141,10 @@ export class PauseModel {
       paused_scope: opts.scope ?? "all",
       paused_from: origin,
     };
-    if (opts.holdSlot && origin === "running") next.slot_held = true;
+    if (opts.reserveSlot === true || (opts.holdSlot && origin === "running")) next.slot_held = true;
     if (String(cur.status ?? "") === DISPATCH_STATUS.claimed) {
       next.status = DISPATCH_STATUS.open;
-      next.note = "调度暂停：进程已停止，恢复后继续执行";
+      next.note = opts.note ?? "调度暂停：进程已停止，恢复后继续执行";
     }
     return next;
   }
@@ -167,12 +172,15 @@ export class PauseModel {
       since?: string | undefined;
       only?: readonly string[] | null;
       holdSlot?: boolean;
+      reserveSlot?: boolean;
       scope?: PauseScope | undefined;
+      note?: string | undefined;
     } = {},
   ): PauseMarks {
     const at = new Date().toISOString();
     const only = opts.only ? new Set(opts.only) : null;
     const holdSlot = opts.holdSlot === true;
+    const reserveSlot = opts.reserveSlot === true;
     const scope = opts.scope ?? "all";
     const origins: Record<PauseOrigin, number> = {running: 0, retry: 0, queued: 0, review: 0};
     let marked = 0;
@@ -183,7 +191,12 @@ export class PauseModel {
         if (!PAUSABLE_STATUS.has(String(cur.status ?? "")) || DispatchReadsModel.of().dispatchPaused(cur)) continue;
         // 同毫秒按“暂停之后唤醒”处理：wakeDispatch 只在已暂停的派单上调用，后者必然在后。
         if (opts.since && String(cur.wake_at ?? "") >= opts.since) continue;
-        const next = PauseModel.of().markPausedRow(root, cur, at, by, reason, {holdSlot, scope});
+        const next = PauseModel.of().markPausedRow(root, cur, at, by, reason, {
+          holdSlot,
+          reserveSlot,
+          scope,
+          ...(opts.note ? {note: opts.note} : {}),
+        });
         rows[i] = next;
         origins[next.paused_from ?? "queued"] += 1;
         marked += 1;
@@ -357,5 +370,16 @@ export class PauseModel {
       }
     }
     return {ok: false, error: TextUtils.errText(lastErr)};
+  }
+
+  /**
+   * 全局暂停期间，用户是否已显式放行该派单。
+   *
+   * 唤醒会清除暂停字段并写入 `wake_at`。该时间不早于当前门闩时，调度器只允许这一条继续启动；
+   * 新一轮全局暂停会写入更晚的 `pause.at`，旧放行自动失效。
+   */
+  releasedForGate(d: Dispatch, gateAt?: string | null): boolean {
+    if (!gateAt || d.paused_at) return false;
+    return Boolean(d.wake_at && d.wake_at >= gateAt);
   }
 }

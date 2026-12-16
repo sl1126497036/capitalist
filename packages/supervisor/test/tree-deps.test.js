@@ -24,6 +24,12 @@ test("没有前置：可直接执行", () => {
   assert.strictEqual(DependencyRules.of().firstBlocker(rows[0], rows), "");
 });
 
+test("派生链身份：lineage 为空串时回退到派单 id", () => {
+  const rules = PrerequisitesRules.of();
+  assert.strictEqual(rules.lineageOf({id: "D-1", lineage: ""}), "D-1");
+  assert.strictEqual(rules.lineageOf({id: "D-2", lineage: "D-1"}), "D-1");
+});
+
 test("派单前置未完成：与原有判定一致", () => {
   const rows = [d("1-1", "claimed"), d("2-1", "open", {parent: "1-1"})];
   assert.deepStrictEqual(DependencyRules.of().pendingOf(rows[1], rows), PrerequisitesRules.of().pendingPrerequisites(rows[1], rows));

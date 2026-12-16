@@ -50,12 +50,22 @@ export class LoopQueriesService {
    */
   hasPendingWork(root: string, state: TaskState): boolean {
     if (LoopQueriesService.of().hasLiveWork(root)) return true;
+    if (LoopQueriesService.of().hasFailureRecovery(root)) return true;
 
     // 待裁决问题与阻塞均需用户回复，归入待处理状态。
     if (InboxService.of().openAsks(root).length > 0) return true;
     if ((Array.isArray(state.blockers) ? state.blockers.length : 0) > 0) return true;
 
     return false;
+  }
+
+  /**
+   * 失败裁决和退避补派仍在进行时，不能把任务根视为空闲。
+   * RetryService 反向依赖本服务，这里在方法内加载以断开模块初始化环。
+   */
+  hasFailureRecovery(root: string): boolean {
+    const {RetryService} = require("./phases/scheduling/RetryService") as typeof import("./phases/scheduling/RetryService");
+    return RetryService.of().hasPendingRecovery(root);
   }
 
   // 暂停标记只在未了结的派单上有意义：已了结的派单即使带标记也不应拦截调度。

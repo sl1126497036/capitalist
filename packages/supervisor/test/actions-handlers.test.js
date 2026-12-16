@@ -105,7 +105,7 @@ test("pause：空档期也写入暂停标记；有未结派单时冻结并计数
   assert.deepEqual(PauseAction.of().run(ctxOf(root, "pause", "")), {
     ok: true,
     reason: "",
-    detail: "已暂停调度：1 张未结派单已置为暂停中；进行中进程下一轮停止，恢复后按原状态继续",
+    detail: "已暂停调度：1 条未结派单已置为暂停中；运行中的进程将在下一轮停止，恢复后按原状态继续",
   });
 });
 
@@ -224,6 +224,27 @@ test("cancel：缺编号 / 找不到派单两条拒绝，成功取消并带 disp
   assert.equal(String(row.by), "user", "DO: cancel 记为用户取消");
 });
 
+test("cancel：同一重试链旧派单残留的待确认问题一并关闭", () => {
+  const {CancelAction} = handlers("CancelAction");
+  const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
+  const root = sandbox();
+
+  seed(root, {id: "1-2", lineage: "1-1", status: "done"});
+  seed(root, {id: "1-3", lineage: "1-1", status: "open"});
+  InboxModel.of().appendAsk(root, {question: "旧尝试等待指令", dispatch: "1-2", by: "worker", to: "user"});
+  InboxModel.of().appendAsk(root, {question: "本次取消的问题", dispatch: "1-3", by: "worker", to: "user"});
+
+  const result = CancelAction.of().run(ctxOf(root, "cancel", "#1"));
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(rows(root).find((d) => d.id === "1-3").status, "canceled");
+  assert.deepEqual(InboxModel.of().openInboxAsks(root), []);
+
+  const canceledEvent = JsonFileUtils.of()
+    .readJsonl(LedgerModel.of().eventsPath(root))
+    .find((e) => e.event === "dispatch_canceled" && e.dispatch === "1-3");
+  assert.equal(canceledEvent.asks_closed, 2);
+});
+
 test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加到进行中派单", () => {
   const {AmendAction} = handlers("AmendAction");
   const root = sandbox();
@@ -240,7 +261,7 @@ test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加
   });
   assert.deepEqual(AmendAction.of().run(ctxOf(root, "amend", "#9 补充说明")), {
     ok: false,
-    reason: "#9 没有派单记录：确认编号后重试，或新开派单",
+    reason: "#9 无派单记录：确认编号后重试，或新开派单",
     detail: "",
   });
 
@@ -250,7 +271,7 @@ test("amend：缺内容 / 缺编号 / 无派单记录三条拒绝，成功追加
   assert.equal(amended.dispatch, "1-1");
   assert.match(
     amended.detail,
-    /^已追加到进行中派单( #\S+)?（尚未拉起，启动时带入）；该进程收尾时用 --added 说明改动，复审按新规则验收$/,
+    /^已追加到进行中派单( #\S+)?（尚未启动，启动时带入）；该进程收尾时用 --added 说明改动，复审按新规则验收$/,
     amended.detail,
   );
 });
@@ -292,9 +313,9 @@ test("dispatch：缺内容拒绝；暂停期照常建单并带暂停标记", () 
 
   const r = DispatchAction.of().run(ctxOf(root, "dispatch", "做事内容"));
   assert.equal(r.ok, true);
-  assert.equal(r.urgent, true);
+  assert.equal(r.urgent, undefined, "常规 dispatch 不写插队标记，插队由 queue/promote 表达");
   assert.ok(r.dispatch, "答复应包含新建的派单 id");
-  assert.match(r.detail, /^已插入队列优先执行 /, r.detail);
+  assert.match(r.detail, /^已入队 /, r.detail);
   assert.match(r.detail, /：做事内容｜/, r.detail);
   assert.equal(String(rows(root).find((x) => x.id === r.dispatch).status), "open");
 });
@@ -311,7 +332,7 @@ test("diagnose：缺内容拒绝；成功建诊断单不占并发名额", () => 
 
   const r = DiagnoseAction.of().run(ctxOf(root, "diagnose", "卡在取号"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^已建诊断单 .*（使用全新会话 capitalist-diagnose，不占用并发名额）：卡在取号$/, r.detail);
+  assert.match(r.detail, /^已建诊断派单 .*（使用全新会话 capitalist-diagnose，不占用并发名额）：卡在取号$/, r.detail);
   const rec = rows(root)[0];
   assert.equal(rec.role, "diagnose");
   assert.deepEqual(rec.tags, ["diagnose"]);
@@ -330,7 +351,7 @@ test("fix：缺内容拒绝；成功建修复单并用带 id 后缀的新会话"
 
   const r = FixAction.of().run(ctxOf(root, "fix", "修一下取号"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^已建修复单 .+（使用全新会话 capitalist-fix-.+，不占用并发名额）：修一下取号$/, r.detail);
+  assert.match(r.detail, /^已建修复派单 .+（使用全新会话 capitalist-fix-.+，不占用并发名额）：修一下取号$/, r.detail);
   const rec = rows(root)[0];
   assert.equal(rec.role, "fix");
   assert.match(rec.tags[0], /^fix-.+$/);
@@ -425,7 +446,7 @@ test("promote：缺编号 / 找不到两条拒绝，排队派单置顶", () => {
   seed(root, {id: "1-1", shard: "a", lineage: "1-1"});
   const r = PromoteAction.of().run(ctxOf(root, "promote", "#1"));
   assert.equal(r.ok, true);
-  assert.match(r.detail, /^(已置顶，下一轮拉起|已腾槽，下一轮立即执行)(｜越过 \d+ 张排队单)?$/, r.detail);
+  assert.match(r.detail, /^(已置顶，下一轮启动|已腾出槽位，下一轮立即执行)(｜越过 \d+ 个排队中的派单)?$/, r.detail);
 });
 
 test("retry 是 redo 的旧名：缺号拒绝，失败派单按任务号重开", () => {

@@ -39,7 +39,7 @@ const HELP_GROUPS: HelpGroup[] = [
     items: [
       {
         cmd: "start <目标>",
-        brief: ["创建或续用任务根；未指定守卫时使用 minimal。"],
+        brief: ["创建任务根，未指定守卫时使用 minimal；已有任务根时改为打印 status，不读取新传入的 <目标>。"],
         opts: [
           {f: "--policy <名|路径>", d: ["守卫名或路径"]},
           {f: "--root <目录>", d: ["任务根目录"]},
@@ -47,7 +47,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: "init <目标>",
-        brief: ["新建任务根，已存在时返回错误"],
+        brief: ["强制新建任务根，已存在时返回错误；与 start 的唯一区别是不续用"],
         opts: [
           {f: "--policy <名|路径>", d: ["守卫名或路径"]},
           {f: "--root <目录>", d: ["任务根目录"]},
@@ -58,6 +58,14 @@ const HELP_GROUPS: HelpGroup[] = [
         brief: ["更换目标重开：旧 .capitalist 归档为 .capitalist.closed.<时间>，再就地重建"],
         opts: [
           {f: "--policy <名|路径>", d: ["新守卫"]},
+          {f: "--root <目录>", d: ["任务根目录"]},
+        ],
+      },
+      {
+        cmd: "rebuild-root",
+        brief: ["归档旧 .capitalist 为 .capitalist_<月日时分>，按全新默认根重建（清空目标、守卫恢复通用）；失败时自动回滚"],
+        opts: [
+          {f: "--stamp <8 位>", d: ["归档时间戳，默认取当前时间"]},
           {f: "--root <目录>", d: ["任务根目录"]},
         ],
       },
@@ -117,32 +125,48 @@ const HELP_GROUPS: HelpGroup[] = [
           {f: "--all", d: ["清除全部"]},
         ],
       },
+      {
+        cmd: 'notify <类型> "<内容>"',
+        brief: ["工作进程上报：progress / stuck / question / blocked / risk 等，写入回报流水（feed 可见）。",
+          "用 ask 表示等待裁决，用 block 表示受外部条件限制；notify 只上报，不登记阻塞"],
+        opts: [
+          {f: "--needs none|decision|intervention", d: ["需要监工裁决或干预时标注"]},
+          {f: "--severity info|warn|critical", d: ["省略时按类型推断：progress 为 info，blocked / risk 为 critical"]},
+          {f: '--evidence "..."', d: ["可核对的产出物或报错片段"]},
+        ],
+      },
     ],
   },
   {
     title: "任务池",
     items: [
       {
-        cmd: "tasks",
-        brief: ["任务池汇总与清单；未完成 = 总数 - 已验收 - 已关闭"],
-        opts: [
-          {f: "--json", d: ["输出 JSON"]},
-          {
-            f: "--backfill",
-            d: [
-              "将历史派单投影成任务项，可重复执行；",
-              "每个派单登记一项，同一分片的重派归并到同一项。状态：",
-              "待派 -> 进行中 -> 待确认 -> 已验收 / 失败 / 已关闭",
-            ],
-          },
+        cmd: "tasks [backfill|merge]",
+        brief: [
+          "任务池汇总与清单；未完成 = 总数 - 已验收 - 已关闭。不带子命令时只列清单",
+          "状态：待派 -> 进行中 -> 待确认 -> 已验收 / 失败 / 已关闭",
         ],
+        opts: [{f: "--json", d: ["输出 JSON"]}],
+      },
+      {
+        cmd: "tasks backfill",
+        brief: ["将历史派单投影成任务项，可重复执行；每个派单登记一项，同一分片的重派归并到同一项"],
+      },
+      {
+        cmd: "tasks merge",
+        brief: ["归并同义重复项：默认只预览，加 --apply 后执行；归并项转为已关闭，不删除，可追溯"],
+        opts: [{f: "--apply", d: ["写入结果"]}],
       },
     ],
   },
   {
     title: "派单树",
     items: [
-      {cmd: "tree", brief: ["输出树结构与节点状态"]},
+      {
+        cmd: "tree [list]",
+        brief: ["输出树结构与节点状态；默认只显示仍有活动节点的树"],
+        opts: [{f: "--all", d: ["含已收尾的树"]}],
+      },
       {cmd: "tree next", brief: ["下一轮将派出的派单，按调度顺序排列"]},
       {
         cmd: "tree rebuild",
@@ -159,7 +183,7 @@ const HELP_GROUPS: HelpGroup[] = [
         ],
       },
       {
-        cmd: "tree group [ls]",
+        cmd: "tree group ls",
         brief: ["查看分组：成员、完成数、是否断链"],
       },
       {
@@ -172,7 +196,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: "tree group attach <#G> <父|none>",
-        brief: ["整组改挂：批量修改成员父节点"],
+        brief: ["整组改挂：批量修改成员父节点，none 表示摘出为根"],
         opts: [{f: "--reason X", d: ["改挂理由"]}],
       },
       {
@@ -180,13 +204,9 @@ const HELP_GROUPS: HelpGroup[] = [
         brief: ["取消：挂在组上的派单按已收尾放行"],
       },
       {
-        cmd: "tree move <派单...> --under <父|#G>",
-        brief: ["单点改挂父节点：适用于已有树的结构调整，不影响整组"],
+        cmd: "tree move <派单...> --under <父|#G|none>",
+        brief: ["单点改挂父节点：适用于已有树的结构调整，不影响整组；none 表示摘出为根"],
         opts: [{f: "--reason X", d: ["改挂理由"]}],
-      },
-      {
-        cmd: "tree detach <派单...>",
-        brief: ["摘出为根节点：不再等待任何前置"],
       },
     ],
   },
@@ -208,7 +228,7 @@ const HELP_GROUPS: HelpGroup[] = [
   {
     title: "会话",
     items: [
-      {cmd: "sessions", brief: ["列出任务根上的会话"]},
+      {cmd: "sessions", brief: ["会话台账：hook 登记的会话、role 与退役状态；lane 摘要见 history"]},
       {
         cmd: "history [<lane>] [--gen <n>]",
         brief: ["列出会话历史摘要，或查看某一代详情"],
@@ -307,7 +327,7 @@ const HELP_GROUPS: HelpGroup[] = [
       },
       {
         cmd: 'pause ["<原因>"]',
-        brief: ["暂停调度：不再拉起工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]
+        brief: ["暂停调度：不再启动新的工作进程，运行中的进程停止，", "未结派单显示暂停中；建派单、回复与任务树照常"]
       },
       {
         cmd: "resume",
@@ -333,6 +353,10 @@ const HELP_GROUPS: HelpGroup[] = [
         cmd: "workers",
         brief: ["各工作进程的 pid / 宿主 / 派单 / 状态"],
         opts: [{f: "--json", d: ["输出 JSON"]}],
+      },
+      {
+        cmd: "workers <进程号>",
+        brief: ["单个进程的详情与最近 15 条动作（文本输出）"],
       },
       {
         cmd: "reload",
@@ -372,22 +396,13 @@ const HELP_GROUPS: HelpGroup[] = [
     items: [
       {
         cmd: 'say "<文本>"',
-        brief: ["给派单追加一条消息，写入 .capitalist/ledger/direct.jsonl。", "未开工的派单在启动时并入原派单；执行中的派单由 hook 在", "下一次工具调用前送达，不中断进程，送达后标记已用"],
+        brief: ["给派单追加一条消息，写入 .capitalist/ledger/direct.jsonl。", "尚未启动的派单在启动时并入原派单；运行中的派单由 hook 在", "下一次工具调用前送达，不中断进程，送达后标记已用。", "旧名 direct 仍可用，行为相同"],
         opts: [
           {f: "--target <派单id>", d: ["绑定到指定派单或同派生链的重派单"]},
           {f: "--lineage <派生链>", d: ["按派生链定位派单"]},
           {f: "--shard <分片>", d: ["只对目标分片的派单生效"]},
           {f: "--thread <会话>", d: ["用于界面回显归属，不改变生效范围"]},
           {f: "--skills <名单>", d: ["随消息携带的技能名，逗号分隔；", "气泡按所选名单出标签"]},
-        ],
-      },
-      {
-        cmd: 'direct "<文本>"',
-        brief: ["与 say 等价（同一实现、同一生效时机）"],
-        opts: [
-          {f: "--shard <分片>", d: ["同 say"]},
-          {f: "--thread <会话>", d: ["同 say"]},
-          {f: "--skills <名单>", d: ["同 say"]},
         ],
       },
       {
@@ -398,7 +413,8 @@ const HELP_GROUPS: HelpGroup[] = [
       {cmd: "release [<分片>]", brief: ["交还被接管的分片，恢复监工自动重派与自动验收"]},
       {
         cmd: "stop-worker <worker-id>",
-        brief: ["中断指定工作进程：终止进程，并将派单置为已取消（操作者：用户）。", "加 --requeue 则退回待派、随后重新启动"],
+        brief: ["中断指定工作进程：终止进程，并将派单置为已取消（操作者：用户）。",
+          "不带 --requeue 即为“中断并取消”；--requeue 退回待派、随后重新启动"],
       },
       {
         cmd: "cancel <派单id|worker-id|分片>",
@@ -472,20 +488,11 @@ const HELP_GROUPS: HelpGroup[] = [
     items: [
       {
         cmd: "gate",
-        brief: ["红线预检，不执行命令"],
+        brief: ["红线预检，不执行命令；判定已含本机边界，无需再运行 local-check"],
         opts: [
           {f: "--text <命令>", d: ["预检单条命令"]},
           {f: "--req <文件>", d: ["预检请求体文件"]},
           {f: "--json", d: ["输出 JSON"]},
-        ],
-      },
-      {
-        cmd: "fire",
-        brief: ["请求体判定：BLOCK 拒绝，NEED_USER 需授权原文，按 gap 限速"],
-        opts: [
-          {f: "--req <文件>", d: ["请求体文件"]},
-          {f: '--authorized "<授权原话>"', d: ["用户授权原文"]},
-          {f: "--gap <秒>", d: ["限速间隔"]},
         ],
       },
       {
@@ -552,7 +559,7 @@ const CONT_PAD = " ".repeat(DESC_COL - 1);
 /**
  * 单命令帮助。
  *
- * 条目说明生效时机：未开工的派单并入原派单，执行中的派单由 hook 送达；中断会触发重派。
+ * 条目说明生效时机：尚未启动的派单并入原派单，运行中的派单由 hook 送达；中断会触发重派。
  */
 export const COMMAND_HELP: Record<string, string> = {
   history: `capitalist history [<lane>] [--gen <n>] [--json] [--limit 20]
@@ -576,17 +583,17 @@ export const COMMAND_HELP: Record<string, string> = {
   say: `capitalist say "<文本>" [--target <派单id>] [--lineage <派生链>] [--shard <分片>] [--thread <会话>]
 给派单追加一条消息。
   - 写入 .capitalist/ledger/direct.jsonl，字段 at / text / target / lineage / shard / thread / consumed
-  - 未开工的派单：监工派单时读取未消费消息拼入 action，追加内容并入原派单，消费后标记 consumed
-  - 执行中的派单：hook 在工作进程下一次工具调用前将消息随拒绝理由送达模型，不中断进程；
+  - 尚未启动的派单：监工派单时读取未消费消息拼入 action，追加内容并入原派单，消费后标记 consumed
+  - 运行中的派单：hook 在工作进程下一次工具调用前将消息随拒绝理由送达模型，不中断进程；
     送达后标记已用（consumed_via=hook），不重复注入
   - 记录 consumed_by / consumed_at / consumed_via，标明接收派单与送达方式，
     记录另有 direct_inject（登记）与 direct_deliver（送达）事件
   - --target 将消息绑定到指定派单或同派生链重派单；绑定到工作进程时不转发给其他派单
   - 不带定位参数时对下一次任意派单生效；带 --shard 时只对目标分片的派单生效
   - --thread 用于界面回显归属，不改变生效范围`,
-  direct: `capitalist direct "<文本>" [--target <派单id>] [--lineage <派生链>] [--shard <分片>] [--thread <会话>]
-与 capitalist say 等价（同一实现、同一文件、同一生效时机）。
-  - 写入 .capitalist/ledger/direct.jsonl；未开工的派单并入原派单，执行中的派单由 hook 送达`,
+  direct: `capitalist direct "<文本>"（旧名，等价于 capitalist say）
+与 capitalist say 等价：同一实现、同一文件、同一生效时机，参数一致。
+  - 参数与生效时机见 capitalist say --help`,
   takeover: `capitalist takeover [<分片>] [--reason "<原因>"]
 接管指定分片。省略分片时为整个任务根。
   - 写入 .capitalist/takeover.json，记 root / shard / at / reason / active

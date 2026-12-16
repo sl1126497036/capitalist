@@ -10,6 +10,7 @@ import {PauseService} from "../../../service/loop/PauseService";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {OutputUtils} from "../../../kernel/util/OutputUtils";
 
 export class PauseCommand {
@@ -31,17 +32,17 @@ export class PauseCommand {
       OutputUtils.die(Lang.of().t(`Failed to write the pause file: ${TextUtils.errText(err)}`, `暂停状态写入失败：${TextUtils.errText(err)}`));
     }
     const head = rec.phase === "marked"
-      ? Lang.of().t(`Paused: ${rec.marked} unfinished dispatches set to paused (since ${rec.at}; reason: ${rec.reason}).\n`,
-        `调度暂停中：${rec.marked} 个未结派单已置为暂停中（自 ${rec.at}，原因：${rec.reason}）。\n`)
+      ? Lang.of().t(`Paused: ${rec.marked} unfinished dispatches set to paused (since ${ClockUtils.dateTimeOf(rec.at)}; reason: ${rec.reason}).\n`,
+        `调度暂停中：${rec.marked} 个未结派单已暂停（自 ${ClockUtils.dateTimeOf(rec.at)} 起，原因：${rec.reason}）。\n`)
       : rec.phase === "idle"
         ? Lang.of().t("Paused: no unfinished dispatch now; dispatches created from now on queue as paused.\n",
           "调度暂停中：当前无未结派单，之后新建的派单以暂停状态入列。\n")
-        : Lang.of().t(`Already paused since ${rec.at} (reason: ${rec.reason}).\n`,
-          `已在暂停态（自 ${rec.at}，原因：${rec.reason}）。\n`);
+        : Lang.of().t(`Already paused since ${ClockUtils.dateTimeOf(rec.at)} (reason: ${rec.reason}).\n`,
+          `调度此前已暂停（自 ${ClockUtils.dateTimeOf(rec.at)} 起，原因：${rec.reason}）。\n`);
     OutputUtils.write(head + Lang.of().t(
       `No worker starts from the next round; running workers stop and unfinished dispatches show paused.\n` +
       `Directives, replies and the task tree keep working; new dispatches queue as paused. Resume: capitalist resume\n`,
-      `监工从下一轮调度起不再拉起工作进程；运行中的进程停止，全部未结派单显示暂停中。\n` +
+      `监工从下一轮调度起不再启动新的工作进程；运行中的进程停止，全部未结派单显示暂停中。\n` +
       `指令、回复与任务树照常；暂停期间新建的派单以暂停状态入列。恢复调度：执行 capitalist resume。\n`));
     return 0;
   }

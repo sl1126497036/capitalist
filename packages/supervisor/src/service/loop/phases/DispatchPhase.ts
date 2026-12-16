@@ -28,6 +28,7 @@ export class DispatchPhase {
       wopts: rt.wopts,
       throttle: rt.throttle,
       paused: ctx.pause !== null || frozen,
+      pauseGate: frozen ? null : ctx.pause,
     });
     // 状态行仅在内容变化时打印：常态是一行“运行中”，逐轮重复刷新会把实际发生的事件挤出显示窗口。
     rt.printStatus(ctx.capacity);

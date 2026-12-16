@@ -4,7 +4,7 @@ import {XProvider} from "ant-design-x-vue";
 import theme from "ant-design-vue/es/theme";
 import {DeleteOutlined, EditOutlined, MenuFoldOutlined, MenuUnfoldOutlined} from "@ant-design/icons-vue";
 import {modelOf} from "../../lib/usage.js";
-import {shortRoot} from "../../lib/fmt.js";
+import {day, shortRoot} from "../../lib/fmt.js";
 import {refNo} from "../../lib/no.js";
 import {bucketOf} from "../../lib/thread.js";
 import {nameOf} from "../../lib/chatNames.js";
@@ -91,31 +91,40 @@ const props = defineProps({
    */
   asks: {type: Array, default: () => []},
 });
-const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "new-session", "revoke"]);
+const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "askDismissed", "new-session", "revoke"]);
 
-// 当前会话的待裁决问题，按记录顺序取第一条。
-const pendingAsk = computed(() => {
+// 判断问题是否带有可恢复对象：所属派单仍存在，或答复会解除部分任务的挂起。
+// 监工发起的问题没有可恢复对象，答复只进入监工会话，不打断当前工作。
+function holdsWork(a) {
+  return Boolean(a && (a.dispatch || (Array.isArray(a.tasks) && a.tasks.length > 0)));
+}
+
+// 当前会话的待裁决问题：带挂起对象的排在前面，其余按记录顺序取第一条。
+const orderedAsks = computed(() => {
   const sel = String(props.sel || "");
   const list = (props.asks || []).filter((a) => a && a.id && (!a.thread || a.thread === sel));
-  return list[0] || null;
+  return [...list].sort((a, b) => Number(holdsWork(b)) - Number(holdsWork(a)));
 });
+const pendingAsk = computed(() => orderedAsks.value[0] || null);
 /*
- * 有未答问题就弹出确认框并锁住输入区。
+ * 只有带挂起对象的问题自动弹窗并锁定输入区。
  *
- * 只在提示条上留一行的话，用户容易直接在输入框接着说，而调度这时已停下等答复：
- * 答得晚了进程可能已经退出，这一轮执行白费；答复也可能被排到别的派单上。
- * “稍后处理”只收起弹窗，输入区保持锁定，答复提交后一起解锁。
+ * 如果只在提示条保留一行，用户可能直接在输入框继续发消息，而调度正在等待答复；
+ * 答复延迟可能导致进程退出、本轮执行中断，答复也可能被送到其他派单。
+ * “稍后处理”只收起弹窗，输入区仍保持锁定，提交答复后解锁。
+ * 无挂起对象的问题（监工发起的提问）只显示在提示条，不锁定输入区，因为没有调度在等待该答复。
  */
 const askOpen = ref(false);
 watch(
-  () => String(pendingAsk.value?.id || ""),
-  (id) => {
-    askOpen.value = Boolean(id);
+  () => `${String(pendingAsk.value?.id || "")}:${holdsWork(pendingAsk.value)}`,
+  () => {
+    askOpen.value = Boolean(pendingAsk.value) && holdsWork(pendingAsk.value);
   },
   {immediate: true},
 );
-// 答复未提交前不能发普通消息：派单调度正在等待用户的答复。
-const waitingOnAsk = computed(() => Boolean(pendingAsk.value));
+// 存在带挂起对象的问题时，提交答复前不能发送普通消息；答复判定落地期间同样锁定输入。
+const answeringAsk = computed(() => String(props.thread?.ask_state || "") === "answering");
+const waitingOnAsk = computed(() => orderedAsks.value.some(holdsWork) || answeringAsk.value);
 // 提示条需显示答复将解除哪些任务的挂起，无须点开弹窗查看。
 const heldLine = computed(() => {
   const list = Array.isArray(pendingAsk.value?.tasks) ? pendingAsk.value.tasks : [];
@@ -294,7 +303,7 @@ function cancelSelTap() {
   const t0 = props.thread || {};
   ask.value = {
     title: t("取消该派单"),
-    text: t("结束该派单，监工不再重新派单；运行中的进程会先终止。是否确认？"),
+    text: t("结束该派单，监工不再重新派单。是否确认？"),
     ok: t("确认取消"),
     danger: true,
     run: () => emit("close", {id: t0.dispatch || t0.id || "", shard: t0.shard || "", title: cardTitle.value}),
@@ -467,6 +476,7 @@ const composerProps = computed(() => ({
   sending: props.sending,
   held: held.value,
   waiting: waitingOnAsk.value,
+  answering: answeringAsk.value,
   mode: isSupervisor.value ? "capitalist" : "worker",
   quote: quote.value,
   models: hostModels.value,
@@ -474,13 +484,20 @@ const composerProps = computed(() => ({
   modelLoading: modelLoading.value,
   nextModel: String(props.capitalist?.next_model || "").trim(),
   hostDefault: hostDefault.value,
-  autoGap: Boolean(props.capitalist?.auto_gap),
+  // 自动补派模式：服务端下发 {mode, rounds} 与轮次上限；字段缺失时按不补派处理，上限由前端取默认值。
+  autoGap: {
+    mode: String(props.capitalist?.auto_gap?.mode || "off"),
+    rounds: Number(props.capitalist?.auto_gap?.rounds || 0),
+    max: Number(props.capitalist?.auto_gap_max_rounds || 0),
+  },
   intervention: viaSupervisor.value,
   previewReq: previewReq.value,
 }));
 
-// 暂停中显示“继续”：唤醒走与左栏同一个 wake 动作，恢复后在同一会话继续运行。
-const pausedSel = computed(() => String(props.thread?.status || "") === "paused");
+// 手动暂停才显示“继续”。提问等待和答复判定由问题面板与答复链路驱动，不提供手动唤醒按钮。
+const pausedSel = computed(
+  () => String(props.thread?.status || "") === "paused" && !props.thread?.ask_state,
+);
 
 function resumeSel() {
   const t0 = props.thread;

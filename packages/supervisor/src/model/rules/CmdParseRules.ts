@@ -7,6 +7,7 @@ import {join} from "node:path";
 
 
 import {LocalGuardRules} from "./LocalGuardRules";
+import {ShellSyntaxRules} from "./ShellSyntaxRules";
 
 
 /**
@@ -29,88 +30,14 @@ export class CmdParseRules {
     return (CmdParseRules.instance ??= new CmdParseRules());
   }
 
-  // 取路径最后一段，统一正斜杠并转小写。
-  private baseName(p: string): string {
-    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
-    const i = s.lastIndexOf("/");
-    return (i < 0 ? s : s.slice(i + 1)).toLowerCase();
+  /** 按 `;`、`&`、`|`、换行切分段落；引号内的分隔符不参与切分。 */
+  segments(cmd: string): string[] {
+    return ShellSyntaxRules.of().segments(cmd);
   }
 
-  // 引号内的分隔符不参与切分。
-  private shellSegments(cmd: string): string[] {
-    const out: string[] = [];
-    let buf = "";
-    let quote = "";
-    for (let i = 0; i < cmd.length; i += 1) {
-      const ch = cmd[i] as string;
-      if (quote) {
-        if (ch === "\\" && quote === '"') {
-          buf += ch;
-          const nx = cmd[i + 1];
-          if (nx !== undefined) {
-            buf += nx;
-            i += 1;
-          }
-          continue;
-        }
-        if (ch === quote) quote = "";
-        buf += ch;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        buf += ch;
-        continue;
-      }
-      if (ch === "\n" || ch === ";" || ch === "&" || ch === "|") {
-        out.push(buf);
-        buf = "";
-        const nx = cmd[i + 1];
-        if ((ch === "&" || ch === "|") && nx === ch) i += 1;
-        continue;
-      }
-      buf += ch;
-    }
-    out.push(buf);
-    return out.filter((s) => s.trim() !== "");
-  }
-
-  // 引号感知的分词：引号内的空白不切分，引号本身不进入结果。
-  private shellTokens(seg: string): string[] {
-    const out: string[] = [];
-    let buf = "";
-    let quote = "";
-    for (let i = 0; i < seg.length; i += 1) {
-      const ch = seg[i] as string;
-      if (quote) {
-        if (ch === "\\" && quote === '"') {
-          const nx = seg[i + 1];
-          if (nx !== undefined) {
-            buf += nx;
-            i += 1;
-          }
-          continue;
-        }
-        if (ch === quote) {
-          quote = "";
-          continue;
-        }
-        buf += ch;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-      if (/\s/.test(ch)) {
-        if (buf !== "") out.push(buf);
-        buf = "";
-        continue;
-      }
-      buf += ch;
-    }
-    if (buf !== "") out.push(buf);
-    return out;
+  /** 引号感知的分词：引号内空白不切分，引号本身不进入结果。 */
+  tokens(seg: string): string[] {
+    return ShellSyntaxRules.of().tokens(seg);
   }
 
   /**
@@ -122,7 +49,7 @@ export class CmdParseRules {
    */
   private isProjectCli(script: string): boolean {
     const p = script.replace(/\\/g, "/");
-    const base = CmdParseRules.of().baseName(p);
+    const base = ShellSyntaxRules.of().baseName(p);
     if (CLI_ENTRY.has(base)) return true;
     // baseName 已转小写，本处按小写比较。
     if (!/^clientry\.(js|cjs|mjs)$/.test(base)) return false;
@@ -135,16 +62,16 @@ export class CmdParseRules {
 
   // 单段命令是否在调用 `justify`。
   private isJustifySegment(seg: string): boolean {
-    const t = CmdParseRules.of().shellTokens(seg);
+    const t = CmdParseRules.of().tokens(seg);
     let i = 0;
     while (i < t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[i] as string)) i += 1;
-    while (i < t.length && RUNNER_ENTRY.has(CmdParseRules.of().baseName(t[i] as string))) i += 1;
+    while (i < t.length && RUNNER_ENTRY.has(ShellSyntaxRules.of().baseName(t[i] as string))) i += 1;
 
     const head = t[i];
     if (head === undefined) return false;
 
     let argAt = i + 1;
-    if (NODE_ENTRY.test(CmdParseRules.of().baseName(head))) {
+    if (NODE_ENTRY.test(ShellSyntaxRules.of().baseName(head))) {
       let j = i + 1;
       while (j < t.length && (t[j] as string).startsWith("-")) {
         // `-e` / `-p` 后面跟的是代码而不是脚本文件，这类调用不是登记动作。
@@ -154,7 +81,7 @@ export class CmdParseRules {
       const script = t[j];
       if (script === undefined || !CmdParseRules.of().isProjectCli(script)) return false;
       argAt = j + 1;
-    } else if (!CLI_ENTRY.has(CmdParseRules.of().baseName(head))) {
+    } else if (!CLI_ENTRY.has(ShellSyntaxRules.of().baseName(head))) {
       return false;
     }
 
@@ -169,6 +96,6 @@ export class CmdParseRules {
    * @param cmd shell 命令原文。
    */
   isJustifyInvocation(cmd: string): boolean {
-    return CmdParseRules.of().shellSegments(cmd).some(CmdParseRules.of().isJustifySegment);
+    return CmdParseRules.of().segments(cmd).some(CmdParseRules.of().isJustifySegment);
   }
 }

@@ -22,6 +22,7 @@ import {TasksModel} from "../../../model/record/TasksModel";
 import {InboxModel} from "../../../model/dispatch/InboxModel";
 import {ActivityService} from "../../worker/ActivityService";
 import {ChatSettleService} from "./ChatSettleService";
+import {DirectService} from "../../channel/DirectService";
 import {ChatAskService} from "../../channel/ChatAskService";
 import {AskModelResult} from "../../channel/ChatTypes";
 import {ParseReplyService} from "../../channel/ParseReplyService";
@@ -643,6 +644,34 @@ export class ChatTurnService {
   }
 
   /**
+   * 撤回命中在途对话轮次时的收尾：不解析模型动作、不写派单指令，按 `revoked` 结算，
+   * 回复固定告知“已撤回，不再派单”。指令落盘层对撤回墓碑还有一次兜底，这里保证本轮对话本身
+   * 不被记成 `dispatched`，也不产生“待处理问题”污染后续上下文。
+   */
+  private finishRevokedTurn(input: {
+    root: string; req: TurnRequest; userMsg: ReturnType<MessageWriteService["recordUserMessage"]>;
+    replyId: string; sse: (obj: unknown) => void; end: () => void;
+  }): void {
+    const outcome: DispatchOutcome = {
+      acted: false,
+      directiveId: "",
+      dispatchText: "",
+      applied: "用户撤回，本轮不再派单",
+      settleVerdict: "revoked",
+      settleDispatch: "",
+      settleAction: "revoke",
+      settleError: "",
+      multiDirectiveIds: [],
+    };
+    ChatTurnService.of().finishSupervisorTurn({
+      ...input,
+      reply: "已撤回，不再派单。",
+      want: "",
+      outcome,
+    });
+  }
+
+  /**
    * 监工一轮的收尾：结算落盘记录、写回复事件、经统一出口渲染完成帧并结束响应；实时帧与重建同源。
    */
   private finishSupervisorTurn(input: {
@@ -740,6 +769,7 @@ export class ChatTurnService {
       amendCandidates: thread ? [] : CmdContextService.of().amendCandidateLines(root),
       workerRuntime: CmdContextService.of().workerRuntimeLines(root),
       recentUser: ReloadCompareService.of().recentUserLines(root),
+      dismissed: ReloadCompareService.of().dismissedAskLines(root),
       preempted: ChatPreemptService.of().preemptedPromptLines(root),
       settled: CmdContextService.of().settledLines(root),
       memory: MemoryService.of().memoryLines(root, `${text} ${mine.join(" ")}`),
@@ -773,9 +803,16 @@ export class ChatTurnService {
 
     sink.head();
     const sse = (obj: unknown): void => sink.data(obj);
+    // 消息号在提示词准备阶段才生成；首帧把它回给界面，撤回按钮不必等整轮结束后的列表刷新。
+    sse({kind: "accepted", id: userMsg.id});
 
     const sessionId = ChatTurnService.of().resolveSupervisorSessionId(root, facts, req, turnSession);
     const replyId = MsgIdModel.of().replyMsgIdOf("supervisor", userMsg.id);
+    // 撤回可能在模型调用前到达：不再消耗模型调用，直接按撤回结算。
+    if (DirectService.of().revokedMessageIds(root).has(userMsg.id)) {
+      ChatTurnService.of().finishRevokedTurn({root, req, userMsg, replyId, sse, end: sink.end});
+      return;
+    }
     const r = await ChatTurnService.of().streamReply({
       root, prompt, sessionId, statusText: "正在思考", replyId, from: "supervisor",
       ...(token ? {token} : {}), host, signal, sse,
@@ -789,6 +826,11 @@ export class ChatTurnService {
         sse,
         end: sink.end
       });
+      return;
+    }
+    // 撤回在模型调用期间到达：模型回复只字不落指令，按撤回结算并告知“不再派单”。
+    if (DirectService.of().revokedMessageIds(root).has(userMsg.id)) {
+      ChatTurnService.of().finishRevokedTurn({root, req, userMsg, replyId, sse, end: sink.end});
       return;
     }
     ChatTurnService.of().recordTurnContext(root, me, sessionId, r);

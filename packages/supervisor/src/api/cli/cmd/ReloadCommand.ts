@@ -24,7 +24,7 @@ export class ReloadCommand {
    */
   async cmdReload(p: Parsed): Promise<number> {
     const root = CommandArgs.of().flagString(p, "root") ?? PathsModel.of().findRoot();
-    if (!root) throw new Error("当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>");
+    if (!root) throw new Error("当前目录不在任务根内。初始化命令：capitalist start <目标> --policy <守卫名>");
 
     if (CommandArgs.of().flagBool(p, "status")) {
       const st = ReloadContractService.of().reloadStatus(root);

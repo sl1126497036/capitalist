@@ -348,6 +348,47 @@ test("tree detach：摘成根，父与理由一并清除", () => {
   }
 });
 
+test("tree move --under none：与 tree detach 同义，摘出为根", () => {
+  const root = makeRoot();
+  try {
+    put(root, "1-1");
+    put(root, "2-1", {parent: "1-1"});
+    const r = runMove(root, ["move", "2-1"], {under: "none"});
+    assert.strictEqual(r.code, 0, r.out);
+    assert.match(r.out, /移出为根节点/);
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "2-1");
+    assert.strictEqual(d.parent, undefined);
+    assert.strictEqual(d.parent_reason, undefined);
+  } finally {
+    dropRoot(root);
+  }
+});
+
+test("tree move --under none：已挂根节点时不报错", () => {
+  const root = makeRoot();
+  try {
+    put(root, "1-1");
+    const r = runMove(root, ["move", "1-1"], {under: "none"});
+    assert.strictEqual(r.code, 0, r.out);
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "1-1");
+    assert.strictEqual(d.parent, undefined);
+  } finally {
+    dropRoot(root);
+  }
+});
+
+test("tree move --under <父>：父节点编号解析失败时不改动，退出码 1", () => {
+  const root = makeRoot();
+  try {
+    put(root, "1-1");
+    const r = runMove(root, ["move", "1-1"], {under: "9-9"});
+    assert.strictEqual(r.code, 1, r.out);
+    assert.match(r.out, /父节点“9-9”/);
+  } finally {
+    dropRoot(root);
+  }
+});
+
 test("tree move：缺 --under 时拒绝，不做默认挂载", () => {
   const root = makeRoot();
   try {

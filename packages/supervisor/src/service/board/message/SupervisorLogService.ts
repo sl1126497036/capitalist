@@ -22,6 +22,7 @@ import {MsgIdModel} from "../../../model/message/MsgIdModel";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {CustomPolicyRules} from "../../../model/rules/CustomPolicyRules";
 import {zh} from "./ZhService";
+import {AskAnswerRules} from "../../../domain/ask/AskAnswerRules";
 import {statSync} from "node:fs";
 import {DispatchTitleRules} from "../../../domain/dispatch/DispatchTitleRules";
 
@@ -44,6 +45,8 @@ const CAPITALIST_LOG_EVENTS: readonly string[] = Object.freeze([
   "mq_message",
   "tree_rebuilt",
   "ask_answered",
+  "ask_dismissed",
+  "answer_judged",
 ])
 // 这张表是心跳链路事件不进监工消息流的唯一过滤条件。
 const HEARTBEAT_EVENTS: readonly string[] = Object.freeze([
@@ -67,7 +70,7 @@ const CAPITALIST_BAD_EVENTS: readonly string[] = Object.freeze([
 ]);
 const CAPITALIST_DECISION_EVENTS: readonly string[] = Object.freeze([
   "retry_held", // 重派审查：卡点未消除时暂不重派。
-  "retry_refused", // 裁决放弃重派：需让用户知悉监工已停手及原因。
+  "retry_refused", // 裁决放弃重派：需让用户知悉监工已停止重试及原因。
   "retry_respawned", // 裁决换一种做法：新建了哪个派单、放弃了哪个派单。
   "dispatch_failure_diagnosed",
   "dispatch_cascade_diagnosed",
@@ -192,7 +195,7 @@ export class SupervisorLogService {
   // 监工指令：动作、参数、成败与末尾说明。
   private supervisorCmdText(e: Record<string, unknown>): string {
     const ok = e.ok === true;
-    const action = zh.cmd(e.action, e.urgent);
+    const action = zh.cmd(e.action);
     // 分类标签是调度用的会话键，只在调度层使用，不显示在界面。
     const arg = DirectiveRefRules.of().splitDirectiveTag(String(e.arg ?? "")).body;
     const tail = ok ? String(e.detail ?? "") : String(e.reason ?? "");
@@ -253,10 +256,15 @@ export class SupervisorLogService {
         return this.supervisorCmdText(e);
       case "supervisor_answer":
         return `回答“${String(e.question ?? "")}”：${String(e.answer ?? "")}`;
+      // 写入答复时尚未得出结论，只能写“已收到”；结论由 `answer_judged` 单独报。
       case "ask_answered":
-        return `用户答复 问${String(e.ask ?? "")}：${String(e.text ?? "").slice(0, 160)}${
-          String(e.dispatch ?? "") ? `（已送回派单${e.reopened === true ? "，并重开一个派单" : ""}）` : ""
-        }`;
+        return `用户答复 问${String(e.ask ?? "")}：${String(e.text ?? "").slice(0, 160)}`
+          + `（${e.pending === true ? "已收到，等待监工判定" : d ? `已送达派单 ${d}` : "已记录"}）`;
+      case "answer_judged":
+        return `答复处置 问${String(e.ask ?? "")}：${AskAnswerRules.of().outcomeLabel(String(e.outcome ?? ""))}${d ? `（${d}）` : ""}`;
+      // 面板“不再提醒”不产生答复，日志只展示用户关闭动作。
+      case "ask_dismissed":
+        return `用户关闭 问${String(e.ask ?? "")}（不再提醒）`;
       case "context_compacted":
         return this.contextCompactedText(e);
       case "supervisor_chat_ask":
@@ -460,7 +468,6 @@ export class SupervisorLogService {
         ok: e.ok === true,
         reason: String(e.reason ?? ""),
         detail: String(e.detail ?? ""),
-        ...(e.urgent === true ? {urgent: true} : {}),
       });
     }
     if (name === "supervisor_chat_ask" && String((e as { msg_id?: unknown }).msg_id ?? "")) {
@@ -601,7 +608,7 @@ export class SupervisorLogService {
       return rawText;
     }
     const rest = DirectiveRefRules.of().splitDirectiveTag(rawText.slice(actionName.length).trim()).body;
-    return [zh.cmd(actionName, r.result?.urgent), rest].filter(Boolean).join(" ");
+    return [zh.cmd(actionName), rest].filter(Boolean).join(" ");
   }
 
   // 指令落到了哪张派单：结果里的 `dispatch` 优先，否则从答复正文里认。
@@ -612,7 +619,7 @@ export class SupervisorLogService {
     const detail = String(res?.detail ?? "");
     const m =
       /派单\s+(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
-      /已插入队列[^\n]*?\s(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
+      /(?:已插入队列|已入队)[^\n]*?\s(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail) ??
       /已建诊断单\s+(D-[A-Za-z0-9][A-Za-z0-9-]{1,})/.exec(detail);
     return m ? String(m[1] ?? "") : "";
   }
@@ -743,6 +750,11 @@ export class SupervisorLogService {
         ...(m.link ? {link: m.link} : {}),
         ...(m.revoked ? {revoked: true} : {}),
       });
+      // 撤回投影按消息编号写在合并前的各自身上，合并时以最后一条记录的判定为准，
+      // 否则后到的指令卡收尾后，首条对话气泡仍可能保留旧的可撤回标记。
+      if (m.revocable !== undefined) prev.revocable = m.revocable;
+      if (m.dispatched !== undefined) prev.dispatched = m.dispatched;
+      if (m.revoke_scope !== undefined) prev.revoke_scope = m.revoke_scope;
     }
     return out;
   }
@@ -765,7 +777,7 @@ export class SupervisorLogService {
     this.pushDispatchMessages(msgs, ctx);
     const directives = DirectService.of().listSupervisorDirectives(root) as SupervisorDirective[];
     this.pushDirectiveMessages(msgs, directives, ctx);
-    RevokedMessageService.of().apply(root, msgs, directives, ctx.dispatchRows);
+    RevokedMessageService.of().apply(root, msgs, directives, ctx.dispatchRows, rows);
     const value = this.assembleLog(msgs, rows, ctx);
     if (fp) this.supervisorLogCache = {root, key: fp, value};
     return value;

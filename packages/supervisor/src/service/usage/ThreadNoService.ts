@@ -5,6 +5,7 @@
  */
 
 import {DirectiveRefRules} from "../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from "node:fs";
 import {IdFormatUtils} from "../../kernel/util/IdFormatUtils";
 import {dirname} from "node:path";
@@ -148,7 +149,7 @@ export class ThreadNoService {
     if (hit) {
       return DirectiveRefRules.of().laneKeyOf({
         shard: hit.shard,
-        lineage: String((hit as Dispatch & { lineage?: string }).lineage ?? hit.id),
+        lineage: PrerequisitesRules.of().lineageOf(hit),
         id: hit.id,
       });
     }
@@ -222,7 +223,7 @@ export class ThreadNoService {
     );
     if (wanted.size === 0) return undefined;
     const lineageKeyOf = (d: Dispatch): string => {
-      const lin = norm((d as Dispatch & { lineage?: string }).lineage || d.id);
+      const lin = norm(PrerequisitesRules.of().lineageOf(d));
       return `x${lin.slice(-6)}`;
     };
     return pick(

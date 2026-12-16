@@ -56,9 +56,15 @@ export function setNextModel(root, model) {
   return postCommand({action: "next-model", arg: String(model || ""), ...(root ? {root} : {})});
 }
 
-// 自动补派开关写入 `.capitalist/config/auto-gap.json`，收尾复核每轮读取生效。
-export function setAutoGap(root, on) {
-  return postCommand({action: "auto-gap", arg: on ? "on" : "off", ...(root ? {root} : {})});
+/**
+ * 自动补派模式写入 `.capitalist/config/auto-gap.json`，下次收尾复核读取后生效。
+ * 模式：`off` 不补派、`limited` 按指定轮次补派、`unlimited` 无限制。
+ */
+export function setAutoGap(root, mode, rounds = 0) {
+  let arg = "off";
+  if (mode === "unlimited") arg = "unlimited";
+  else if (mode === "limited") arg = String(Math.max(1, Math.trunc(rounds)));
+  return postCommand({action: "auto-gap", arg, ...(root ? {root} : {})});
 }
 
 /**

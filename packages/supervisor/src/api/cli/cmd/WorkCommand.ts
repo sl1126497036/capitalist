@@ -8,7 +8,8 @@ import {join} from "node:path";
 import {IdFormatUtils} from "../../../kernel/util/IdFormatUtils";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {Lang} from "../../../kernel/Lang";
-import {INBOX_LEDGER, INBOX_STATUS, InboxModel} from "../../../model/dispatch/InboxModel";
+import {INBOX_LEDGER, INBOX_STATUS, InboxModel, type InboxRecord} from "../../../model/dispatch/InboxModel";
+import {MsgIdModel, SUPERVISOR_NO} from "../../../model/message/MsgIdModel";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
 import {PathsModel} from "../../../model/record/PathsModel";
 import {inbox as inboxLoc} from "../../../model/record/PathLayoutModel";
@@ -16,6 +17,11 @@ import {TASK_STATE, type TaskRecordState, TasksModel} from "../../../model/recor
 import {IdMapModel} from "../../../model/record/IdMapModel";
 import {WorkersModel} from "../../../model/record/WorkersModel";
 import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
+import {AskWaitRules, type AskWaitSnapshot} from "../../../domain/ask/AskWaitRules";
+import {SleepUtils} from "../../../kernel/util/SleepUtils";
+import {DirectivesService} from "../../../service/loop/DirectivesService";
+import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
+import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
@@ -55,15 +61,13 @@ export class WorkCommand {
     return 0;
   }
 
-  // 登记待裁决问题。登记后收工闸放行，是唯一的合法停顿出口。
+  // 登记待裁决问题。监工能在线答复时，ask 命令直接带回答复；转用户后才让工作进程结束回合，由退出回收挂起。
   // 带 --choice 的问题按单选处理，带 --confirm 的按确认处理；两者均不带时为自由作答。
   cmdAsk(p: Parsed): number {
     const text = (CommandArgs.of().positionalText(p) || CommandArgs.of().flagString(p, "text") || "").trim();
     if (!text) OutputUtils.die(Lang.of().t('Usage: capitalist ask "<question>"', '用法：capitalist ask "<问题>"'));
     const root = CommandContext.of().rootOrDie(p);
     CommandContext.of().loadOrDie(root);
-
-    const id = CommandArgs.of().flagString(p, "id") || `Q${Math.floor(Date.now() / 1000) % 100000}`;
 
     let shard = (CommandArgs.of().flagString(p, "shard") ?? "").trim();
     if (!shard) {
@@ -79,8 +83,13 @@ export class WorkCommand {
     const dispatch = (CommandArgs.of().flagString(p, "dispatch") ?? process.env.CAPITALIST_DISPATCH_ID ?? "").trim();
     const worker = (process.env.CAPITALIST_WORKER_ID ?? "").trim();
 
+    // 编号规则与消息一致：任务号取自派单；未关联派单的问题记 `S0`。
+    const taskNo = TasksModel.of().taskNoOfDispatchId(dispatch);
+    const id = CommandArgs.of().flagString(p, "id") || MsgIdModel.of().askId(taskNo > 0 ? taskNo : SUPERVISOR_NO);
+
+    const at = new Date().toISOString();
     JsonFileUtils.of().appendJsonl(inboxLoc.qa(root), {
-      at: new Date().toISOString(),
+      at,
       at_ts: Date.now() / 1000,
       type: "ask",
       id,
@@ -98,13 +107,110 @@ export class WorkCommand {
       session: process.env.CAPITALIST_SESSION_ID ?? "",
     });
 
+    if (worker) {
+      const workerRecord = WorkersModel.of().loadWorker(root, worker);
+      if (workerRecord) {
+        WorkersModel.of().saveWorker(root, {
+          ...workerRecord,
+          last_ask_id: id,
+        });
+      }
+
+      const decision = WorkCommand.of().waitForAskDecision(root, id);
+      if (decision.state === "answered" && decision.outcome === "instruct") {
+        const dispatchRow = dispatch
+          ? DispatchReadsModel.of().readDispatches(root).find((d) => String(d.id) === dispatch)
+          : undefined;
+        const lineage = String((dispatchRow as {lineage?: string} | undefined)?.lineage ?? dispatch);
+        const directives = dispatch
+          ? DirectivesService.of().claimDirectives(root, {
+              shard,
+              dispatchId: dispatch,
+              lineage,
+              workerId: worker,
+              lane: DirectiveRefRules.of().laneKeyOf({shard, lineage}),
+              via: "ask_wait",
+            })
+          : [];
+        const directiveBlock = DirectivesModel.of().spliceDirectives("", directives);
+        OutputUtils.write(
+          directiveBlock ||
+            Lang.of().t(
+              `Supervisor answer to ${id}:\n${decision.answerText}\nContinue with this answer. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
+              `问${id} 的监工答复：\n${decision.answerText}\n按答复继续执行；只有工作完成并通过收工闸后，才能结束回合或调用 report。\n`,
+            ),
+        );
+        if (directiveBlock) {
+          OutputUtils.write(
+            Lang.of().t(
+              `Continue with the answer above. Do not end the turn or call report unless the work is finished and passes the report gates.\n`,
+              `按上述答复继续执行；只有工作完成并通过收工闸后，才能结束回合或调用 report。\n`,
+            ),
+          );
+        }
+        return 0;
+      }
+      if (decision.state === "closed") {
+        OutputUtils.write(
+          Lang.of().t(
+            `Question ${id} was closed. Continue only if the current work can proceed; register a new ask with capitalist ask if blocked again.\n`,
+            `问${id} 已关闭。仅在当前工作可以继续时继续执行；若再次受阻，重新执行 capitalist ask 登记。\n`,
+          ),
+        );
+        return 0;
+      }
+      if (decision.state === "answered") {
+        OutputUtils.write(
+          Lang.of().t(
+            `Question ${id} reached outcome ${decision.outcome}. End this turn now and do not call report.\n`,
+            `问${id} 已按“${decision.outcome}”落地。现在结束当前回合，不要调用 report。\n`,
+          ),
+        );
+        return 0;
+      }
+    }
+
     OutputUtils.write(
       Lang.of().t(
-        `Question registered as ${id}\nStopping here is allowed. The supervisor handles it first; if it cannot decide, the question is passed to the user. To return: capitalist inbox ${id}\n`,
-        `问题已登记 问${id}。可就此停止；问题先交监工处理，监工无法判断时再转用户。恢复后可用 capitalist inbox ${id} 查看答复。\n`,
+        `Question registered as ${id} and escalated for user input.\nEnd this turn now and do not call report. The dispatch keeps its concurrency slot and resumes in the same session after the answer.\n`,
+        `问题 ${id} 已转用户答复。现在结束当前回合，不要调用 report；等待期间派单保留并发名额，答复后沿用同一会话继续。\n`,
       ),
     );
     return 0;
+  }
+
+  /**
+   * 工作进程同步等待监工受理。监工判定通常在一轮内返回；只有转用户后才放行进程退出，
+   * 避免用户长时间不在电脑旁时仍占用一个活进程。受理通道异常时兜底转用户，由退出挂起接管。
+   */
+  private waitForAskDecision(root: string, askId: string): AskWaitSnapshot {
+    const timeoutMs = 120_000;
+    const intervalMs = 1_000;
+    const deadline = Date.now() + timeoutMs;
+    let snapshot = AskWaitRules.of().snapshot(
+      InboxModel.of().readInbox(root).rows as InboxRecord[],
+      askId,
+    );
+
+    while (snapshot.state === "waiting_supervisor") {
+      if (Date.now() >= deadline) {
+        InboxModel.of().escalateAsk(root, askId, "监工受理超时，转用户决定");
+        break;
+      }
+      SleepUtils.of().sleepSync(intervalMs);
+      snapshot = AskWaitRules.of().snapshot(
+        InboxModel.of().readInbox(root).rows as InboxRecord[],
+        askId,
+      );
+    }
+
+    if (snapshot.state === "waiting_supervisor") {
+      snapshot = AskWaitRules.of().snapshot(
+        InboxModel.of().readInbox(root).rows as InboxRecord[],
+        askId,
+      );
+    }
+    return snapshot;
   }
 
   // 查看待裁决问题。
@@ -138,49 +244,31 @@ export class WorkCommand {
     }
 
     if (rows.length === 0) {
-      OutputUtils.write(Lang.of().t("No open questions\n", "没有待裁决问题\n"));
+      OutputUtils.write(Lang.of().t("No open questions\n", "没有待答复问题\n"));
       return 0;
     }
     for (const q of rows) {
       // 采用“问N”而非 `#N`：`#N` 是任务编号（界面与监工共用一套），两者混用会导致编号混淆。
-      const tag = q.to === "supervisor" ? Lang.of().t(" (waiting for the supervisor)", "（等监工处理）") : "";
+      const tag = q.to === "supervisor" ? Lang.of().t(" (waiting for the supervisor)", "（等待监工处理）") : "";
       OutputUtils.write(`${Lang.of().t(`${q.id} ${q.text}`, `问${q.id} ${q.text}`)}${tag}\n`);
     }
     return 0;
   }
 
-  // 任务池：已派、已验收、剩余项数。
+  // 任务池：汇总与清单；backfill / merge 是一次性维护动作，各自只输出对应结果。
   cmdTasks(p: Parsed): number {
     const root = CommandContext.of().rootOrDie(p);
-    // 回填：将已经存在的派单记录投影成任务项。
-    if (CommandArgs.of().flagBool(p, "backfill")) {
-      const ds = DispatchReadsModel.of().readDispatches(root);
-      for (const d of ds) {
-        TasksModel.of().ensureTaskForDispatch(root, d);
-        TasksModel.of().syncTaskForDispatch(root, d);
-      }
-      OutputUtils.write(Lang.of().t(`Backfilled the task pool from ${ds.length} dispatch record(s)\n`, `已按 ${ds.length} 条历史派单回填任务池\n`));
+    // 旧写法已改为子命令：不静默忽略，直接给出可复制的命令。
+    if (CommandArgs.of().flagBool(p, "backfill") || CommandArgs.of().flagBool(p, "merge")) {
+      const sub = CommandArgs.of().flagBool(p, "backfill") ? "backfill" : "merge";
+      OutputUtils.die(Lang.of().t(
+        `Flags --backfill / --merge are retired; use \`capitalist tasks ${sub}\` instead\n`,
+        `--backfill / --merge 已停用，改为子命令：capitalist tasks ${sub}\n`));
     }
-    // 同义归并：将“同一件事被反复追加”产生的重复项合并为一条。
-    if (CommandArgs.of().flagBool(p, "merge")) {
-      const groups = TaskMergeRules.of().planMerges(root);
-      const total = groups.reduce((n, g) => n + g.drop.length, 0);
-      if (groups.length === 0) {
-        OutputUtils.write(Lang.of().t("No duplicate entries found\n", "没有发现同义重复项\n"));
-        return 0;
-      }
-      OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及重复项 ${total} 项\n`));
-      for (const g of groups.slice(0, 25)) {
-        OutputUtils.write(Lang.of().t(`  ${g.keep} <- ${g.drop.length} item(s): ${g.title.slice(0, 56)}\n`, `  ${g.keep} ← ${g.drop.length} 项：${g.title.slice(0, 56)}\n`));
-      }
-      if (groups.length > 25) OutputUtils.write(Lang.of().t(`  …and ${groups.length - 25} more group(s)\n`, `  …另有 ${groups.length - 25} 组\n`));
-      if (!CommandArgs.of().flagBool(p, "apply")) {
-        OutputUtils.write(Lang.of().t("\nPreview only. Add --apply to confirm (merged items become void, not deleted; traceable)\n", "\n仅为预览。确认后使用 --apply 执行（归并项转为已关闭，不删除，可追溯）。\n"));
-        return 0;
-      }
-      const n = TasksModel.of().applyMerges(root, groups);
-      OutputUtils.write(Lang.of().t(`Merged: ${groups.length} group(s), ${n} item(s) closed (merged_into points to the kept one)\n`, `已归并：${groups.length} 组，${n} 项转为已关闭（merged_into 指向代表项）\n`));
-    }
+    const action = String(p.positional[0] ?? "").trim();
+    if (action === "backfill") return WorkCommand.of().cmdTasksBackfill(root);
+    if (action === "merge") return WorkCommand.of().cmdTasksMerge(root, CommandArgs.of().flagBool(p, "apply"));
+
     const s = TasksModel.of().taskSummary(root);
     const rows = TasksModel.of().readTasks(root);
     if (CommandArgs.of().flagBool(p, "json")) {
@@ -219,6 +307,39 @@ export class WorkCommand {
       }
       if (list.length > 40) OutputUtils.write(Lang.of().t(`  …and ${list.length - 40} more\n`, `  …另有 ${list.length - 40} 项\n`));
     }
+    return 0;
+  }
+
+  // 回填：将已经存在的派单记录投影成任务项，可重复执行。
+  private cmdTasksBackfill(root: string): number {
+    const ds = DispatchReadsModel.of().readDispatches(root);
+    for (const d of ds) {
+      TasksModel.of().ensureTaskForDispatch(root, d);
+      TasksModel.of().syncTaskForDispatch(root, d);
+    }
+    OutputUtils.write(Lang.of().t(`Backfilled the task pool from ${ds.length} dispatch record(s)\n`, `已按 ${ds.length} 条历史派单回填任务池\n`));
+    return 0;
+  }
+
+  // 同义归并：将“同一件事被反复追加”产生的重复项合并为一条；默认只预览。
+  private cmdTasksMerge(root: string, apply: boolean): number {
+    const groups = TaskMergeRules.of().planMerges(root);
+    const total = groups.reduce((n, g) => n + g.drop.length, 0);
+    if (groups.length === 0) {
+      OutputUtils.write(Lang.of().t("No duplicate entries found\n", "没有发现同义重复项\n"));
+      return 0;
+    }
+    OutputUtils.write(Lang.of().t(`${groups.length} merge group(s) covering ${total} duplicate item(s)\n`, `可归并 ${groups.length} 组，涉及重复项 ${total} 项\n`));
+    for (const g of groups.slice(0, 25)) {
+      OutputUtils.write(Lang.of().t(`  ${g.keep} <- ${g.drop.length} item(s): ${g.title.slice(0, 56)}\n`, `  ${g.keep} ← ${g.drop.length} 项：${g.title.slice(0, 56)}\n`));
+    }
+    if (groups.length > 25) OutputUtils.write(Lang.of().t(`  …and ${groups.length - 25} more group(s)\n`, `  …另有 ${groups.length - 25} 组\n`));
+    if (!apply) {
+      OutputUtils.write(Lang.of().t("\nPreview only. Add --apply to confirm (merged items become void, not deleted; traceable)\n", "\n仅为预览。确认后使用 --apply 执行（归并项转为已关闭，不删除，可追溯）。\n"));
+      return 0;
+    }
+    const n = TasksModel.of().applyMerges(root, groups);
+    OutputUtils.write(Lang.of().t(`Merged: ${groups.length} group(s), ${n} item(s) closed (merged_into points to the kept one)\n`, `已归并：${groups.length} 组，${n} 项转为已关闭（merged_into 指向代表项）\n`));
     return 0;
   }
 }

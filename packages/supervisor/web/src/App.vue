@@ -36,6 +36,7 @@ const {
   threads,
   threadCounts,
   threadTotal,
+  pauseSync,
   guardQueue,
   askQueue,
   sel,
@@ -55,6 +56,7 @@ const {
   load,
   onGuardDecided,
   onAskDecided,
+  onAskDismissed,
   // 消息通道
   shownMessages,
   liveOut,
@@ -190,6 +192,8 @@ const queuePane = store.queuePane;
             :total="threadTotal"
             :counts="threadCounts"
             :capitalist="capitalist || {}"
+            :paused="pausedView"
+            :pause-sync="pauseSync || ''"
             :root="root"
             :asks="askQueue"
             :guard-queue="guardQueue"
@@ -262,6 +266,7 @@ const queuePane = store.queuePane;
           :asks="askQueue"
           @guard-decided="onGuardDecided"
           @ask-decided="onAskDecided"
+          @ask-dismissed="onAskDismissed"
           @toggle-queue="toggleQueue"
           @send="onSend"
           @hold="onHoldWorker"

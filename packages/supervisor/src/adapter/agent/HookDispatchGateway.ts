@@ -21,6 +21,7 @@ import {PathsModel} from "../../model/record/PathsModel";
 import {HostPaths} from "./HostPaths";
 import {PermissionRules} from "../../model/rules/PermissionRules";
 import {GuardGateGateway, type GuardBase} from "./GuardGateGateway";
+import {ScriptMaterialGateway} from "./ScriptMaterialGateway";
 import {TaskStateModel} from "../../model/record/TaskStateModel";
 import {WORKER_STATUS, WorkersModel} from "../../model/record/WorkersModel";
 import {SupervisorRecordModel} from "../../model/record/SupervisorRecordModel";
@@ -58,11 +59,10 @@ export class HookDispatchGateway {
   private static readonly CHAT_SESSION_RX = /^capitalist-chat\b/;
 
   /**
-   * 对话层不许执行的边界动作：换守卫。
-   *
+   * 对话层不允许执行的边界动作：换守卫。
    * 禁用动作只是权宜之计：根本问题是“用户未下令，任务根与守卫的绑定却变了”，该问题由建单入口的
    * 判据解决，与对话层能运行什么命令无关。禁用过多会阻断用户口述的需求（登记、派单、结束、
-   * 唤醒均是对话层该执行的），所以名单只留 `adopt`。`advance` 已随阶段机制移除，正则里仍
+   * 唤醒均是对话层应当执行的），所以名单只留 `adopt`。`advance` 已随阶段机制移除，正则里仍
    * 保留该项，用于拦截按旧版本文案发出的旧命令。
    */
 
@@ -160,8 +160,10 @@ export class HookDispatchGateway {
 
   // 申请入队与答复在 agent/guardGate。
 
-  // on_action：唯一能在执行前拦住的位置。红线与本机边界分别判定，两者均要过。
-  // 文件类工具只判路径归属：写类工具按 write 申请锁，读类按 read，已被边界或红线拦截的不再申请。
+  /**
+   * on_action：唯一能在执行前拦住的位置。红线与本机边界分别判定，两者均要过。
+   * 文件类工具只判路径归属：写类工具按 write 申请锁，读类按 read，已被边界或红线拦截的不再申请。
+   */
 
   private fileToolDecision(
     hook: HookFacet,
@@ -178,10 +180,9 @@ export class HookDispatchGateway {
     return this.guardFileLock(hook, event, ctx, [p], act) as HookDecision;
   }
 
-  /*
+  /**
    * 看板对话会话只回答问题。
-   *
-   * 对话模型的职责是解释状态、答疑问，不替用户做决定。历史实现允许对话模型调用 `capitalist record`
+   * 对话模型的职责是解释状态、回答疑问，不替用户做决定。历史实现允许对话模型调用 `capitalist record`
    * 与流程推进命令，曾导致仅回复“收到”即可写入需求记录并改变执行流程，而用户并未下发
    * 任何任务。修改记录与队列一律由用户在面板操作。
    */
@@ -263,6 +264,37 @@ export class HookDispatchGateway {
     return hook.deny(`${this.describeBlock(ctx.policy, gate, cmd)}${GuardRequestsModel.of().escalation(v.nth)}`, event.point, event.sessionId);
   }
 
+  /**
+   * 脚本正文：要执行的脚本、源目录与包脚本在正文里命中破坏性写法时，按目标能否解析分流。
+   * 目标可解析的越界在此直接拒绝；目标不可解析的进入审核队列，监工离线时由审核出口同样拒绝。
+   */
+
+  private scriptDecision(
+    hook: HookFacet,
+    event: UnifiedEvent,
+    ctx: Ctx,
+    offline: boolean,
+  ): HookDecision | null {
+    const cmd = String(event.toolInput?.command ?? "");
+    const verdict = ScriptMaterialGateway.of().inspect({root: ctx.root, policy: ctx.policy, cmd});
+    if (verdict.decision === "pass") return null;
+    if (verdict.decision === "review") {
+      return GuardGateGateway.of().scriptGate(this.guardBase(ctx, event, hook, offline), verdict);
+    }
+    const hit = verdict.hits.find((h) => h.decision === "deny");
+    const v = this.recordViolation(ctx, event, {
+      rule: `SCRIPT-${(hit?.kind ?? "body").toUpperCase()}`,
+      label: hit?.label ?? "脚本正文命中破坏性写法",
+      evidence: (hit ? `${hit.file}:${hit.line} ${hit.target}` : cmd).slice(0, 300),
+      decision: "BLOCK",
+    });
+    return hook.deny(
+      `${ScriptMaterialGateway.of().notice(verdict)}${GuardRequestsModel.of().escalation(v.nth)}`,
+      event.point,
+      event.sessionId,
+    );
+  }
+
   // 需当次授权：说明动作、影响范围与回滚方式，等用户答复。
 
   private needUserDeny(
@@ -320,6 +352,8 @@ export class HookDispatchGateway {
     if (localTightened === "deny") return this.boundaryDeny(hook, event, ctx, cmd, local);
     const blocked = this.redlineDeny(hook, event, ctx, cmd, gate);
     if (blocked) return blocked;
+    const scripted = this.scriptDecision(hook, event, ctx, offline);
+    if (scripted) return scripted;
     if (localTightened === "justify") {
       return GuardGateGateway.of().outsideGate(this.guardBase(ctx, event, hook, offline), local.hits.map((h) => h.path), act, event.tool);
     }
@@ -511,10 +545,8 @@ export class HookDispatchGateway {
 
   /**
    * 只读白名单的技能根。
-   *
    * 技能分散在各宿主的配置目录下，路径随宿主与安装
    * 位置变化，无法逐一列举，所以按分类判定：落在任一宿主的技能目录或插件缓存里的技能包内，按只读资料对待，不按越界拦截。
-   *
    * 具体目录由端口给出（Service 侧的规则），本文件只做 `LocalCheckExtra` 的映射。
    */
 
@@ -584,11 +616,10 @@ export class HookDispatchGateway {
     if (wid) {
       // 工作进程的存活由监工按心跳判定；若不续写心跳，长任务会被当作失效进程回收。
       WorkersModel.of().touchWorker(ctx.root, wid, {status: WORKER_STATUS.running});
-      /*
+      /**
        * 工作进程上下文仅包含当前派单，不注入全局简报。全局任务树状态、门槛、下一步属于监工视角，
        * 注入工作进程会与派单正文里的任务说明混在一起，形成“上半为监工、下半为工作进程”的内容。
        * 派单正文由 worker 启动 argv 的 buildPrompt 生成，与本处注入互不相干。
-       *
        * 身份标头只报派单号、不报进程号：进程号是实现细节，报给工作进程会导致进程号出现在原回复中，
        * 用户看到的应是派单号。
        */
@@ -672,21 +703,19 @@ export class HookDispatchGateway {
 
   dispatch(hook: HookFacet, event: UnifiedEvent, ports: HookPorts): HookDecision {
     try {
-      /*
+      /**
        * 只接管监工拉起的进程：工作进程由 worker.ts 注入 CAPITALIST_WORKER_ID，
-       * 用户自己开启的会话不带工作进程标识。
-       *
-       * 前置判断排在“监工是否在线”之前。监工可能正在运行，但用户在同一个仓库里用自己的会话
+       * 用户主动开启的会话不带工作进程标识。
+       * 前置判断排在“监工是否在线”之前。监工可能正在运行，但用户在同一个仓库里使用独立会话
        * 执行命令时，不应因边界检查而登记理由。理由是为工作进程保留记录的，人工操作没有
-       * 执行者读取这份理由。没有这项前置判断，仓库里常驻的 hook 会将每个会话视为受管进程，
-       * 未开启监工时仍登记理由，原因是残留的 supervisor.json 会被判为在线。
+       * 执行者读取该理由。没有这项前置判断，仓库里常驻的 hook 会将每个会话视为受管进程，
+       * 未开启监工时仍登记理由，原因是残留的 supervisor.json 会被误判为在线。
        */
       if (!process.env.CAPITALIST_WORKER_ID) return hook.passthrough();
 
-      /*
-       * 监工不在线时仍要判动作类事件：工作进程由监工拉起，已经脱离宿主沙箱，越界与删除
-       * 只能由这一层拦截。判定所需的守卫与任务状态仍在任务根里，仍可读取。
-       *
+      /**
+       * 监工不在线时仍要判定动作类事件：工作进程由监工拉起，已经脱离宿主沙箱，越界与删除
+       * 只能由该层拦截。判定所需的守卫与任务状态仍在任务根里，仍可读取。
        * 其余事件不接管：没有监工就没有派单、没有待裁决，注入简报也无从执行。
        */
       const watchRoot = PathsModel.of().findRoot(event.cwd);

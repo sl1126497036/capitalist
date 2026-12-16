@@ -4,6 +4,7 @@
 
 import {AttachmentsRules} from "../../../model/rules/AttachmentsRules";
 import {LedgerModel} from "../../../model/record/LedgerModel";
+import {MemoryModel} from "../../../model/record/MemoryModel";
 import {MessagesModel} from "../../../model/message/MessagesModel";
 import {DirectService} from "../../channel/DirectService";
 import {ParseReplyService, type ParsedAction, type ParsedReply} from "../../channel/ParseReplyService";
@@ -104,6 +105,7 @@ interface ActLoopResult {
   settleAction: string;
   settleVerdict: ChatVerdict;
   appliedOverride: string;
+  memoryNotes: string[];
 }
 
 
@@ -254,6 +256,8 @@ export class TurnDispatchService {
       atts: chosen,
       target,
       ...ParseReplyService.of().treeDirectiveFields(act),
+      // 解析层判定用户要求重新运行时，单条追加同样获准重开已结束的派单。
+      ...(actionName === "amend" && act.rerun === true ? {reopen: true} : {}),
       via: "capitalist",
     });
     if (!w.ok) {
@@ -334,6 +338,7 @@ export class TurnDispatchService {
       status: act.status,
       scope: act.scope,
       why: act.why,
+      rerun: act.rerun === true,
       candidates: AmendTargetRules.of().amendCandidatesOf(SourcesService.of().readDispatchesBoard(ctx.root)),
       wording: ctx.text,
       threadNo: ctx.talkNoNum,
@@ -488,6 +493,7 @@ export class TurnDispatchService {
     let batchSeq = 0;
     let batchDelivered = 0;
     let appliedOverride = "";
+    const memoryNotes: string[] = [];
     const result: ActLoopResult = {
       okIds,
       okTexts,
@@ -495,7 +501,8 @@ export class TurnDispatchService {
       acted: false,
       settleAction: "",
       settleVerdict: "answered_only",
-      appliedOverride: ""
+      appliedOverride: "",
+      memoryNotes,
     };
     const actCtx: ActDispatchCtx = {
       root,
@@ -511,6 +518,20 @@ export class TurnDispatchService {
     };
     for (const act of parsed.acts) {
       if (!act.action || act.action === "none") continue; // 无动作即纯对话，不视为失败上报。
+      if (act.action === "remember") {
+        const note = String(act.arg ?? "").trim();
+        if (!note) {
+          failNotes.push("记忆内容为空，未保存");
+          continue;
+        }
+        const saved = MemoryModel.of().rememberLesson(root, note, "", "habit");
+        memoryNotes.push(
+          saved
+            ? "已记入习惯记忆，可在记忆面板修改或删除"
+            : "该内容曾被删除，本次未自动恢复；可在记忆面板手动新增",
+        );
+        continue;
+      }
       const p = TurnDispatchService.of().prepareAct(actCtx, act, multi, anyAtt);
       if (p.rejectNote) {
         failNotes.push(p.rejectNote);
@@ -591,6 +612,11 @@ export class TurnDispatchService {
       if (loop.failNotes.length) {
         // 失败原因只写入“拒绝”行，不并入回复正文。
         outcome.settleError = `未执行：${loop.failNotes.join("；")}`;
+      }
+      if (loop.memoryNotes.length) {
+        const memoryText = loop.memoryNotes.join("；");
+        outcome.applied = outcome.applied ? `${outcome.applied}；${memoryText}` : memoryText;
+        if (!outcome.settleAction) outcome.settleAction = "remember";
       }
       if (loop.okIds.length > 1) outcome.multiDirectiveIds = loop.okIds;
     } else if (want) {

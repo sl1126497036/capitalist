@@ -1,4 +1,4 @@
-/** 越界与删除申请的裁决：由监工判定通道完成，不使用规则表——同一请求在不同派单里影响不同，取决于当前目标、影响面与有无替代做法。
+/** 越界、删除与脚本审核的裁决：由监工判定通道完成，不使用规则表——同一请求在不同派单里影响不同，取决于当前目标、影响面与是否存在替代做法。
  *  模型不可用或输出无法解析时转用户裁决，不默认批准。 */
 
 import {GuardLedgerModel} from "../../model/guard/GuardLedgerModel";
@@ -10,10 +10,12 @@ import {DirectivesService} from "../loop/DirectivesService";
 import {InboxModel} from "../../model/dispatch/InboxModel";
 import {
   GUARD_KIND,
+  GUARD_SCOPE,
   GUARD_STATUS,
   GUARD_VERDICT,
   GuardRequestsModel,
-  type GuardRequest
+  type GuardRequest,
+  type ScriptPayload
 } from "../../model/guard/GuardRequestsModel";
 import {LocalGuardRules} from "../../model/rules/LocalGuardRules";
 import {PathsModel} from "../../model/record/PathsModel";
@@ -33,6 +35,12 @@ const LIMITS = Object.freeze({
 
 // 动作名。
 const ACTIONS = Object.values(GUARD_VERDICT);
+
+// 脚本审核的动作名。`allow-file` 是“本文件本形状”放行。
+const SCRIPT_ACTIONS: readonly string[] = ["allow", "allow-file", "deny", "escalate"];
+
+// 拒绝脚本审核时必须填写的理由，从固定枚举里选。理由写进台账，供事后审计与看板汇总。
+const SCRIPT_REASONS: readonly string[] = ["目标越界", "意图不明", "证据不足", "请改成字面量路径"];
 
 export class GuardJudgeService {
   private static instance: GuardJudgeService | null = null;
@@ -76,10 +84,10 @@ export class GuardJudgeService {
       ...facts.map((f) => `- ${f}`),
       "",
       "【判断依据】",
-      "1. 这次操作是否服务于当前派单的目标。与目标无关的访问不批准。",
-      "2. 影响是否可逆。删除、覆盖、写入系统目录此类不可逆操作从严。",
+      "1. 该操作是否服务于当前派单的目标。与目标无关的访问不批准。",
+      "2. 影响是否可逆。删除、覆盖、写入系统目录等不可逆操作从严。",
       "3. 是否存在不越界即可完成的替代做法。存在替代做法即拒绝并写出做法。",
-      "4. 凭据仅看用途是否成立，不要求对方提供内容；用途不成立时拒绝。",
+      "4. 凭据仅核对用途是否成立，不要求对方提供内容；用途不成立时拒绝。",
       "5. 无法判定时转给用户，不得默认批准。",
       "",
       "【输出。三选一写一条 DO 动作，最后一行写 WHY 理由】",
@@ -92,7 +100,6 @@ export class GuardJudgeService {
 
   /**
    * 通知工作进程。
-   *
    * 批准与拒绝均须写明下一步，否则工作进程将重复触发同一条命令。裁决来自监工或用户时
    * 使用同一份实现，避免两处产生不同的措辞。
    */
@@ -117,7 +124,7 @@ export class GuardJudgeService {
   private escalateToUser(root: string, rec: GuardRequest, question: string, why: string): string {
     const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === rec.dispatch);
     return InboxModel.of().appendAsk(root, {
-      question: question || `是否允许这次操作：${rec.paths.join("、")}`,
+      question: question || `是否允许该操作：${rec.paths.join("、")}`,
       detail: [
         `申请：${rec.id}`,
         `动作：${rec.kind === GUARD_KIND.delete ? "删除" : "任务根外访问"}（${rec.action}）`,
@@ -148,6 +155,9 @@ export class GuardJudgeService {
     rec: GuardRequest,
     out: (line: string) => void,
   ): Promise<boolean> {
+    // 脚本审核的载荷与判断口径不同，使用单独一条通道。
+    if (rec.kind === GUARD_KIND.script) return GuardJudgeService.of().judgeScript(root, rec, out);
+
     const facts = GuardJudgeService.of().factsOf(root, rec).filter(Boolean);
     const lane = BrainLaneService.of().brainSessionOf(root, "guard");
     const r = await ChatAskService.of().askModel({
@@ -162,7 +172,7 @@ export class GuardJudgeService {
     const picked = parsed?.actions[0];
 
     if (!picked) {
-      // 通道不可用或输出不合格式：不作猜测，交由用户裁决。
+      // 通道不可用或输出格式不合格：不作猜测，交由用户裁决。
       const why = r.ok ? "监工判定输出无法解析" : String(r.text ?? "判定通道不可用").slice(0, 200);
       const ask = GuardJudgeService.of().escalateToUser(root, rec, "", why);
       GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
@@ -207,11 +217,167 @@ export class GuardJudgeService {
     return true;
   }
 
+  // 脚本审核的事实。只写定位与判定对象，不附整份脚本。
+  private scriptFactsOf(root: string, rec: GuardRequest): string[] {
+    const payload = rec.script;
+    if (!payload) return [];
+    const np = LocalGuardRules.of().normLocal(payload.file, root);
+    const inRoot = PathsModel.of().isInside(np, LocalGuardRules.of().normLocal(root));
+    const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === rec.dispatch);
+    return [
+      `脚本：${payload.file}（${inRoot ? "任务根内" : "任务根外"}，${existsSync(np) ? "存在" : "不存在"}）`,
+      ...payload.hits.map(
+        (h, i) => `命中 ${i + 1}：第 ${h.line} 行 ${h.expr}；判定对象 ${h.target}；无法确认的原因：${h.why}`,
+      ),
+      `脚本内容哈希：${payload.hash}`,
+      `工作进程：${rec.worker || "未知"}；派单：${rec.dispatch || "无"}`,
+      dispatch ? `派单目标：${String(dispatch.action ?? "").slice(0, 300)}` : "派单目标：无记录",
+    ];
+  }
+
+  // 脚本审核的提示词。可选动作随策略而定：关闭“本文件本形状”时不提供该项。
+  private buildScriptPrompt(facts: string[], allowFile: boolean): string {
+    const lines = [
+      "你是 capitalist 的脚本审核者。工作进程即将执行一个脚本，其中一处破坏性动作的目标无法静态确认，需要你判断是否放行。",
+      "",
+      "【事实】",
+      ...facts.map((f) => `- ${f}`),
+      "",
+      "【判断依据】",
+      "1. 目标可能落在任务根之外或敏感区时不批准。",
+      "2. 该动作是否服务于当前派单的目标；与目标无关的删除不批准。",
+      "3. 目标可确认、或存在等价且不改脚本的做法时，选拒绝并写“请改成字面量路径”。",
+      "4. 无法判定时转给用户，不得默认批准。",
+      allowFile
+        ? "5. “本文件本形状”只在该动作可重建（临时、缓存、构建产物）且写法稳定时使用；不确定时只放行本次。"
+        : "5. 本策略只允许放行本次，不提供长期批复。",
+      "",
+      "【输出。写一条 DO 动作，最后一行写 WHY 理由】",
+      "  DO allow        本次放行",
+    ];
+    if (allowFile) lines.push("  DO allow-file   本文件本形状放行，文件内容改动后即失效");
+    lines.push(
+      `  DO deny <${SCRIPT_REASONS.join("|")}>`,
+      "  DO escalate <待询问用户的一句话>",
+      "  WHY <一句话>",
+    );
+    return lines.join("\n");
+  }
+
+  // 转用户裁决：脚本审核的问题只带定位与判定对象。
+  private escalateScriptToUser(root: string, payload: ScriptPayload, ask: {
+    dispatchId: string;
+    question: string;
+    why: string;
+  }): string {
+    const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === ask.dispatchId);
+    return InboxModel.of().appendAsk(root, {
+      question: ask.question || `是否允许脚本 ${payload.file} 里的该删除或改写？`,
+      detail: [
+        `脚本：${payload.file}`,
+        ...payload.hits.map((h) => `第 ${h.line} 行 ${h.expr}（判定对象 ${h.target}：${h.why}）`),
+        ask.why ? `监工判断：${ask.why}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      kind: "confirm",
+      options: ["允许本次", "拒绝"],
+      allowNote: true,
+      shard: dispatch?.shard ?? "",
+      ...(ask.dispatchId ? {dispatch: ask.dispatchId} : {}),
+      by: "supervisor",
+    });
+  }
+
+  // 脚本审核的通知文案。批准与拒绝均须写明下一步，否则工作进程会重复触发同一条命令。
+  private notifyScript(root: string, payload: ScriptPayload, rec: GuardRequest, note: {
+    verdict: "allow" | "deny";
+    why: string;
+    alternative: string;
+  }): void {
+    const at = payload.hits.map((h) => `${payload.file}:${h.line}`).join("、");
+    if (note.verdict === "allow") {
+      GuardJudgeService.of().notifyWorker(
+        root,
+        {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
+        `【脚本审核已批准】${at}\n按原命令重试。${note.why ? `\n理由：${note.why}` : ""}`,
+      );
+      return;
+    }
+    GuardJudgeService.of().notifyWorker(
+      root,
+      {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
+      [
+        `【脚本审核被拒】${at}`,
+        note.why ? `监工意见：${note.why}` : "",
+        `理由：${note.alternative}`,
+        "把目标改成任务根内的字面量路径，或改用 scripts/ 下的相对路径即可自行通过。",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }
+
+  /**
+   * 裁决一条脚本审核请求。
+   * 批复的三种结论与作用域：本次放行（使用一次即失效）、本文件本形状（文件内容改动后即失效）、拒绝并要求修改。
+   * 不出现“以后所有删除都放行”等批复：载荷只覆盖列出的命中，且绑定内容哈希。
+   */
+  private async judgeScript(root: string, rec: GuardRequest, out: (line: string) => void): Promise<boolean> {
+    const payload = rec.script;
+    if (!payload) return false;
+
+    const facts = GuardJudgeService.of().scriptFactsOf(root, rec);
+    const lane = BrainLaneService.of().brainSessionOf(root, "guard");
+    const r = await ChatAskService.of().askModel({
+      prompt: GuardJudgeService.of().buildScriptPrompt(facts, payload.allow_file),
+      sessionId: lane.id,
+      cwd: root,
+      effort: "high",
+      model: SupervisorModelService.of().supervisorModelOf(root),
+    });
+
+    const parsed = r.ok ? BrainService.of().parseActions(r.text ?? "", SCRIPT_ACTIONS) : null;
+    const picked = parsed?.actions[0];
+    if (!picked) {
+      // 通道不可用或输出格式不合格：不作猜测，交由用户裁决。
+      const why = r.ok ? "监工判定输出无法解析" : String(r.text ?? "判定通道不可用").slice(0, 200);
+      const ask = GuardJudgeService.of().escalateScriptToUser(root, payload, {dispatchId: rec.dispatch, question: "", why});
+      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+      out(`[监工] 脚本审核 ${rec.id} 转用户裁决：${why}`);
+      return true;
+    }
+
+    const why = parsed?.why || "";
+    if (picked.name === "allow" || picked.name === "allow-file") {
+      // 策略关闭长期批复时，“本文件本形状”按本次放行处理，不静默失效。
+      const scope = picked.name === "allow-file" && payload.allow_file ? GUARD_SCOPE.file : GUARD_SCOPE.once;
+      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.allow, "supervisor", why, "", "", scope);
+      GuardJudgeService.of().notifyScript(root, payload, rec, {verdict: "allow", why, alternative: ""});
+      const note = scope === GUARD_SCOPE.file ? "（本文件本形状，内容改动后失效）" : "";
+      out(`[监工] 脚本审核 ${rec.id} 批准${note}：${payload.file}`);
+      return true;
+    }
+
+    if (picked.name === GUARD_VERDICT.deny) {
+      const raw = picked.arg.trim();
+      const alternative = SCRIPT_REASONS.includes(raw) ? raw : "意图不明";
+      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.deny, "supervisor", why, alternative);
+      GuardJudgeService.of().notifyScript(root, payload, rec, {verdict: "deny", why, alternative});
+      out(`[监工] 脚本审核 ${rec.id} 拒绝（${alternative}）：${payload.file}`);
+      return true;
+    }
+
+    const question = picked.arg.trim();
+    const ask = GuardJudgeService.of().escalateScriptToUser(root, payload, {dispatchId: rec.dispatch, question, why});
+    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+    out(`[监工] 脚本审核 ${rec.id} 转用户裁决${question ? `：${question}` : ""}`);
+    return true;
+  }
+
   /**
    * 处理本轮可裁决的申请。
-   *
-   * 仅处理已补充理由的：无理由时无从判断用途，等待补充。
-   *
+   * 仅处理已补充理由的：无理由时无从判断用途，等待补充。脚本审核的载荷在入队时已生成，不受此限。
    * @returns 本轮裁决条数。
    */
   async judgeGuardRequests(args: {

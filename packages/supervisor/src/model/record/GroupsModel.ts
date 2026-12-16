@@ -71,7 +71,6 @@ export class GroupsModel {
     return (GroupsModel.instance ??= new GroupsModel());
   }
 
-  // 组记录文件路径。
   groupsPath(root: string): string {
     return inbox.groups(root);
   }
@@ -116,7 +115,6 @@ export class GroupsModel {
     state.groupsCache = null;
   }
 
-  // 追加一个组。返回是否写入成功。
   appendGroup(root: string, g: Group): boolean {
     const ok = JsonFileUtils.of().appendJsonl(this.groupsPath(root), g);
     state.groupsCache = null;

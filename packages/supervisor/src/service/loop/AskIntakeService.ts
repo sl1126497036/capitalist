@@ -17,7 +17,7 @@ import {TextUtils} from "../../kernel/util/TextUtils";
 // 答复会作为一条投递记录送达工作进程，过长会占用工作进程的正文。
 const ANSWER_MAX_CHARS = 2000;
 
-// 单次判定上限：提问期间工作进程已停止，等待过久则转用户。
+// 单次判定上限：工作进程的 ask 命令同步等待受理，超过上限仍无结论就转用户并放行退出挂起。
 const DECIDE_TIMEOUT_MS = 90_000;
 
 

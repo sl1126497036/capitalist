@@ -15,7 +15,7 @@ const SRC = join(PKG, "src/service/");
 const PHASES_DIR = join(SRC, "loop/phases");
 
 const EXPECTED_ORDER =
-  "preflight,heartbeat,board-reload,stop,state,standby,tick-meta,policy,directives,workers,recover,dispatch,post-dispatch,history";
+  "preflight,heartbeat,board-reload,stop,state,landing,standby,tick-meta,policy,directives,workers,recover,dispatch,post-dispatch,history";
 
 const table = require("../dist/service/loop/phases/PhaseTable.js");
 
@@ -28,7 +28,7 @@ test("阶段表顺序固定，与阶段约定逐项一致", () => {
 });
 
 test("阶段是数据：每条有 run，名字唯一且为短横线小写", () => {
-  assert.equal(table.TICK_PHASES.length, 14);
+  assert.equal(table.TICK_PHASES.length, 15);
   const names = table.TICK_PHASES.map((p) => p.name);
   assert.equal(new Set(names).size, names.length, "阶段名不得重复");
   for (const p of table.TICK_PHASES) {

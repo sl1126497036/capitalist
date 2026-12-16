@@ -4,6 +4,11 @@
  * 未知事件、指令、状态回退到“其他事件”/“其他指令”/“未知状态”，不回退到英文枚举。
  */
 
+// 监工发给工作进程的发言会在气泡正文前添加此前缀。收件人已由气泡位置和动作标签表达，前缀只用于
+// 将正文改为转述语气；看板展示和追加记录匹配前都需要先移除该前缀。
+export const RELAY_PREFIX = "已转告工作进程：";
+
+
 // 事件名 -> 标签；分类标签与消息正文共用。
 export const EVENT_ZH: Readonly<Record<string, string>> = Object.freeze({
   dispatch_open: "派发任务",
@@ -38,8 +43,8 @@ export const EVENT_ZH: Readonly<Record<string, string>> = Object.freeze({
   board_reload: "看板重启",
   redispatch_capped: "重派达到上限",
   retry_held: "暂不重派",
-  dispatch_failure_diagnosed: "失败根因",
-  dispatch_cascade_diagnosed: "级联失败根因",
+  dispatch_failure_diagnosed: "失败原因",
+  dispatch_cascade_diagnosed: "级联失败原因",
   model_fallback: "模型回退",
   supervisor_cmd: "指令答复",
   supervisor_followup: "待你决定",
@@ -192,12 +197,6 @@ export class TermsService {
   zhCommand(action: unknown): string {
     const key = String(action ?? "");
     return CMD_ZH[key] ?? CMD_ZH_FALLBACK;
-  }
-
-  // dispatch 带 `urgent` 时显示“插队派单”，其余显示“已派单”；只认调用方传入的标记，不做推断。
-  zhCommandLabel(action: unknown, urgent?: unknown): string {
-    if (String(action ?? "") === "dispatch") return urgent === true ? "插队派单" : "已派单";
-    return TermsService.of().zhCommand(action);
   }
 
   // 记录状态 -> 中文；空值回空串，未知值回退到“未知状态”。

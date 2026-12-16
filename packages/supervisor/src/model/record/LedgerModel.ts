@@ -23,7 +23,6 @@ const LIMITS = Object.freeze({
   tickCompactEvery: 240,
 });
 
-// 心跳文件的滚动参数，供 recordTick 直接引用。
 const TICK_KEEP_ROWS = LIMITS.tickKeepRows;
 const TICK_COMPACT_EVERY = LIMITS.tickCompactEvery;
 
@@ -35,7 +34,6 @@ const state = {
 };
 
 
-// 一个会话的记录。
 export interface SessionEntry {
   role: string;
   first_seen: string;
@@ -50,7 +48,6 @@ export interface SessionEntry {
 type Sessions = Record<string, SessionEntry>;
 
 
-// 一条违规记录。写入 `.capitalist/violations.jsonl`。
 export interface ViolationRecord {
   at?: string;
   at_ts?: number;
@@ -71,7 +68,6 @@ export interface ViolationRecord {
 }
 
 
-// 记一条违规所需的入参。
 export interface ViolationInput {
   rule: string;
   label: string;
@@ -89,7 +85,6 @@ export interface ViolationInput {
 }
 
 
-// 一条待复核记录。
 export interface ReviewRecord {
   at?: string;
   at_ts?: number;
@@ -110,7 +105,6 @@ export class LedgerModel {
     return (LedgerModel.instance ??= new LedgerModel());
   }
 
-  // 事件记录的绝对路径：`<root>/.capitalist/ledger/events.jsonl`。
   eventsPath(root: string): string {
     return ledgerLoc.events(root);
   }
@@ -128,7 +122,6 @@ export class LedgerModel {
     }
   }
 
-  // 心跳节拍的绝对路径：`<root>/.capitalist/ledger/ticks.jsonl`。
   ticksPath(root: string): string {
     return ledgerLoc.ticks(root);
   }
@@ -150,17 +143,14 @@ export class LedgerModel {
     if (rows.length > TICK_KEEP_ROWS) JsonFileUtils.of().writeJsonl(file, rows.slice(-TICK_KEEP_ROWS));
   }
 
-  // 违规记录的绝对路径：`<root>/.capitalist/ledger/violations.jsonl`。
   violationsPath(root: string): string {
     return ledgerLoc.violations(root);
   }
 
-  // 待复核队列的绝对路径：`<root>/.capitalist/ledger/review.jsonl`。
   reviewPath(root: string): string {
     return ledgerLoc.review(root);
   }
 
-  // 会话记录的绝对路径：`<root>/.capitalist/ledger/sessions.json`。
   sessionsPath(root: string): string {
     return ledgerLoc.sessions(root);
   }

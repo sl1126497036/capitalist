@@ -2,6 +2,7 @@
  *  跨锁、记录与事件三处，故不放在 Model。匹配规则（`directiveMatches`）与拼装（`spliceDirectives`）保留在 `DirectivesModel`。 */
 
 import {DirectiveRefRules} from "../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {AttachmentsRules} from "../../model/rules/AttachmentsRules";
 import {MsgIdentityModel} from "../../model/message/MsgIdentityModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
@@ -145,7 +146,7 @@ export class DirectivesService {
         if (!chainOf) {
           chainOf = new Map();
           for (const d of DispatchReadsModel.of().readDispatches(root)) {
-            chainOf.set(String(d.id), String((d as { lineage?: string }).lineage ?? d.id));
+            chainOf.set(String(d.id), PrerequisitesRules.of().lineageOf(d));
           }
         }
         return chainOf.get(String(id)) ?? "";

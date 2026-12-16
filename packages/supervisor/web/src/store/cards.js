@@ -22,6 +22,9 @@ export function installCards(store) {
    */
   store.globalBusy = ref(false);
 
+  // 整页蒙版的副标题：由调用动作的模块传入；未传入时使用新建会话的默认说明。
+  store.busyNote = ref("");
+
   /**
    * 看板动作的统一执行路径。
    *
@@ -30,14 +33,18 @@ export function installCards(store) {
    * @param body   除 action 外的请求字段
    * @param toast  true 时经页顶浮层显示，false 时经页面提示条显示
    * @param mask   true 时铺整页蒙版，用于没有卡片落点的动作
+   * @param maskNote 整页蒙版的副标题；空串表示使用默认文案
    * @param text   (data, ok) => 提示文案；返回空串则不显示
    * @param after  列表刷新之后、显示提示之前执行的收尾（如切回监工消息流）
    */
-  store.applyAction = async ({key = "", action, body = {}, toast = false, mask = false, text, after}) => {
+  store.applyAction = async ({key = "", action, body = {}, toast = false, mask = false, maskNote = "", text, after}) => {
     if (store.cardBusy.value || store.globalBusy.value) return null;
     const startedAt = Date.now();
     if (key) store.cardBusy.value = key;
-    if (mask) store.globalBusy.value = true;
+    if (mask) {
+      store.globalBusy.value = true;
+      store.busyNote.value = maskNote;
+    }
     try {
       const r = await store.postJson("./api/command", {action, ...body});
       // 先刷新列表再显示提示：若提示先出现，用户会在“卡片尚未变化”的画面上看到结果。
@@ -54,6 +61,7 @@ export function installCards(store) {
       if (key || mask) await holdBusy(startedAt);
       store.cardBusy.value = "";
       store.globalBusy.value = false;
+      store.busyNote.value = "";
     }
   };
 
@@ -62,7 +70,7 @@ export function installCards(store) {
   store.onPromoteTask = ({id, shard, title}) => onPromoteTask(store, {id, shard, title});
   store.onWakeTask = ({id, shard, title}) => onWakeTask(store, {id, shard, title});
   store.onClearThreads = (bucket) => onClearThreads(store, bucket);
-  store.onNewSession = () => onNewSession(store);
+  store.onNewSession = (opts) => onNewSession(store, opts);
   store.onRevokeMsg = ({id}) => onRevokeMsg(store, {id});
   store.onClearCard = ({key}) => onClearCard(store, key);
 }
@@ -168,15 +176,28 @@ function onClearThreads(store, bucket) {
   });
 }
 
-// 新建会话只更换监工与派单任务的会话，任务卡与任务记录不改动；随后整块重建消息缓冲。
-// 换代要逐条折叠上一代，耗时以秒计，且没有卡片可放蒙版，所以铺整页。
-function onNewSession(store) {
+// 新建会话只更换监工与派单任务的会话，不改动任务卡和任务记录；随后重建整个消息缓冲。
+// 勾选“重建任务根”时，改为归档旧根并由服务端重启监工；新根按默认状态生成，重启期间由全屏蒙版展示进度。
+// 会话换代需要逐条折叠上一代消息，耗时可达数秒；没有对应卡片展示忙碌状态，因此使用整页蒙版。
+function onNewSession(store, opts) {
+  const rebuild = Boolean(opts?.rebuild);
   return store.applyAction({
     action: "new-session",
+    body: rebuild ? {rebuild: true, stamp: String(opts?.stamp || "")} : {},
     toast: true,
     mask: true,
-    text: (d, ok) => (ok ? d.effective || t("已新建监工会话") : `${t("新建失败")} ${d.error || t("未知原因")}`),
-    after: () => store.rebuildMessages(),
+    maskNote: rebuild ? t("正在重建任务根，完成后自动恢复。") : "",
+    text: (d, ok) => {
+      if (!ok) return `${t(rebuild ? "重建失败" : "新建失败")} ${d.error || t("未知原因")}`;
+      if (d.effective) return d.effective;
+      return rebuild ? t("已开始重建任务根") : t("已新建监工会话");
+    },
+    after: () => {
+      if (!rebuild) return store.rebuildMessages();
+      // 监工即将退出，显示重启蒙版并说明“界面暂停、完成后自动恢复”，避免界面直接进入离线状态。
+      window.dispatchEvent(new CustomEvent("capitalist:restarting"));
+      return store.rebuildMessages();
+    },
   });
 }
 

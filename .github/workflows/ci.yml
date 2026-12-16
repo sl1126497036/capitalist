@@ -89,6 +89,7 @@ jobs:
             package/dist/cli/main.js \
             package/dist/agent/main.js \
             package/dist/board-web/index.html \
+            package/scripts/postinstall.mjs \
             package/contracts/minimal.contract.json \
             package/skill/SKILL.md \
             package/LICENSE \

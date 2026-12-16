@@ -121,7 +121,7 @@
                     <span class="membadge" :class="e.kind">{{ memKindLabel(e.kind) }}</span>
                     <span class="memtimes">{{
                         e.count > 1 ? `×${e.count}` : ""
-                      }} {{ String(e.last_at || "").slice(0, 10) }}</span>
+                      }} {{ day(e.last_at) }}</span>
                     <button
                       class="memicon"
                       type="button"
@@ -261,7 +261,7 @@
         :paused="paused"
         @pause="$emit('pause', $event)"
         @refresh="$emit('refresh')"
-        @new-session="$emit('new-session')"
+        @new-session="$emit('new-session', $event)"
       >
         <template #end>
           <span
@@ -330,7 +330,7 @@
         type="button"
         @click="resumeSel"
       >
-        {{ t("继续") }}
+        {{ paused ? t("单步执行") : t("继续") }}
       </button>
       <template v-if="canCancelSel">
         <button class="stopbtn close" type="button" @click="cancelSelTap">
@@ -402,7 +402,7 @@
     <!-- 调度暂停是全局状态：横幅放在消息流上方，说明新派单与进程均被冻结，并非只有单个派单在等待。 -->
     <div v-if="isSupervisor && paused" class="pausecard" role="status">
       <span class="pctitle">{{ t("调度暂停中") }}</span>
-      <span class="pcdesc">{{ t("点击右上角“恢复调度”继续") }}</span>
+      <span class="pcdesc">{{ t("可在暂停派单上选择“单步执行”，或点击右上角“恢复调度”恢复全部调度") }}</span>
     </div>
     <MessageStream
       v-bind="streamProps"
@@ -440,8 +440,10 @@
     <AskModal
       v-if="askOpen && pendingAsk"
       :ask="pendingAsk"
+      :can-dismiss="isSupervisor"
       @close="askOpen = false"
       @decided="emit('askDecided', $event)"
+      @dismissed="emit('askDismissed', $event)"
     />
   </main>
 </XProvider>

@@ -1,4 +1,4 @@
-<!-- 覆盖在消息面板内，由输入区的提示条唤起；提交成功或选择稍后处理后自行退场。 -->
+<!-- 覆盖在消息面板内，由输入区提示条唤起；提交、稍后处理或不再提醒后关闭弹窗。 -->
 <div v-if="ask" class="gveil">
   <section class="gmodal" role="dialog" aria-modal="true" aria-labelledby="askModalTitle">
     <header class="ghead">
@@ -19,11 +19,10 @@
       </label>
     </div>
 
-    <label v-if="allowNote" class="glabel" for="askNote">
+    <label class="glabel" for="askNote">
       {{ options.length ? t("补充说明（可不填）") : t("答复") }}
     </label>
     <textarea
-      v-if="allowNote"
       id="askNote"
       v-model="note"
       class="gtextarea"
@@ -40,7 +39,8 @@
     </p>
 
     <div class="gacts">
-      <button class="gbtn" type="button" :disabled="busy" @click="emit('close')">{{ t("稍后处理") }}</button>
+      <button v-if="canDismiss" class="gbtn" type="button" :disabled="busy || dismissing" @click="dismiss">{{ t("不再提醒") }}</button>
+      <button class="gbtn" type="button" :disabled="busy || dismissing" @click="emit('close')">{{ t("稍后处理") }}</button>
       <button class="gbtn ok" type="button" :disabled="!canSubmit" @click="submit">
         {{ busy ? t("提交中…") : t("提交") }}
       </button>

@@ -74,6 +74,8 @@ export interface UsageFigures {
   started_at: string;
   // 结束时刻（result 时间戳 > 最后一条带时间戳的行 > 派单结束时刻）
   ended_at: string;
+  // 最后一次模型回复时刻：优先取 `result` 行，其次取最后一条带占用信息的 assistant 行；无法判定时为空串。
+  replied_at: string;
   // 数值来源：官方汇总 / 日志逐条求和 / 无
   source: "result" | "stream" | "mixed" | "none";
   // 是否有真实数值
@@ -85,8 +87,7 @@ export interface UsageFigures {
 }
 
 
-// `modelUsage[model]` 的原样投影。字段名依据宿主，不改写。
-// 记录的一行：用量 + 身份 + 重派规则。
+// 字段沿用宿主 usage 的 snake_case 命名，不转 camelCase。
 export interface UsageRow extends UsageFigures {
   // 进程 id / 派单 id，视维度而定
   id: string;
@@ -125,7 +126,6 @@ const UNIT_NOTE =
   "token 按宿主 usage 原值显示；账号余额与已用积分来自计费接口，单位是积分；金额仅在宿主上报非零 total_cost_usd 时显示。";
 
 
-// 一条 assistant 消息去重后的累加。
 export const NO_USAGE_REASON =
   "未上报：进程日志里无 stream-json 的 usage 行（宿主以纯文本输出，或进程在写出 result 前被终止）。";
 
@@ -138,9 +138,9 @@ export const NO_USAGE_REASON =
 export interface ContextView {
   used: number | null;
   window: number | null;
-  // 已用是否为估算值（界面加 `≈`）
+  // 估算值，界面加 `≈`
   estimate: boolean;
-  // 已用是否超过生效上限（`used` 已夹到 `window`）
+  // 超限；`used` 已夹到 `window`
   over: boolean;
   model: string;
   model_version: string;
@@ -178,6 +178,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: startedAt,
       ended_at: endedAt,
+      replied_at: "",
       source: "none",
       reported: false,
       unavailable_reason: reason,
@@ -195,8 +196,13 @@ export class UsageService {
     return Number.isFinite(t) ? t / 1000 : 0;
   }
 
-  // 一个工作进程的用量数值；给 root 时一并带出积分分摊。
-  // R4 触发条件：既无 result，也无任何 usage 行与可估算的消息文本。
+  // 积分取账号级记录，与日志是否可读无关：日志被清理后已有分摊记录仍需显示。
+  private creditOf(root: string, workerId: string): {credit: number | null; unit: string} {
+    if (!root) return {credit: null, unit: ""};
+    return {credit: CreditLedgerService.of().creditOfWorker(root, workerId), unit: CreditLedgerService.of().creditUnit(root)};
+  }
+
+  // R4：既无 result，也无 usage 行与可估算的消息文本。
   private hasNoUsage(
     res: { input: number; output: number } | null,
     assist: AssistAcc | undefined,
@@ -210,15 +216,17 @@ export class UsageService {
     return raw === FAST_MODEL_ALIAS && assist?.concreteModel ? assist.concreteModel : raw;
   }
 
-  // R4 的空判定：无 result、也无 usage 行与可估算文本；积分仍按账号记录带上。
+  // 空判定同 hasNoUsage；积分不依赖日志，仍按账号记录带上。
   private unreportedFigures(
     startedAt: string,
     endedAt: string,
     model: string,
     credit: number | null,
     creditUnitStr: string,
+    repliedAt = "",
   ): UsageFigures {
     const figs = UsageService.of().emptyFigures(startedAt, endedAt, model, NO_USAGE_REASON);
+    figs.replied_at = repliedAt;
     figs.duration_ms = UsageService.of().durationFrom(startedAt, endedAt, null);
     if (credit !== null) {
       figs.credit = credit;
@@ -257,12 +265,11 @@ export class UsageService {
     const assist = scan?.assist;
     const model = UsageService.of().displayModelOf(res, assist);
     const endedAt = res?.at || scan?.lastTs || doneAt || "";
-    // 积分取账号级记录，与日志是否可读无关：日志被清理后已有分摊记录仍需显示。
-    const credit = root ? CreditLedgerService.of().creditOfWorker(root, w.id) : null;
-    const creditUnitStr = root ? CreditLedgerService.of().creditUnit(root) : "";
-
+    // 最后一轮模型回复：优先取整轮收尾的 result 行；缺少 result 时，取最后一条带占用信息的 assistant 行。
+    const repliedAt = res?.at || assist?.contextAt || "";
+    const {credit, unit: creditUnitStr} = UsageService.of().creditOf(root, w.id);
     if (UsageService.of().hasNoUsage(res, assist)) {
-      return UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr);
+      return UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr, repliedAt);
     }
 
     const input = res ? res.input : (assist?.input ?? 0);
@@ -296,6 +303,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: startedAt,
       ended_at: endedAt,
+      replied_at: repliedAt,
       source: res ? "result" : "stream",
       // 有 assistant 行不等于有数值：usage 未落盘时按“未上报”处理，不记为 0。
       ...(input + output + cacheRead + cacheWrite > 0 || res
@@ -362,6 +370,8 @@ export class UsageService {
     const model = UsageService.of().dominant(rows.map((r) => r.model));
     const starts = rows.map((r) => r.started_at).filter(Boolean).sort();
     const ends = rows.map((r) => r.ended_at).filter(Boolean).sort();
+    // 合并多行时，最后一次模型回复取最晚的一次。
+    const replied = rows.map((r) => r.replied_at).filter(Boolean).sort().pop() ?? "";
     const input = UsageService.of().sumOrNull(rows.map((r) => r.input_tokens));
     const output = UsageService.of().sumOrNull(rows.map((r) => r.output_tokens));
     const cost = UsageService.of().sumOrNull(rows.map((r) => r.cost_usd));
@@ -397,6 +407,7 @@ export class UsageService {
       model_version: ModelUsageRules.of().modelVersion(model),
       started_at: starts[0] ?? "",
       ended_at: ends[ends.length - 1] ?? "",
+      replied_at: replied,
       source,
       reported: reported.length > 0,
       unavailable_reason: reported.length > 0 ? "" : NO_USAGE_REASON,
@@ -443,7 +454,6 @@ export class UsageService {
     return best;
   }
 
-  // 进程维度的行。
   workerUsageRow(w: WorkerRecord, dispatches: readonly Dispatch[] = [], root = ""): UsageRow {
     const figs = UsageService.of().workerUsage(w, dispatches, root);
     return {
@@ -459,7 +469,7 @@ export class UsageService {
     };
   }
 
-  // 全部进程的用量行；排队中的派单无用量可读，不生成零值行。
+  // 排队中的派单无日志可读，不生成零值行。
   collectWorkerUsage(root: string): UsageRow[] {
     const dispatches = DispatchReadsModel.of().readDispatches(root);
     return WorkersModel.of().listWorkers(root).map((w) => UsageService.of().workerUsageRow(w, dispatches, root));

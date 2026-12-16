@@ -7,6 +7,7 @@ import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {DispatchWriteModel, STALE_SWEEP_LIMIT} from "../../../model/dispatch/DispatchWriteModel";
 import {InboxModel} from "../../../model/dispatch/InboxModel";
 import {ReviewService} from "../ReviewService";
+import {TriageService} from "../../judge/TriageService";
 import {MqService} from "../MqService";
 import {ReapService} from "../worker/ReapService";
 import type {TickPhase, TickContext, TickRuntime, TickOutcome} from "./Types";
@@ -24,11 +25,14 @@ export class WorkersPhase {
    * 挂有未答问题的派单不退回（等待的是人工裁决）；同一派单退回次数达到上限后停止，改为登记人工裁决。
    */
   private sweepStaleReports(rt: TickRuntime): void {
-    const awaiting = new Set(
-      InboxModel.of().openInboxAsks(rt.root)
-        .map((q) => String(q.dispatch ?? ""))
-        .filter(Boolean),
-    );
+    /*
+     * 已登记待生成问题的派单同样算“等裁决”：问句要下一轮才补出来，该期间退回重派，
+     * 只会又拉起一个进程重复同一轮。
+     */
+    const awaiting = new Set([
+      ...InboxModel.of().openInboxAsks(rt.root).map((q) => String(q.dispatch ?? "")),
+      ...TriageService.of().pendingDispatches(rt.root),
+    ].filter(Boolean));
     const swept = DispatchWriteModel.of().sweepReported(rt.root, {awaiting});
     for (const rd of swept.reopened) {
       LedgerModel.of().recordEvent(rt.root, "dispatch_reported_stale", {
@@ -45,15 +49,21 @@ export class WorkersPhase {
         limit: STALE_SWEEP_LIMIT,
         sweeps: rd.stale_sweeps ?? 0,
       });
-      InboxModel.of().appendAsk(rt.root, {
-        question: `【反复无裁决】${rd.id} 上报后无人裁决，已退回重派 ${rd.stale_sweeps ?? 0} 次仍无进展`,
-        detail: `派单 ${rd.id}（${rd.shard || "整个派单"}）多次退回重派仍未获得裁决。重派只会再启动一个进程重复同一轮，已停止并等待人工裁决。`,
-        kind: "confirm",
-        options: ["重派一次", "换一种做法", "放弃该派单"],
-        allowNote: true,
-        shard: rd.shard ?? "",
+      /*
+       * 问句与选项交由判定层拟定：人工环节该做什么，取决于为什么一直无人裁决，代码无法预设。
+       * 触发点在同步段、无法等待模型，只登记事由，由下一轮补出问句。
+       */
+      TriageService.of().recordAskPending(rt.root, {
+        key: `stale:${rd.id}:${rd.stale_sweeps ?? 0}`,
+        cause: "stale-report",
+        summary: `【反复无裁决】${rd.id} 上报后无人裁决，已退回重派 ${rd.stale_sweeps ?? 0} 次仍无进展`,
+        facts: [
+          `派单 ${rd.id}（${rd.shard || "整个派单"}）多次退回重派仍未获得裁决`,
+          `退回重派只会再启动一个进程重复同一轮，已停止并等待人工裁决`,
+          `退回次数已达上限 ${STALE_SWEEP_LIMIT}`,
+        ],
         dispatch: rd.id,
-        by: "supervisor",
+        shard: rd.shard ?? "",
       });
       rt.detail(`[监工] 派单 ${rd.id}（${rd.shard || "整个派单"}）退回重派已达上限 ${STALE_SWEEP_LIMIT} 次，停止并等待人工裁决`);
     }
@@ -110,6 +120,12 @@ export class WorkersPhase {
       const {GuardJudgeService} = await import("../../guard/GuardJudgeService");
       await GuardJudgeService.of().judgeGuardRequests({root: rt.root, out: rt.detail});
     }
+
+    /*
+     * 提问生成放在最后：前面的步骤只登记“待生成”状态，具体问句由判定层结合事由生成。
+     * 答复落地不在本阶段执行，统一放在待命阶段之前的 `LandingPhase`。
+     */
+    void TriageService.of().composePendingAsks(rt.root, rt.detail);
 
     // 等待确认超时的派单自动结束；须排在 reap 之后，reap 与 forceFinishHung 只处理 claimed，不会提前清理这些派单。
     for (const rd of ReviewService.of().sweepReviews(rt.root)) {

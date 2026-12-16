@@ -48,7 +48,7 @@
     "cap": 2,
     "entries": [
       {
-        "text": "当前不在任何受监督任务内。开工：capitalist start <目标> --policy <守卫名>",
+        "text": "当前目录不在任务根内。初始化命令：capitalist start <目标> --policy <守卫名>",
         "files": 3,
         "batch": "P4",
         "why": "三处 CLI 子命令的同一句提示，随 P4 收进 cli/cmd 共用函数"

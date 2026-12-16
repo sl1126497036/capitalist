@@ -202,6 +202,22 @@ test("未启动的派单：启动时领取并并入 action，consumed_via=launch
   assert.ok(spliced.includes("启动时一起带入"));
 });
 
+test("派单卡展示正文剥离插话段，但保留后续系统追加段", () => {
+  const directive = {id: "3-S2W-1797330438122", text: "删除刚创建的临时目录"};
+  const spliced = DirectivesModel.of().spliceDirectives("原派单正文", [directive]);
+  const stored = `${spliced}\n\n【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】\n- 只删除自己创建的目录。`;
+
+  assert.equal(
+    DirectivesModel.of().displayAction(stored),
+    "原派单正文\n\n【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】\n- 只删除自己创建的目录。",
+  );
+  assert.equal(
+    DirectivesModel.of().displayAction("原派单正文\n\n【用户插话 · 只对本次派单生效】\n- 旧版本插话"),
+    "原派单正文",
+    "旧版本间隔号标题也应剥离",
+  );
+});
+
 test("看板会话流可查：送达答复与消息状态区分两种生效方式", () => {
   const root = sandbox();
   seedDispatch(root);
@@ -319,6 +335,9 @@ test("同一次追加只生成一张卡片：directive_amended 与插话记录�
     target: "D-append1",
     lineage: "D-append1",
     via: "capitalist",
+    /* 追加发送给工作进程：气泡正文携带转告前缀，去重不能仅比对字面。 */
+    audience: "worker",
+    action: "amend",
   });
   LedgerModel.of().recordEvent(root, "directive_amended", {
     dispatch: "D-append1",
@@ -334,6 +353,34 @@ test("同一次追加只生成一张卡片：directive_amended 与插话记录�
   );
   assert.equal(hits.length, 1, `同一次追加应仅保留一张卡片，实际 ${hits.length} 条：${hits.map((h) => h.kind).join(" / ")}`);
   assert.equal(hits[0].kind, "say", "保留消息卡片，丢弃带“追加内容”标签的原始记录");
+});
+
+test("短追加同样仅保留一张卡片：去重按记录匹配键，不受正文长度影响", () => {
+  const root = sandbox();
+  seedDispatch(root);
+  /* 正文短于正文比对下限：旧实现按字面去重会遗漏该记录，只能依靠目标派单和批次键匹配。 */
+  const text = "改成中文";
+  DirectivesService.of().appendDirective(root, {
+    text,
+    shard: "a",
+    target: "D-append1",
+    lineage: "D-append1",
+    via: "capitalist",
+    audience: "worker",
+    action: "amend",
+  });
+  LedgerModel.of().recordEvent(root, "directive_amended", {
+    dispatch: "D-append1",
+    stage: "S0",
+    shard: "a",
+    status: "claimed",
+    text,
+  });
+
+  const {messages} = MessageStreamService.of().messages(root, "shard:a", "a", {limit: 400});
+  const hits = messages.filter((m) => String(m.text ?? "").includes(text));
+  assert.equal(hits.length, 1, `短追加也应仅保留一张卡片，实际 ${hits.length} 条：${hits.map((h) => h.kind).join(" / ")}`);
+  assert.equal(hits[0].kind, "say", "保留的是插话气泡");
 });
 
 async function runSupervisorDirectives(root) {

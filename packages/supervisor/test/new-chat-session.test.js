@@ -142,3 +142,26 @@ test("new-session 不将上一代压缩简报带入新会话", () => {
   assert.ok(!after.includes("旧摘要"), "新会话不继承上一代摘要");
   assert.match(after, /历史结论/, "只留代次标记，现状以记录与任务根为准");
 });
+
+test("new-session 关闭上一代无归属的问题", () => {
+  const root = sandbox();
+  const qa = join(root, ".capitalist", "inbox", "qa.jsonl");
+  writeFileSync(
+    qa,
+    [
+      {type: "ask", id: "Q1", status: "open", at: new Date().toISOString(), text: "上一代监工的提问"},
+      {type: "ask", id: "Q2", status: "open", at: new Date().toISOString(), text: "派单上的提问", dispatch: "D-1"},
+    ]
+      .map((r) => `${JSON.stringify(r)}\n`)
+      .join(""),
+    "utf8",
+  );
+
+  const r = CommandRouterService.of().runCommand(root, {action: "new-session"});
+  assert.equal(r.ok, true);
+  assert.equal(r.asks, 1, "只关闭无归属的问题");
+  const rows = readFileSync(qa, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  assert.equal(rows.find((x) => x.id === "Q1").closed_reason, "session_rotated");
+  assert.equal(rows.find((x) => x.id === "Q2").status, "open", "带派单的问题保留");
+  assert.ok(String(r.effective).includes("关闭上一代遗留问题 1 个"));
+});

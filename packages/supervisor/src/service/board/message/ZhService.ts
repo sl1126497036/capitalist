@@ -9,10 +9,10 @@ export class ZhService {
     return (ZhService.instance ??= new ZhService());
   }
 
-  zhCall(fn: unknown, value: unknown, extra?: unknown): string {
+  zhCall(fn: unknown, value: unknown): string {
     if (typeof fn !== "function") return String(value ?? "");
     try {
-      return String((fn as (v: unknown, e?: unknown) => unknown)(value, extra) ?? "");
+      return String((fn as (v: unknown) => unknown)(value) ?? "");
     } catch {
       return String(value ?? "");
     }
@@ -22,6 +22,6 @@ export class ZhService {
 
 export const zh = {
   status: (v: unknown): string => ZhService.of().zhCall(TermsService.of().zhStatus, v),
-  cmd: (a: unknown, u?: unknown): string => ZhService.of().zhCall(TermsService.of().zhCommandLabel, a, u),
+  cmd: (a: unknown): string => ZhService.of().zhCall(TermsService.of().zhCommand, a),
   kind: (k: unknown): string => ZhService.of().zhCall(TermsService.of().zhPolicyKind, k),
 };

@@ -63,6 +63,17 @@ function durText(node) {
   return dur(Math.max(0, Math.round((to - start) / 1000)));
 }
 
+// 等待前置的状态词：多个散列前置时附剩余总数，与队列行同一文案；编号缺失时退回内部 id。
+function waitText(node) {
+  if (node.stuckOnNo) {
+    const no = bareNoLabel(node.stuckOnNo);
+    return Number(node.stuckWaitCount) > 1
+      ? t("等待 #{no} 等 {n} 项", {no, n: node.stuckWaitCount})
+      : t("等待 #{no}", {no});
+  }
+  return t("等待 {id}", {id: node.stuckOn});
+}
+
 /**
  * 状态文字：色点只按约定配色区分状态，卡面再给一个词。
  *
@@ -169,11 +180,7 @@ function barrierTip(node) {
         {{ t("等待其余 {n} 个任务", {n: item.node.waitBarrier.alive}) }}
       </p>
       <p v-else-if="item.node.state === 'waiting'" class="fv-nwait">
-        {{
-          item.node.stuckOnNo
-            ? t("等待 #{no}", {no: bareNoLabel(item.node.stuckOnNo)})
-            : t("等待 {id}", {id: item.node.stuckOn})
-        }}
+        {{ waitText(item.node) }}
       </p>
       <p v-else-if="item.node.state === 'canceled' && item.node.reason" class="fv-nreason">
         {{ t("取消原因：{why}", {why: item.node.reason}) }}

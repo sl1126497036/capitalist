@@ -112,6 +112,8 @@ export const TASK_BUCKETS: readonly TaskBucket[] = [
 export interface TaskCounts {
   total: number;
   running: number;
+  // 进程已退出但仍为人工提问保留的并发槽。
+  held: number;
   queued: number;
   // 待裁决：进程已上报、等监工结论。与排队分开计，两者等待的对象不同。
   review: number;
@@ -324,7 +326,9 @@ export class ThreadsService {
        * 经散文本出口 {@link maskBoardText} 改写；消息正文由 maskThreadMessage 处理，两者规则同源。
        */
       if (why) t.parent_reason = MessageRenderService.of().maskBoardText(why, noOfDispatch);
-      const stuck = DependencyRules.of().pendingOf(d, ctx.dispatches, ctx.gidx).filter((id) => id !== "*")[0] ?? "";
+      const stuck = DependencyRules.of().firstBlocker(d, ctx.dispatches, ctx.gidx);
+      // 多散列前置的剩余总数；单前置、组与屏障返回 0，界面分别走各自文案。
+      const waitCount = DependencyRules.of().waitCountOf(d, ctx.dispatches, ctx.gidx);
       /*
        * 屏障无具名卡点，数量单独给：队列行据此写“等待其余 N 个任务”，
        * 用户点“立即执行”时也靠它说清该派单排在几个任务之后。
@@ -346,6 +350,8 @@ export class ThreadsService {
       } else {
         t.stuck_on = stuck;
         t.stuck_on_no = stuck ? noOfDispatch.get(stuck) || ThreadNoService.of().threadNoOf(ctx.root, stuck) : "";
+        // 编号会随前置逐个完成向前跳动，附上剩余总数才能看出这是同一批等待、还剩几项。
+        if (waitCount > 0) t.stuck_wait_count = waitCount;
       }
     }
   }

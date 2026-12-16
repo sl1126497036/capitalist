@@ -3,14 +3,13 @@
 # Capitalist
 
 [![Node 18.17+](https://img.shields.io/badge/node-18.17%2B-blue.svg)](https://nodejs.org/)
+[![npm](https://img.shields.io/npm/v/capitalist.svg)](https://www.npmjs.com/package/capitalist)
 
 [English](README.en.md)
 </div>
 
 这是一个 AI 自动化任务调度插件：可进行长任务流自动化拆解，多任务调配，同类任务分片并发。任务下达后将自动生成任务树，每个任务上下文独立，由监工进程统一调度，调度时会单独维护一份上下文和记忆。设计与测试、复核由人工完成，编码由
-Deepseek 实现。
-
-当前项目处于测试阶段，尚不稳定。
+DeepSeek 实现。
 
 ## 工作内容
 
@@ -53,7 +52,7 @@ capitalist install --agent <宿主>   # 选择要接入的宿主，写入 hook �
 - 给这个项目开一个监工，并按“xxx”skill 的流程创建任务树。
 
 宿主执行 `capitalist supervise`，在当前目录创建任务根并拉起常驻监工；“加派”类需求由 `capitalist say` 追加到派单，未开工的并入原派单，执行中的由
-hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
+hook 在下次工具调用前送达。触发词见 `skill/SKILL.md` 的 description。
 
 在宿主中引用第三方skill时，监工可以按skill流程自动生成守卫与任务树。也可以按工作内容拆分skill要点，并附上完整skill技能地址供工作进程自取。
 
@@ -110,8 +109,8 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 
 ### 一次任务的流程
 
-1. 在项目目录执行 `capitalist supervise "<目标>" --policy minimal`。命令创建 `.capitalist/`，写入 `state.json` 与 `inbox/`
-   ，启动常驻监工与本地看板。
+1. 在项目目录执行 `capitalist supervise "<目标>" --policy minimal`。命令创建 `.capitalist/`，写入 `runtime/state.json`
+   与 `inbox/`，启动常驻监工与本地看板。
 2. 在看板点“恢复派单”或下发新任务。监工按任务树写入派单，每张派单拉起一个独立工作进程。
 3. 工作进程会话中，宿主在提交输入时调用 hook，注入在途派单、未达项与下一步动作；在工具调用前按守卫红线与本机边界判定命令，命中
    `BLOCK` 时拒绝执行。
@@ -127,16 +126,16 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 
 ### 任务根与数据
 
-`capitalist supervise` 在任务目录下创建 `.capitalist/`，主要文件：
+`capitalist supervise` 在任务目录下创建 `.capitalist/`，主要路径：
 
-| 文件                                            | 内容                                    |
+| 路径                                            | 内容                                    |
 |-------------------------------------------------|-----------------------------------------|
-| `state.json`                                    | 目标、守卫、任务树进度、下一步动作      |
+| `.root/`                                        | 任务根标记与全局索引                    |
+| `runtime/`                                      | 运行时热状态：`state.json`（目标、守卫、任务树进度、下一步动作）、`supervisor.json`（监工心跳与看板地址）、`pause.json` 等 |
 | `inbox/dispatch.jsonl` / `inbox/qa.jsonl`       | 派单队列 / 待裁决问题                   |
-| `events.jsonl` / `tasks.jsonl` / `review.jsonl` | 事件记录 / 任务池 / 待复核项            |
-| `violations.jsonl` / `justify.jsonl`            | 红线命中 / 已登记的越界理由             |
-| `supervisor.json` / `workers/`                  | 监工心跳与看板地址 / 工作进程记录与日志 |
-| `sessions.json` / `reload/`                     | 会话登记 / 快照、压缩上下文与恢复计划   |
+| `ledger/`                                       | 追加写入的记录：`events.jsonl`（事件）、`tasks.jsonl`（任务池）、`review.jsonl`（待复核项）、`violations.jsonl`（红线命中）、`justify.jsonl`（越界理由）、`sessions.json`（会话登记） |
+| `workers/`                                      | 工作进程记录与日志                      |
+| `reload/`                                       | 快照、压缩上下文与恢复计划              |
 
 该目录由仓库 `.gitignore` 忽略，任务数据不进入版本库。
 
@@ -144,6 +143,7 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 
 | 用途         | 命令                                                                                                        |
 |--------------|-------------------------------------------------------------------------------------------------------------|
+| 创建任务根   | `capitalist start "<目标>" --policy <守卫名>`（只建任务根，不启动监工）                                     |
 | 启动与停止   | `capitalist supervise "<目标>" --policy minimal`、`capitalist supervise-stop`                               |
 | 暂停与恢复   | `capitalist pause`、`capitalist resume`                                                                     |
 | 唤醒旧派单   | `capitalist wake [<派单id\|分片>]`（非交互终端加 `--user`）                                                 |
@@ -151,6 +151,7 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 | 派单与裁决   | `capitalist tree`、`capitalist say "<文本>"`、`capitalist ask "<问题>"`、`capitalist answer <id> "<指导>"`  |
 | 干预在途任务 | `capitalist say "<文本>"`、`capitalist takeover [分片]`、`capitalist promote <目标>`                        |
 | 证据与预检   | `capitalist record <名> <json>`、`capitalist ledger <add\|list\|assert>`、`capitalist gate --text '<命令>'` |
+| 重建任务根   | `capitalist rebuild-root [--stamp <月日时分>]`（旧 `.capitalist` 归档为 `.capitalist_<时间戳>`，按全新默认根重建：清空目标、守卫恢复通用） |
 | 上下文重载   | `capitalist reload`                                                                                         |
 | 安装与卸载   | `capitalist install --agent <宿主>`、`capitalist uninstall`、`capitalist hosts`                             |
 | 登录态       | `capitalist auth-check`（宿主能否正常调用模型）                                                             |
@@ -162,11 +163,11 @@ hook 在下次工具调用前送达。触发词表见 `skill/SKILL.md`。
 | 术语            | 含义                                                                       |
 |-----------------|----------------------------------------------------------------------------|
 | 宿主 / hook     | 提供模型调用与登录态的 agent CLI；hook 是它在会话生命周期点调用的判定入口  |
-| 任务根          | 含 `.capitalist/state.json` 的项目目录；命令向上查找最近的一个             |
+| 任务根          | 含 `.capitalist/.root` 标记的项目目录；命令向上查找最近的一个             |
 | 守卫            | 纯 JSON 文件：红线、本机边界与判据来源                                     |
 | 任务树          | 由派单的 `parent` / `after` 连成的有向图；监工只派前置已交付的单           |
 | 派单 / 分片     | 监工写入 `inbox/dispatch.jsonl` 的工作单元；同分片共用一个会话与一份上下文 |
-| 补派            | 收尾复核发现缺口时补派的一单。看板输入框底部有自动补派开关                 |
+| 补派            | 收尾复核发现缺口后补发的派单。看板输入框底部可设定自动补派模式             |
 | 红线 / 本机边界 | 守卫中的命令文本正则规则与路径范围；级别为 `BLOCK` / `NEED_USER` / `WARN`  |
 | 权限档位        | `plan` / `default` / `accept_edits` / `bypass`，改变规则判定尺度           |
 | 验收凭据        | `.capitalist/` 下的 JSONL 文件，记录需求、改动、结论与违规                 |
@@ -202,37 +203,39 @@ agent 会话。
 
 ```
 packages/supervisor/    npm 包：引擎、宿主实现、CLI、安装器
-  src/kernel/           零内部依赖的基础工具：文本、时间、基础类型
+  src/kernel/           零内部依赖的基础工具：文本、时间、JSON、HTTP 等
   src/domain/           业务概念：一个概念一个目录，文件位置决定职责
     dispatch/           派单标题取值规则
-    ask/                问题归属判定
-    worker/             进程状态存取与存活判定
+    ask/                问题归属派单或分片的判定
+    worker/             工作进程状态存取与存活判定
     tree/               任务树归并规则与分组视图
   src/model/            数据与规则：记录、派单、守卫、消息、平台接口
     record/             存储格式、任务状态、记录读写、目录路径、文件锁
-    dispatch/           派单队列、树重建、收件箱、插队
+    dispatch/           派单队列、树重建、指令追加与投递、接管、插队
     policy/             守卫加载、红线检查、任务根创建
+    rules/              跨域判定规则：前置依赖、权限、本机边界、指令引用
     guard/              权限、配额、上下文窗口、本机边界
     message/            消息、附件、通道状态
-    platform/           HTTP、启动器通道、按规则自动建根
-  src/adapter/          宿主差异：接口、注册表与分派；install/ 安装器
+    platform/           HTTP、工作进程启动通道、按规则自动建根
+    context/            重载与恢复计划的路径
+    usage/              模型用量日志扫描
+  src/adapter/          宿主与看板差异：接口、注册表与分派；install/ 安装器
   src/api/              入口：cli/ 命令行，board/ 看板路由与 SSE
   src/service/          业务编排
     board/              看板：thread / message / chat / command / view 五个子域
-    loop/               监工调度：阶段、动作、失败处理、工作进程拉起
-    judge/              申报裁决、车道分配、模型策略
+    loop/               监工调度：阶段、动作、失败处理、进程终止与回收
+    judge/              申报裁决、会话更替与续接、模型策略
+    worker/             工作进程拉起与终止、日志、停滞识别、收尾
     usage/              用量、成本、任务编号与标题
     context/            重载上下文、项目记忆、术语
     channel/            模型调用、指令通道、子进程令牌
-    worker/             工作进程日志、停滞识别、收尾
+    guard/              守卫判定
+    bootstrap/          数据迁移与任务根创建
+    platform/           按规则自动建根
   policies/             内置守卫：minimal
 skill/                  agent 手册（安装到各宿主的 skills 目录）
+web/                    看板前端源码（构建产物进 dist/board-web）
 ```
-
-`src/domain/` 存放新代码。概念目录内按文件位置分工：`Types` 定义实体与契约；`Rules` 只做判定，不读写文件、不创建进程、不读运行状态；
-`Store` 是该概念唯一读写文件的位置；`Usecase` 只负责编排；`View` 只做投影。`src/model` 与 `src/service`
-属于遗留区，只允许迁出，不再新增文件。位置边界由 `test/structure.test.js`、`test/layering.test.js`、`test/style.test.js`
-检查，不设豁免名单。
 
 ### 许可证
 

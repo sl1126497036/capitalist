@@ -1,6 +1,7 @@
 /** 调度启动引导：初始化实例租约、通道状态与首轮阶段上下文，产出 Booted。只在进程启动时调用，不参与每轮判定。 */
 
 import {HostDetectGateway} from "../../adapter/agent/HostDetectGateway";
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {LIMITS, EFFORT_LEVELS, LoopConfigService} from "./LoopConfigService";
 import {SUPERVISOR_STATUS, SupervisorRecordModel, SupervisorRecord} from "../../model/record/SupervisorRecordModel";
 import {WorkerModelSwapModel} from "../../model/record/WorkerModelSwapModel";
@@ -40,7 +41,7 @@ import {GroupOpsModel} from "../../model/dispatch/GroupOpsModel";
 import {BoardRuntimeService} from "./board/BoardRuntimeService";
 import {TickService} from "./TickService";
 import {StallService} from "./StallService";
-import {ReapService, killWorkerPid} from "./worker/ReapService";
+import {ReapService} from "./worker/ReapService";
 import {BoardStampService} from "./board/BoardStampService";
 import type {SupervisorOptions} from "./Types";
 import {FailureCascadeService} from "./failure/FailureCascadeService";
@@ -209,8 +210,8 @@ export class BootService {
     if (prevLease && prevLease.status === "running" && ProcessStore.of().pidAlive(prevLease.pid) && !opts.force) {
       detail(
         Lang.of().t(
-          `[supervisor] instance lease held: pid ${prevLease.pid}, started at ${prevLease.started_at} (.capitalist/locks/${leaseTask}.lock).`,
-          `[监工] 任务根已有实例持有租约：pid ${prevLease.pid}，启动于 ${prevLease.started_at}（.capitalist/locks/${leaseTask}.lock）。`,
+          `[supervisor] instance lease held: pid ${prevLease.pid}, started at ${ClockUtils.dateTimeOf(prevLease.started_at)} (.capitalist/locks/${leaseTask}.lock).`,
+          `[监工] 任务根已有实例持有租约：pid ${prevLease.pid}，启动于 ${ClockUtils.dateTimeOf(prevLease.started_at)}（.capitalist/locks/${leaseTask}.lock）。`,
         ),
       );
       detail(
@@ -236,7 +237,7 @@ export class BootService {
         ),
       );
       const liveBoard = String(existing.board_url ?? "").trim();
-      if (liveBoard) out(Lang.of().t(`[supervisor] host: ${liveBoard}`, `[监工] 看板：${liveBoard}`));
+      if (liveBoard) out(Lang.of().t(`[supervisor] board: ${liveBoard}`, `[监工] 看板：${liveBoard}`));
       return 1;
     }
     SupervisorRecordModel.of().clearStopFlag(opts.root);

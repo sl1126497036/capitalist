@@ -171,8 +171,8 @@ export class DirectiveRecoveryService {
       this.escalate({root, d, reason, n});
       return;
     }
-    const from = TermsService.of().zhCommandLabel(d.action || "");
-    const to = TermsService.of().zhCommandLabel(action);
+    const from = TermsService.of().zhCommand(d.action || "");
+    const to = TermsService.of().zhCommand(action);
     LedgerModel.of().recordEvent(root, "supervisor_recover", {
       text: `${from} ${d.arg || ""} 未执行，改用 ${to} ${arg}`.trim(),
       directive: d.id,
@@ -189,7 +189,7 @@ export class DirectiveRecoveryService {
   // 达到上限或模型明确做不到：将卡点写进监工流，用户在此回复一条指令即可继续。
   private escalate(job: { root: string; d: SupervisorDirective; reason: string; n: number; text?: string }): void {
     const {root, d, reason, n, text} = job;
-    const head = `${TermsService.of().zhCommandLabel(d.action || "")} ${d.arg || ""}`.trim();
+    const head = `${TermsService.of().zhCommand(d.action || "")} ${d.arg || ""}`.trim();
     const tried = n > 0 ? `已换做法补救 ${n} 次仍未成功，` : "";
     const body = String(text ?? "").trim();
     const line = body || `${head} 未执行：${reason}`;

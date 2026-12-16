@@ -6,6 +6,7 @@
 
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
 import {DispatchReadsModel, Dispatch} from "../../../model/record/DispatchReadsModel";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 
 
@@ -67,13 +68,15 @@ export class BlockerPromptService {
     root: string,
     cur: { id?: string | undefined; lineage?: string | undefined },
   ): BlockerInfo | null {
-    const chain = String(cur.lineage ?? cur.id ?? "").trim();
+    const chain = PrerequisitesRules.of()
+      .lineageOf({id: cur.id ?? "", lineage: cur.lineage})
+      .trim();
     const taskNo = /^\d+/.exec(chain)?.[0] ?? "";
     let hit: Dispatch | undefined;
     for (const d of DispatchReadsModel.of().readDispatches(root)) {
       if (cur.id && d.id === cur.id) continue;
       if (d.status !== DISPATCH_STATUS.failed) continue;
-      const sameChain = chain !== "" && String(d.lineage ?? d.id) === chain;
+      const sameChain = chain !== "" && PrerequisitesRules.of().lineageOf(d) === chain;
       const sameTask = taskNo !== "" && String(d.id ?? "").startsWith(`${taskNo}-`);
       if (!sameChain && !sameTask) continue;
       hit = d;

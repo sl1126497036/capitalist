@@ -34,6 +34,11 @@ const EN = {
   // 点击到请求返回之间的加载态文案。
   "暂停中…": "Pausing…",
   "恢复中…": "Resuming…",
+  // 请求已成功、等待列表缓存状态追平期间的左栏蒙版文案。
+  "正在同步暂停状态…": "Syncing pause state…",
+  "正在同步恢复状态…": "Syncing resume state…",
+  "调度状态同步较慢，列表稍后自动刷新":
+    "Scheduler state is slow to sync; the list will refresh automatically.",
   // 暂停中派单的唤醒动作：两次点击确认，提示说明下一轮才参与调度。
   "唤醒": "Wake",
   "已唤醒": "Woken",
@@ -101,6 +106,7 @@ const EN = {
   "监工 {n}": "Supervisor {n}",
   "运行中": "Running",
   "已完成": "Done",
+  "正在续接": "Resuming",
   "暂停中": "Paused",
   // 会话区的动作按钮：暂停结束进程但保留并发名额，继续从原会话运行。
   "暂停": "Pause",
@@ -117,12 +123,23 @@ const EN = {
   "切换模型失败": "Switch model failed",
   "已设定派单模型": "Dispatch model set",
   "设定派单模型失败": "Set dispatch model failed",
-  "自动补派": "Auto redispatch",
-  "开启后，任务全部结束但未达要求时将自动补派一轮":
-    "When on, a shortfall at the end of a task triggers one more dispatch round",
-  "自动补派已开启": "Auto redispatch: on",
-  "自动补派已关闭": "Auto redispatch: off",
-  "设置自动补派失败": "Failed to set auto redispatch",
+  "自动补派": "Auto redispatch mode",
+  "收尾复核发现缺口时的处理方式": "How gaps are handled after the wrap-up check",
+  "自动补派 关闭": "Auto redispatch: off",
+  "自动补派 {n} 轮": "Auto redispatch: {n} round(s)",
+  "自动补派 无限制": "Auto redispatch: no limit",
+  "不补派": "No redispatch",
+  "补派轮次": "Redispatch rounds",
+  "轮": "rounds",
+  "1–{max}": "1–{max}",
+  "应用": "Apply",
+  "无限制": "No limit",
+  "发现缺口时登记问题，等待裁决": "Gaps are raised as questions awaiting your decision",
+  "达到设定轮次后登记问题，等待裁决": "At the round limit, gaps are raised as questions awaiting your decision",
+  "持续补派，直至复核判定完成": "Redispatch continues until the wrap-up check passes",
+  "补派轮次须为 1–{max} 的整数": "Rounds must be a whole number from 1 to {max}",
+  "自动补派已保存": "Auto redispatch mode saved",
+  "自动补派设置失败": "Failed to save the auto redispatch mode",
   "已派出、尚未领取的派单数（统计口径同左栏“排队”）":
     "Dispatched but not yet claimed (same count as “Queued” in the left column)",
   "异常任务数":
@@ -182,8 +199,8 @@ const EN = {
   "确认取消": "Confirm cancel",
   "暂不取消": "Keep it",
   "取消该派单": "Cancel the dispatch",
-  "结束该派单，监工不再重新派单；运行中的进程会先终止。是否确认？":
-    "This ends the dispatch and stops the supervisor from reissuing it; a running process is terminated first. Continue?",
+  "结束该派单，监工不再重新派单。是否确认？":
+    "This ends the dispatch and stops the supervisor from reissuing it. Continue?",
   "将该任务单标记为已完成，监工不再验收。是否确认？":
     "Mark the dispatch done; the supervisor stops reviewing it. Continue?",
   "手动完成": "Mark done",
@@ -222,6 +239,7 @@ const EN = {
   "派单记录": "Dispatches",
   "该行尚无派单记录": "This row has no dispatch yet",
   "等待 #{no}": "Waiting on #{no}",
+  "等待 #{no} 等 {n} 项": "Waiting on #{no} ({n} pending)",
   "等待 #{no}（#{m} 未完成）": "Waiting on #{no} (#{m} unfinished)",
   // 等“其余全部结束”的屏障类派单：没有具名卡点，只说还剩几个任务。
   "等待其余 {n} 个任务": "Waiting for {n} other tasks",
@@ -283,8 +301,8 @@ const EN = {
   "加载中…": "Loading…",
   "正在新建会话，任务与产物不受影响。": "Starting a new session; tasks and artifacts are unaffected.",
   "重启中…": "Restarting…",
-  "重启期间界面暂停，完成后自动恢复调度。如未恢复，请重新执行 capitalist supervise。":
-    "The UI is paused while the supervisor restarts; scheduling resumes automatically when it finishes. If it does not resume, run capitalist supervise again.",
+  "若重启失败，请重新执行 capitalist supervise。":
+    "If it does not resume, run capitalist supervise again.",
   "尚未选择任务根": "No task root selected",
   // ---- 离线面板 ----
   // 离线状态：未启动、心跳失联、看板连接失败。
@@ -441,6 +459,14 @@ const EN = {
     "This starts a new supervisor session. Tasks and artifacts are unaffected. Continue?",
   "新建": "Create",
   "新建失败": "Failed to start session",
+  // 重建任务根是确认框中的附加选项；勾选后，操作从轮换会话扩大为归档并重建任务根。
+  "重建任务根": "Rebuild task root",
+  "将清空.capitalist并恢复默认，旧数据归档到 .capitalist_{stamp}":
+    "This clears everything under .capitalist and restores defaults; old data is archived to .capitalist_{stamp}",
+  "正在重建任务根，完成后自动恢复。":
+    "Rebuilding the task root; the board recovers automatically when it finishes.",
+  "已开始重建任务根": "Task root rebuild started",
+  "重建失败": "Rebuild failed",
   "清空": "Clear",
   "清空“{label}”": "Clear “{label}”",
   "状态": "Status",
@@ -526,8 +552,8 @@ const EN = {
   "心跳稀疏": "Sparse heartbeats",
   "重建派单树": "Dispatch tree rebuilt",
   "其他事件": "Other event",
+  "事件": "Event",
   "监工记录": "Supervisor record",
-  "插队派单": "Priority dispatch",
   "已派单": "Dispatched",
   "其他指令": "Other command",
   "设定下一步": "Set next step",
@@ -642,6 +668,11 @@ const EN = {
   "已置顶": "Pinned",
   "上下文窗口": "Context window",
   "调度暂停中": "Scheduling paused",
+  "单步执行": "Run this task",
+  "全局调度仍暂停，仅允许当前派单进入调度；结束后不自动启动后续派单":
+    "Global scheduling remains paused. Only this dispatch is eligible to start; downstream dispatches do not start automatically after it finishes.",
+  "可在暂停派单上选择“单步执行”，或点击右上角“恢复调度”恢复全部调度":
+    "Choose Run this task on a paused dispatch, or click Resume scheduling in the top right to resume all scheduling.",
   "点击右上角“恢复调度”继续": "Click Resume scheduling in the top right to continue",
   "重启监工": "Restart supervisor",
   "关停监工": "Stop supervisor",
@@ -674,8 +705,8 @@ const EN = {
   "历史折叠": "History folded",
   "历史淘汰": "History evicted",
   "折叠失败": "Fold failed",
-  "失败根因": "Root cause of failure",
-  "级联失败根因": "Root cause of cascaded failure",
+  "失败原因": "Root cause of failure",
+  "级联失败原因": "Root cause of cascaded failure",
   "已失联": "Lost",
   "已退出": "Exited",
   "待执行": "Pending",
@@ -876,6 +907,7 @@ const EN = {
   "答复会作为要求送回该派单；派单已取消时重开派单继续执行。":
     "Your answer goes back to the dispatch as a requirement; a canceled dispatch is reopened to continue.",
   "稍后处理": "Later",
+  "不再提醒": "Don't remind again",
   // 挂起：答复前输入区不可用，界面需显示挂起了哪些任务
   "该派单正在等待答复：请在上方提交答复，提交后自动继续":
     "This task is waiting for your answer: answer above first, and it resumes after that",
@@ -883,6 +915,7 @@ const EN = {
   "挂起 {nos}": "Held: {nos}",
   "提交中…": "Submitting…",
   "提交失败": "Submit failed",
+  "关闭失败": "Failed to dismiss",
   "派单 #{no}": "Dispatch #{no}",
   "工作进程请求执行一次范围外的操作":
     "The worker asks to run one operation outside its scope",
@@ -906,6 +939,7 @@ const EN = {
   "对话中断": "Chat interrupted",
   "已答复": "Answered",
   "已答复，派单 {id} 恢复执行": "Answered; dispatch {id} resumed",
+  "已关闭该问题，不再提醒": "Question closed; it won't be shown again",
 
   // 会话历史：面板入口暂时下线（web/src/lib/features.js），词条先补齐，恢复时英文界面不留中文
   "lane": "lane",

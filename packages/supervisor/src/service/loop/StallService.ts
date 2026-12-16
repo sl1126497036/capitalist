@@ -34,14 +34,11 @@ export interface InflightSnapshot {
   pid: number;
   // 工作进程日志距最后一次写入多少秒；读不到为 -1。
   idle_sec: number;
-  // 工作进程日志字节数。
   log_bytes: number;
-  // 进程是否还活着。
   pid_alive: boolean;
 }
 
 
-// 进行中进展快照。
 export interface WorkProgress {
   // 进行中（open / claimed）的派单。
   inflight: InflightSnapshot[];
@@ -170,7 +167,7 @@ export class StallService {
       ActionLogService.of().detail(
         Lang.of().t(
           `[supervisor] dispatch ${d.id} (${d.shard || "whole shard"}) in flight ${Math.round(age)}s; finished forcibly and queued for redispatch`,
-          `[监工] 派单 ${d.id}（${d.shard || "整个派单"}）进行中 ${Math.round(age)}s 未结束，强制结束并重派`,
+          `[监工] 派单 ${d.id}（${d.shard || "整个派单"}）已运行 ${Math.round(age)}s 未结束，强制结束并退回待重派队列`,
         ),
       );
       done.push(d.id);

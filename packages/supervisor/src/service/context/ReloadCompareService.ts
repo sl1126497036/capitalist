@@ -4,12 +4,14 @@
 import {ReloadPathsModel} from "../../model/context/ReloadPathsModel";
 import {existsSync, readFileSync, statSync} from "node:fs";
 import {DISPATCH_STATUS} from "../../model/record/DispatchStatusModel";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {Directive, DirectivesModel} from "../../model/dispatch/DirectivesModel";
 import {InboxModel} from "../../model/dispatch/InboxModel";
 import {NewDispatchModel} from "../../model/dispatch/NewDispatchModel";
 import type {Policy} from "../../model/policy/PolicyModel";
 import {HistoryBriefService} from "./HistoryBriefService";
+import {DirectService} from "../channel/DirectService";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {inbox as inboxLoc, ledger as ledgerLoc} from "../../model/record/PathLayoutModel";
@@ -155,7 +157,7 @@ export class ReloadCompareService {
   // 派生链键：链上第一个派单的 id。同一事项的重派单归到同一节点。
 
   private chainKeyOf(d: Dispatch): string {
-    return String((d as Dispatch & { lineage?: string }).lineage ?? d.id);
+    return PrerequisitesRules.of().lineageOf(d);
   }
 
   /**
@@ -441,7 +443,7 @@ export class ReloadCompareService {
   buildReloadContext(snap: ReloadSnapshot): ReloadContextResult {
     const L: string[] = [];
     L.push(`# 监工重载简报（gen ${snap.gen}）`);
-    L.push(`生成于 ${snap.at}｜目标：${snap.target}｜守卫：${snap.policy}`);
+    L.push(`生成于 ${ClockUtils.dateTimeOf(snap.at)}｜目标：${snap.target}｜守卫：${snap.policy}`);
     L.push(`下一步：${TextUtils.oneLine(snap.next_action) || "（空）"}`);
     L.push("");
 
@@ -450,16 +452,16 @@ export class ReloadCompareService {
     if (fresh?.stale) {
       L.push(
         `守卫文件已 ${fresh.age_hours} 小时未更新（最后修改 ` +
-        `${String(fresh.mtime).slice(0, 16).replace("T", " ")}）。`,
+        `${ClockUtils.dateTimeOf(fresh.mtime).slice(0, 16)}）。`,
       );
-      L.push("      以下边界与判据可能已经过期。执行前先确认边界与判据是否仍为当前有效规则；");
-      L.push("      若已过期，应先更新守卫文件，勿依据旧规则执行。");
+      L.push("      以下边界与判据可能已经过期。执行前先确认边界与判据是否仍有效；");
+      L.push("      若已过期，先更新守卫文件，不要按旧规则执行。");
       L.push("");
     }
     L.push("## 需求原文（逐字保留，非待办清单）");
     L.push(
       "> 以下为进行中派单与守卫上下文中的原文，不包含本简报生成之后收到的插话（简报生成于 " +
-      String(snap.at ?? "").slice(0, 16).replace("T", " ") +
+      ClockUtils.dateTimeOf(snap.at) +
       "）。",
     );
     L.push("> 当前任务以派单记录为准。若与以下“未完成”一节冲突，以派单为准；");
@@ -681,15 +683,39 @@ export class ReloadCompareService {
 
   recentUserLines(root: string, max = 6): string[] {
     const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    const revokedIds = DirectService.of().revokedMessageIds(root);
     const out: string[] = [];
     for (let i = rows.length - 1; i >= 0 && out.length < max; i -= 1) {
       const e = rows[i]!;
       const name = String(e.event ?? e.kind ?? "");
       if (name !== "supervisor_chat_ask") continue;
       if (String(e.from ?? "user") !== "user") continue;
+      const msgId = String(e.msg_id ?? "");
+      if (msgId && revokedIds.has(msgId)) {
+        // 不回放撤回原文：只留不含诉求内容的撤回标记，避免被监工当成仍需执行的要求。
+        out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户消息已撤回（未派单的不再派单，已派单的已取消），不要按该消息继续处理`);
+        continue;
+      }
       const text = TextUtils.oneLine(String(e.text ?? "").replace(/\[附件\][^\n]*/g, " ")).slice(0, 100);
       if (!text) continue;
       out.push(`- ${ClockUtils.hhmmOf(e.at)} 用户消息：${text}`);
+    }
+    return out.reverse();
+  }
+
+  /** 返回尚未注入监工上下文的关闭事件，只取最后一条用户消息之后的 `ask_dismissed`。
+   *  问题已从提示条移除，不会再收到答复；以用户消息作为注入边界，避免重复返回上一轮已告知的事件。 */
+  dismissedAskLines(root: string, max = 6): string[] {
+    const rows = TailUtils.of().tailJsonRows(ledgerLoc.events(root), Number.POSITIVE_INFINITY, 262_144);
+    const out: string[] = [];
+    for (let i = rows.length - 1; i >= 0 && out.length < max; i -= 1) {
+      const e = rows[i]!;
+      const name = String(e.event ?? e.kind ?? "");
+      if (name === "supervisor_chat_ask" && String(e.from ?? "user") === "user") break;
+      if (name !== "ask_dismissed") continue;
+      const ask = String(e.ask ?? "").trim();
+      if (!ask) continue;
+      out.push(`- 问${ask} 已由用户关闭，不再提醒`);
     }
     return out.reverse();
   }

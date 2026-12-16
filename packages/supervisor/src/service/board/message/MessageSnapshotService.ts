@@ -230,10 +230,13 @@ export interface ThreadMessage {
   delivery?: Delivery;
   // 用户已撤回这条指令：气泡尾标改为“已撤回”，撤回按钮隐藏。
   revoked?: boolean;
-  // 用户自己发的派单类消息，且其中还有可作废的派单：界面提供撤回。控制类指令与对话消息不提供入口。
+  // 消息仍可撤回：对话轮次在途、指令尚未消费，或带出的派单未到终态。
+  // 控制类指令、已结算的纯对话与已收尾的派单不提供入口。
   revocable?: boolean;
   // 消息已建出派单：撤回会作废对应派单，确认提示要写明。
   dispatched?: boolean;
+  // 撤回影响类型：`dispatch` 会停止运行进程或移出排队派单；`pending` 只阻止后续派单。
+  revoke_scope?: "dispatch" | "pending";
 }
 
 
@@ -280,6 +283,10 @@ export interface ThreadSummary {
   last: string;
   unread: number;
   held: boolean;
+  // 人工提问挂起期间保留并发槽；看板并行数需要把它与存活进程一并计入。
+  slot_held?: boolean;
+  // waiting：等待用户答复；answering：答复已提交，监工正在判定落地方式。
+  ask_state?: "waiting" | "answering";
   started_at?: string;
   heartbeat_age_sec?: number;
   alive?: boolean;
@@ -314,6 +321,13 @@ export interface ThreadSummary {
    * 只作附注：卡点本身是组号，成员号写成卡点会让人以为只差这一个派单。
    */
   stuck_member_no?: string;
+  /**
+   * 同一批未完成的散列派单前置总数（含 `stuck_on_no` 指向的首个）。
+   *
+   * 仅多个派单前置时下发；单前置、组前置与 `"*"` 屏障不下发，界面沿用“等待 #N”、
+   * “等待 #G（#m 未完成）”与“等待其余 N 个任务”。
+   */
+  stuck_wait_count?: number;
   output_bytes: number;
   duration_sec: number;
   spawn_count: number;
@@ -467,7 +481,9 @@ export class MessageSnapshotService {
       case "dispatch_closed":
         return `取消 ${d}（原状态 ${zh.status(e.from) || "未知状态"}${e.worker ? "，执行中" : "，排队中"}${e.killed ? "，进程已结束" : ""}，操作者：${e.by === "user" ? "用户" : "监工"}）：${String(e.reason ?? "")}`;
       case "dispatch_wake":
-        return `消息唤醒 ${d}（原状态 ${zh.status(e.from) || "未知状态"}）`;
+        return e.step_gate_at
+          ? `单步放行 ${d}（全局调度保持暂停，仅运行当前派单）`
+          : `消息唤醒 ${d}（原状态 ${zh.status(e.from) || "未知状态"}）`;
       case "dispatch_retry": {
         const attempt = Number(e.attempt) || 1;
         const failed = Number(e.previous_failures) || 0;

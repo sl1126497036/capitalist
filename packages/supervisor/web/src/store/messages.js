@@ -94,7 +94,7 @@ function installEchoes(store) {
   store.echoes = ref([]);
   let echoSeq = 0;
 
-  store.pushEcho = (thread, text, attachments, skills) => {
+  store.pushEcho = (thread, text, attachments, skills, extra = {}) => {
     echoSeq += 1;
     const item = {
       id: `L-${Date.now().toString(36)}-${echoSeq}`,
@@ -102,10 +102,14 @@ function installEchoes(store) {
       thread,
       text,
       attachments,
-      skills
+      skills,
+      // 监工消息在服务端编号返回前也允许撤回：撤回按“尚未派单”处理，编号经 accepted 帧补齐。
+      ...(extra.revocable ? {revocable: true, revoke_scope: extra.revoke_scope || "pending"} : {})
     };
-    store.echoes.value = appendEcho(store.echoes.value, item);
-    return item;
+    const next = appendEcho(store.echoes.value, item);
+    store.echoes.value = next;
+    // appendEcho 会复制成新对象，返回入列后的最后一条，调用方才能直接改到响应式回声。
+    return next[next.length - 1];
   };
   store.pruneEchoes = () => {
     store.echoes.value = pruneEchoList(store.echoes.value, Date.now(), ECHO_TTL);

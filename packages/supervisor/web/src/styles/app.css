@@ -365,6 +365,32 @@ body {
   color: var(--warn);
 }
 
+/*
+ * 确认框附加选项：勾选会扩大操作范围，因此单独成块并用虚线与正文分隔；
+ * 说明文字放在勾选项下方。
+ */
+.askopt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  margin-top: var(--s4);
+  padding-top: var(--s10);
+  border-top: 1px dashed var(--line-2);
+}
+
+.askchk {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  color: var(--t2);
+  cursor: pointer;
+}
+
+.askchk input {
+  margin: 0;
+  accent-color: var(--warn);
+}
+
 .askacts {
   display: flex;
   justify-content: flex-end;

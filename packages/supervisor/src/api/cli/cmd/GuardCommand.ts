@@ -19,7 +19,7 @@ export class GuardCommand {
     const gRoot = p.positional[0] ?? "";
     const gPid = ParseUtils.asNumber(p.positional[1]);
     if (!gRoot || gPid === undefined || !Number.isInteger(gPid) || gPid <= 0) {
-      return OutputUtils.die(Lang.of().t("Usage: capitalist guard <root> <capitalist-pid> (internal; started by the supervisor)", "用法：capitalist guard <root> <capitalist-pid>（内部命令，由监工自动拉起）"));
+      return OutputUtils.die(Lang.of().t("Usage: capitalist guard <root> <capitalist-pid> (internal; started by the supervisor)", "用法：capitalist guard <root> <capitalist-pid>（内部命令，由监工自动启动）"));
     }
     const {WorkerGuardService} = await import("../../../service/worker/WorkerGuardService");
     WorkerGuardService.of().runGuard(gRoot, gPid);

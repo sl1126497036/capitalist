@@ -3,7 +3,6 @@
 
 import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {IdFormatUtils} from "../../../kernel/util/IdFormatUtils";
-import {IdMapModel} from "../../../model/record/IdMapModel";
 import {NodeRefRules} from "../../../model/rules/NodeRefRules";
 import {GroupsModel} from "../../../model/record/GroupsModel";
 import {GroupOpsModel} from "../../../model/dispatch/GroupOpsModel";
@@ -192,7 +191,7 @@ export class TreeGroupCommand {
 
   private printGroupUsage(): number {
     process.stdout.write(
-      "用法：capitalist tree group [ls]\n" +
+      "用法：capitalist tree group ls\n" +
       "      capitalist tree group new <组标题> <派单...>\n" +
       "      capitalist tree group add|rm <#G组号> <派单...>\n" +
       "      capitalist tree group attach <#G组号> <父节点|none>\n" +
@@ -221,18 +220,45 @@ export class TreeGroupCommand {
   }
 
   // 改挂结果一行：没有改动时如实说明；部分改动时注明其余已在目标位置。
-  private moveResultLine(r: TreeChangeResult, detach: boolean, target: string): string {
+  private moveResultLine(r: TreeChangeResult, toRoot: boolean, target: string): string {
     if (r.changed.length === 0) {
-      return detach ? "没有改动：派单已经在根节点\n" : `没有改动：这些派单已经挂在 ${target} 下\n`;
+      return toRoot ? "没有改动：派单已经在根节点\n" : `没有改动：这些派单已经挂在 ${target} 下\n`;
     }
     const rest = r.unchanged?.length ? `（其余 ${r.unchanged.length} 条已在目标位置）` : "";
-    return detach
+    return toRoot
       ? `已将 ${r.changed.length} 条派单移出为根节点${rest}\n`
       : `已将 ${r.changed.length} 条派单改挂到 ${target}${rest}\n`;
   }
 
   /**
+   * 解析改挂目标：`--under none|无` 与 `detach` 同义，摘出为根节点，返回空串。
+   * `--under` 也接受派单编号，在本方法内换算成记录 id；参数缺失或解析失败时打印原因并给出退出码。
+   */
+  private resolveUnder(
+    p: Parsed,
+    root: string,
+    detach: boolean,
+  ): {ok: true; toRoot: boolean; target: string} | {ok: false; code: number} {
+    const underArg = CommandArgs.of().flagString(p, "under") ?? "";
+    if (detach || /^(none|无)$/i.test(underArg.trim())) return {ok: true, toRoot: true, target: ""};
+    if (!underArg) {
+      process.stdout.write("未改动：改挂须指定 --under <父节点|#G组号|none>；none 表示摘出为根节点\n");
+      return {ok: false, code: 2};
+    }
+    if (IdFormatUtils.of().normalizeGroupId(underArg)) return {ok: true, toRoot: false, target: underArg};
+
+    const hit = TreeGroupCommand.of().resolveIds(root, [underArg]);
+    if (hit.ids.length === 0) {
+      const why = hit.errors.length ? `父节点“${underArg}”未解析成功（${hit.errors.join("；")}）` : `未找到父节点“${underArg}”`;
+      process.stdout.write(`未改动：${why}。\n`);
+      return {ok: false, code: 1};
+    }
+    return {ok: true, toRoot: false, target: hit.ids[0] ?? ""};
+  }
+
+  /**
    * `capitalist tree move` / `tree detach`：单点或成批改挂父节点（`group attach` 作用于整组，本命令作用于指定派单）。
+   * `--under none` 与 `tree detach` 同义：摘出为根节点。
    * 组内成员不能单点改挂——成员父不一致会让组在树上失去位置；遇到时拒绝并给出两条处理路径，不自动升级为整组变更。
    */
   cmdTreeMove(p: Parsed, root: string, detach: boolean): number {
@@ -241,7 +267,7 @@ export class TreeGroupCommand {
       process.stdout.write(
         detach
           ? "用法：capitalist tree detach <派单...>\n"
-          : "用法：capitalist tree move <派单...> --under <父节点|#G组号> [--reason X]\n",
+          : "用法：capitalist tree move <派单...> --under <父节点|#G组号|none> [--reason X]\n",
       );
       return 2;
     }
@@ -266,33 +292,16 @@ export class TreeGroupCommand {
       return 1;
     }
 
-    const under = detach ? "" : CommandArgs.of().flagString(p, "under");
-    if (!detach && !under) {
-      process.stdout.write("未改动：改挂须指定 --under <父节点|#G组号>；摘出为根节点请使用 capitalist tree detach\n");
-      return 2;
-    }
-    const reason = CommandArgs.of().flagString(p, "reason") || (detach ? "命令行摘出为根节点" : "命令行改挂");
+    const under = TreeGroupCommand.of().resolveUnder(p, root, detach);
+    if (!under.ok) return under.code;
+    const reason = CommandArgs.of().flagString(p, "reason") || (under.toRoot ? "命令行摘出为根节点" : "命令行改挂");
 
-    /*
-     * `--under` 也接受派单编号：解析成记录 id 再交给 `reassignParent`，
-     * 否则 `--under #03` 会被当作名为 `#03` 的父节点，从而报“不在记录里”。
-     */
-    let target = under ?? "";
-    if (target && !IdFormatUtils.of().normalizeGroupId(target)) {
-      const hit = TreeGroupCommand.of().resolveIds(root, [target]);
-      if (hit.ids.length === 0) {
-        process.stdout.write(`未改动：${hit.errors.length ? `父节点“${target}”未解析成功（${hit.errors.join("；")}）` : `未找到父节点“${target}”`}。\n`);
-        return 1;
-      }
-      target = hit.ids[0] ?? "";
-    }
-
-    const r = LoopTreeService.of().reassignParent(root, ids, target, reason);
+    const r = LoopTreeService.of().reassignParent(root, ids, under.target, reason);
     if (!r.ok) {
       process.stdout.write(`未改动：\n${r.errors.map((e) => `  ${e.id}：${e.reason}`).join("\n")}\n`);
       return 1;
     }
-    process.stdout.write(TreeGroupCommand.of().moveResultLine(r, detach, target));
+    process.stdout.write(TreeGroupCommand.of().moveResultLine(r, under.toRoot, under.target));
     return 0;
   }
 }

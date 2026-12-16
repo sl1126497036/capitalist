@@ -9,6 +9,7 @@ import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {TasksModel} from "../../../model/record/TasksModel";
 import type {SupervisorResult} from "../../channel/DirectService";
 import {ReopenDispatchService} from "../../ReopenDispatchService";
+import {REOPEN_GRANT} from "../../../domain/dispatch/ReopenRules";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {RECEIPTS} from "./ReceiptsService";
 import {LoopIdsService} from "./shared/LoopIdsService";
@@ -58,13 +59,18 @@ export class RedoAction {
         ? target
         : undefined;
     if (!hit) return ActionResultService.of().reject(RECEIPTS.redo.reject.noSettled(no));
-    const next = ReopenDispatchService.of().reopenSettledDispatch(root, String(hit.id), "用户要求重派");
-    if (!next) {
-      // 与 amend 共用同一入口：进行中、取号锁被占用均走这条，不推测状态。
-      return ActionResultService.of().reject(RECEIPTS.redo.reject.reopenFailed);
+    // 用户主动要求重派：该路径本身即用户授权，用户此前取消或暂停过的派单同样放行。
+    const next = ReopenDispatchService.of().reopenSettledDispatch(root, String(hit.id), "用户要求重派", REOPEN_GRANT.user);
+    if (!next.ok) {
+      // 与 amend 共用同一入口：进行中、取号锁被占用、授权拒绝均沿用该入口，不推测状态。
+      return ActionResultService.of().reject(
+        next.reason === "lock_busy"
+          ? RECEIPTS.redo.reject.reopenBusy
+          : RECEIPTS.redo.reject.reopenFailed(next.reason),
+      );
     }
     LedgerModel.of().recordEvent(root, "dispatch_reopened", {
-      dispatch: next.id,
+      dispatch: next.dispatch.id,
       from: String(hit.id),
       by: "supervisor-direct",
       directive: d.id,
@@ -75,9 +81,9 @@ export class RedoAction {
       // 新旧派单号都按显示格式补 `#`，避免答复里一半是 `#92-1`、一半是裸 `92-2`。
       detail: RECEIPTS.redo.done(
         LoopIdsService.of().dispatchNoLabel(root, String(hit.id)) || `#${hit.id}`,
-        LoopIdsService.of().dispatchNoLabel(root, String(next.id)) || `#${next.id}`,
+        LoopIdsService.of().dispatchNoLabel(root, String(next.dispatch.id)) || `#${next.dispatch.id}`,
       ),
-      dispatch: next.id,
+      dispatch: next.dispatch.id,
     };
   }
 

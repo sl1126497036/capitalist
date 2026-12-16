@@ -68,7 +68,7 @@ export class ChatCommand {
         `A not-yet-started dispatch merges it at launch; a running one receives it from the hook before the next tool call, without interruption.\n` +
         `Delivery marks it used, so it is not injected again; see the direct_inject / direct_deliver events in the ledger.\n`,
         `追加消息已登记（${scope}）。\n` +
-        `生效时机：未开工的派单在启动时并入原派单；执行中的派单由 hook 在下一次工具调用前送达，执行进程不中断。\n` +
+        `生效时机：尚未启动的派单在启动时并入原派单；运行中的派单由 hook 在下一次工具调用前送达，不会中断当前进程。\n` +
         `送达即标记已用，不会重复注入；登记与送达可查记录中的 direct_inject / direct_deliver 事件。\n`),
     );
     return 0;

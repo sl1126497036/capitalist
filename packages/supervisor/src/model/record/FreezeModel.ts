@@ -15,7 +15,6 @@ export interface FrozenWorker {
   status: string;
 }
 
-// 冻结标记的内容。
 export interface FreezeRecord {
   at: string;
   by: string;

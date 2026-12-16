@@ -13,6 +13,7 @@ export function installStructure(store) {
   store.loadAsks = () => loadAsks(store);
   store.onGuardDecided = (verdict) => onGuardDecided(store, verdict);
   store.onAskDecided = (res) => onAskDecided(store, res);
+  store.onAskDismissed = () => onAskDismissed(store);
   store.load = () => load(store);
 }
 
@@ -23,6 +24,8 @@ async function loadThreads(store, thenMessages) {
   if (my !== store.epoch()) return;
   store.threads.value = thrRes?.threads || [];
   store.threadCounts.value = thrRes?.counts || {};
+  // 全局调度门状态随列表同一份响应更新，暂停/恢复蒙版以它追平目标态为准。
+  store.threadGate.value = thrRes?.gate ?? null;
   store.threadTotal.value = Number(thrRes?.counts?.total ?? thrRes?.total ?? store.threads.value.length);
   store.ensureSel();
   if (thenMessages) store.firstMessages = store.loadMessages();
@@ -120,9 +123,23 @@ async function onGuardDecided(store, verdict) {
  * 问题裁决提交成功后的回调：重新获取问题队列，并提示答复是否恢复了执行。
  */
 async function onAskDecided(store, res) {
-  await store.loadAsks();
-  const text = res?.resumed ? t("已答复，派单 {id} 恢复执行", {id: res.resumed}) : t("已答复");
+  // 同时刷新会话行：问题关闭后到答复落地前，界面要显示“正在续接”，不能回跳成普通暂停。
+  await Promise.all([store.loadAsks(), store.loadThreads()]);
+  const text = res?.resumed
+    ? t("已答复，派单 {id} 恢复执行", {id: res.resumed})
+    : res?.pending
+      ? t("答复已提交，正在恢复执行")
+      : t("已答复");
   store.setNotice({text, bad: false});
+}
+
+/**
+ * 用户点击“不再提醒”后刷新问题队列，并显示关闭成功提示。
+ * 关闭事件由服务端写入记录，界面只负责刷新和回执。
+ */
+async function onAskDismissed(store) {
+  await store.loadAsks();
+  store.setNotice({text: t("已关闭该问题，不再提醒"), bad: false});
 }
 
 async function load(store) {

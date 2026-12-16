@@ -1,22 +1,24 @@
 /**
- * 任务根生命周期命令：建根、续用、换目标重开、采纳领域守卫与上一版数据迁移。
+ * 任务根生命周期命令：建根、续用、重建、换目标重开、采纳领域守卫与上一版数据迁移。
  * 参数取值走 `CommandArgs`，输出与退出码交给调用方。
  */
 
-import {existsSync, mkdirSync, renameSync} from "node:fs";
+import {existsSync, mkdirSync, renameSync, rmSync} from "node:fs";
 import {join} from "node:path";
 import {Lang} from "../../../kernel/Lang";
 import {PolicyModel} from "../../../model/policy/PolicyModel";
 import {RootInitModel} from "../../../model/policy/RootInitModel";
-import {PathsModel} from "../../../model/record/PathsModel";
+import {archivedSupervisorDir, PathsModel} from "../../../model/record/PathsModel";
 import {inbox as inboxLoc, PathLayoutModel} from "../../../model/record/PathLayoutModel";
 import {HostPaths} from "../../../adapter/agent/HostPaths";
 import {MigrateService} from "../../../service/bootstrap/MigrateService";
+import {RootRebuildRules} from "../../../domain/root/RootRebuildRules";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
 import {CommandArgs, type Parsed} from "../CommandArgs";
 import {CommandContext} from "./CommandContext";
 import {OutputUtils} from "../../../kernel/util/OutputUtils";
+import {TextUtils} from "../../../kernel/util/TextUtils";
 import {PolicyArg} from "../PolicyArg";
 import {StatusCommand} from "./StatusCommand";
 
@@ -105,6 +107,84 @@ export class RootCommand {
       );
     }
     return 0;
+  }
+
+  /**
+   * 重建任务根：旧 `.capitalist` 归档到同级 `.capitalist_<时间戳>`，再按全新默认根初始化。
+   * 不沿用原目标与守卫：目标为空、守卫回到内置通用策略；旧守卫随归档保留，需要时从归档目录取回再 adopt。
+   * 看板勾选“重建任务根”后由拉起器在旧监工退出后调用，也可在终端单独执行。
+   * 默认根写入失败时，删除不完整的新目录并把归档改回原名；回滚也失败时保留归档并在输出中给出路径。
+   */
+  cmdRebuildRoot(p: Parsed): number {
+    const root = CommandContext.of().rootOrDie(p);
+    const stamp = CommandArgs.of().flagString(p, "stamp") ?? RootRebuildRules.of().stampOf();
+    if (!RootRebuildRules.of().isValidStamp(stamp)) {
+      OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: stamp must be 8 digits: ${stamp}\n`, `[监工] 重建失败：时间戳必须是 8 位数字（${stamp}）\n`));
+      return 1;
+    }
+    // 只确认旧状态存在以证明这是一个任务根；旧守卫损坏不应阻止“恢复默认”。
+    if (!TaskStateModel.of().load(root)) {
+      OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: no readable state.json under ${root}\n`, `[监工] 重建失败：${root} 下没有可读的 runtime/state.json\n`));
+      return 1;
+    }
+    const dir = PathsModel.of().supervisorDir(root);
+    const archive = archivedSupervisorDir(root, stamp);
+    if (existsSync(archive)) {
+      OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: archive already exists: ${archive}\n`, `[监工] 重建失败：归档目录已存在（${archive}）\n`));
+      return 1;
+    }
+    if (!RootCommand.of().moveDir(dir, archive)) {
+      OutputUtils.write(Lang.of().t(`[supervisor] rebuild failed: cannot archive ${dir}\n`, `[监工] 重建失败：无法归档旧任务根（${dir}）\n`));
+      return 1;
+    }
+    try {
+      RootCommand.of().writeDefaultRoot(root);
+    } catch (e) {
+      const why = TextUtils.errText(e);
+      const restored = RootCommand.of().removeAndRestore(dir, archive);
+      OutputUtils.write(
+        restored
+          ? Lang.of().t(`[supervisor] rebuild failed, old task root restored: ${why}\n`, `[监工] 重建失败，已回滚旧任务根：${why}\n`)
+          : Lang.of().t(`[supervisor] rebuild failed and rollback failed, old data is in ${archive}: ${why}\n`, `[监工] 重建失败且回滚失败，旧数据保留在 ${archive}：${why}\n`),
+      );
+      return 1;
+    }
+    OutputUtils.write(
+      Lang.of().t(
+        `Old task root archived: ${archive}\nRebuilt as a fresh default root: target cleared, built-in guard restored\n`,
+        `旧任务根已归档：${archive}\n已按全新默认任务根重建：目标清空，守卫恢复为内置通用策略\n`,
+      ),
+    );
+    return 0;
+  }
+
+  private moveDir(from: string, to: string): boolean {
+    try {
+      renameSync(from, to);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // 写一份全新默认任务根：定位标记、空目标与通用守卫状态、inbox；其余目录由监工按需创建。
+  private writeDefaultRoot(root: string): void {
+    mkdirSync(PathLayoutModel.of().rootDir(root), {recursive: true});
+    RootInitModel.of().createTaskRoot({
+      target: "",
+      root,
+      policyDirs: HostPaths.of().skillDirs(),
+    });
+  }
+
+  // 回滚：删除重建不完整的新目录，并将归档目录改回原名。回滚失败时旧数据仍保留在归档目录，由调用方返回路径。
+  private removeAndRestore(dir: string, archive: string): boolean {
+    try {
+      rmSync(dir, {recursive: true, force: true});
+    } catch {
+      // 删除失败后仍尝试改名；改名成功说明新目录已不存在，不会覆盖归档目录。
+    }
+    return RootCommand.of().moveDir(archive, dir);
   }
 
   cmdAdopt(p: Parsed): number {

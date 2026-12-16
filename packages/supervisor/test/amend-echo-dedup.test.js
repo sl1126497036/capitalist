@@ -8,7 +8,8 @@ const PKG = resolve(__dirname, "..");
 const {BoardServer} = require("../dist/api/board/BoardServer.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
 const AMEND_TEXT = "顶栏要用中文";
-const THREAD = "u6/s1";
+/* 会话 id 取派单所在会话键（有分片时为分片名），看板与投影按同一键认领消息。 */
+const THREAD = "s1";
 
 function scratch() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-amenddedup-"));
@@ -34,19 +35,23 @@ function seed(root, {reply}) {
       worker: "W-test1"
     }) + "\n",
   );
+  /* 追加插话：看板气泡仅取自 direct.jsonl，监工调度指令通道（supervisor-direct.jsonl）不进入会话流。 */
   writeFileSync(
-    join(root, ".capitalist", "ledger", "supervisor-direct.jsonl"),
+    join(root, ".capitalist", "ledger", "direct.jsonl"),
     JSON.stringify({
-      id: "SD-test1",
+      id: "19-S2W-1765000000000",
       at,
       at_ts: Date.now() / 1000,
-      text: `amend ${AMEND_TEXT}`,
+      type: "direct",
+      /* 追加原文：真实记录不带 amend 前缀，收件人为工作进程，动作随记录落盘。 */
+      text: AMEND_TEXT,
       action: "amend",
-      arg: AMEND_TEXT,
+      audience: "worker",
       via: "capitalist",
       target: "D-test1",
+      shard: "s1",
+      lineage: "D-test1",
       consumed: true,
-      result: {ok: true, reason: "", detail: "已追加到在途派单 D-test1"},
     }) + "\n",
   );
   LedgerModel.of().recordEvent(root, "supervisor_reply", {
@@ -77,7 +82,7 @@ async function supervisorSays(served, root) {
   });
   assert.strictEqual(res.status, 200, `/api/thread 应 200：${res.status}`);
   const d = await res.json();
-  /* 结构记录是 verdict 块（“派单 X 追加内容：…”），叙述气泡是 supervisor 的 say，两类都取。 */
+  /* 过滤监工侧的追加气泡和结构记录，用于断言去重后只保留一张卡片。 */
   return (d.messages || []).filter(
     (m) => m.role === "supervisor" && (m.kind === "say" || m.kind === "verdict"),
   );
@@ -95,14 +100,19 @@ async function withBoard(root, fn) {
   }
 }
 
-test("amend 纯复述叙述不显示，结构记录保留", async () => {
+test("amend 结构记录不再单独展示：仅保留追加气泡", async () => {
   const root = scratch();
   try {
     seed(root, {reply: `已把这条追加给在途单：${AMEND_TEXT}`});
     await withBoard(root, async (served, root2) => {
       const says = await supervisorSays(served, root2);
-      const amend = says.find((m) => m.text.includes("追加内容"));
-      assert.ok(amend, `结构记录必须保留，实际：${says.map((m) => m.text).join("｜")}`);
+      assert.equal(says.length, 1, `同一次追加仅保留一张卡片，实际：${says.map((m) => `${m.kind}｜${m.text}`).join("／")}`);
+      assert.equal(says[0].kind, "say", "保留的是追加气泡");
+      assert.ok(says[0].text.includes(AMEND_TEXT), `气泡正文应是追加原文，实际：${says[0].text}`);
+      assert.ok(
+        says.every((m) => !m.text.includes("追加内容")),
+        `结构记录不得同时显示，实际：${says.map((m) => m.text).join("｜")}`,
+      );
       assert.ok(
         says.every((m) => !m.text.includes("已把这条追加给在途单")),
         `复述叙述不得再显示，实际：${says.map((m) => m.text).join("｜")}`,
@@ -113,19 +123,17 @@ test("amend 纯复述叙述不显示，结构记录保留", async () => {
   }
 });
 
-test("amend 叙述的补充说明并入结构记录，不单独显示", async () => {
+test("amend 叙述的补充说明并入追加气泡，不单独显示", async () => {
   const root = scratch();
   try {
     seed(root, {reply: `${AMEND_TEXT}。另外输入框占位文案也要换`});
     await withBoard(root, async (served, root2) => {
       const says = await supervisorSays(served, root2);
-      const amend = says.find((m) => m.text.includes("追加内容"));
-      assert.ok(amend, "结构记录必须保留");
+      assert.strictEqual(says.length, 1, `补充说明不得单独成条，实际：${says.map((m) => m.text).join("｜")}`);
       assert.ok(
-        amend.text.includes("另外输入框占位文案也要换"),
-        `补充说明应并入结构记录，实际：${amend.text}`,
+        says[0].text.includes("另外输入框占位文案也要换"),
+        `补充说明应并入追加气泡，实际：${says[0].text}`,
       );
-      assert.strictEqual(says.length, 1, `补充说明不得单独显示，实际：${says.map((m) => m.text).join("｜")}`);
     });
   } finally {
     rmSync(root, {recursive: true, force: true});

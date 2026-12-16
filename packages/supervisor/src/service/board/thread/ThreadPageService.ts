@@ -31,6 +31,19 @@ import {MessageRenderService} from "../message/MessageRenderService";
 import {TextUtils} from "../../../kernel/util/TextUtils";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {ThreadStateService} from "./ThreadStateService";
+import {AskHoldService} from "../../loop/AskHoldService";
+import {PauseModel} from "../../../model/record/PauseModel";
+
+/**
+ * 全局调度门状态：与排队行的“全局调度暂停中”原因、调度放行读同一份 pause 文件。
+ * 顶层单独下发，是因为暂停时可能没有任何排队行（任务都在运行或列表为空），
+ * 前端不能靠行文案判断暂停/恢复是否已反映到本页。
+ */
+export interface ThreadGateView {
+  paused: boolean;
+  // 门闩写入时刻（ISO）；未暂停为空串。
+  at: string;
+}
 
 export class ThreadPageService {
   private static instance: ThreadPageService | null = null;
@@ -68,6 +81,7 @@ export class ThreadPageService {
     truncated: boolean;
     counts: TaskCounts;
     totals: ReturnType<ThreadsService["threadTotals"]>;
+    gate: ThreadGateView;
   } {
     const ctx = ThreadRowsService.of().buildThreadCtx(root, MessageStreamService.of().context(root));
     ThreadsService.of().initThreadRows(ctx);
@@ -80,12 +94,33 @@ export class ThreadPageService {
     ThreadsService.of().assignTaskNos(root, all);
     const noOfDispatch = ThreadsService.of().markSettledAndBuckets(ctx, all);
     ThreadsService.of().attachParentAndStuck(ctx, all, noOfDispatch);
+    ThreadPageService.of().attachAskHoldState(root, ctx, all);
     ThreadsService.of().sortThreadRows(all);
 
     const totals = ThreadsService.of().threadTotals(all);
     const counts = ThreadBucketService.of().rememberTaskCounts(root, ThreadBucketService.of().taskCountsOf(all, ThreadBucketService.of().acceptedThreadKeys(root, ctx.dispatches)));
     const {threads, total, truncated} = ThreadPageService.of().paginateThreads(all, limit);
-    return {threads, total, truncated, counts, totals};
+    const pauseFile = PauseModel.of().readPause(root);
+    const gate: ThreadGateView = {paused: pauseFile !== null, at: pauseFile?.at ?? ""};
+    return {threads, total, truncated, counts, totals, gate};
+  }
+
+  /**
+   * 回填人工提问挂起态。
+   *
+   * 槽位以派单上的 `slot_held` 为准；提问状态来自 inbox，答复判定期间也需要让界面显示
+   * “正在续接”，而不是在旧问题关闭后立刻回跳成普通暂停。
+   */
+  private attachAskHoldState(root: string, ctx: ThreadCtx, threads: ThreadSummary[]): void {
+    const askStates = AskHoldService.of().boardStatesByDispatch(root);
+    for (const thread of threads) {
+      // 终态派单上的残留问题由取消清理或结案扫描关闭，不计入等待槽位。
+      if (thread.settled || thread.end) continue;
+      const dispatch = ctx.dispatchById.get(String(thread.dispatch ?? ""));
+      thread.slot_held = dispatch?.slot_held === true && Boolean(dispatch.paused_at);
+      const askState = askStates.get(String(thread.dispatch ?? ""));
+      if (askState) thread.ask_state = askState;
+    }
   }
 
   /**

@@ -2,6 +2,7 @@
  *  目标由 `target` 或正文编号指定，无目标即拒绝；收尾用 `--added` 说明改动，监工据此复审。 */
 
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
+import {PrerequisitesRules} from "../../../model/rules/PrerequisitesRules";
 import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
 import {DirectivesModel} from "../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../DirectivesService";
@@ -10,7 +11,8 @@ import {LedgerModel} from "../../../model/record/LedgerModel";
 import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {TasksModel} from "../../../model/record/TasksModel";
 import type {SupervisorResult} from "../../channel/DirectService";
-import {ReopenDispatchService} from "../../ReopenDispatchService";
+import {ReopenDispatchService, type ReopenResult} from "../../ReopenDispatchService";
+import {REOPEN_GRANT} from "../../../domain/dispatch/ReopenRules";
 import {ThreadNoService} from "../../usage/ThreadNoService";
 import {RECEIPTS} from "./ReceiptsService";
 import {LoopAttachmentsService} from "./shared/LoopAttachmentsService";
@@ -20,6 +22,14 @@ import {ActionResultService} from "./shared/ActionResultService";
 import type {ActionContext, ActionEntry, DispatchEx} from "./Types";
 
 type DispatchRow = ReturnType<DispatchReadsModel["readDispatches"]>[number];
+
+
+// 追加正文的预处理结果：附件、正文编号，以及剥掉编号后的下发文本。
+interface AmendPrepared {
+  bound: ReturnType<LoopAttachmentsService["directiveAttachments"]>;
+  noM: RegExpExecArray | null;
+  text: string;
+}
 
 export class AmendAction {
   private static instance: AmendAction | null = null;
@@ -90,17 +100,19 @@ export class AmendAction {
     const alt = ThreadNoService.of().dispatchOfThreadNo(root, TasksModel.of().taskNoOfDispatchId(pick.id), rows);
     if (alt) return {appendDisp: alt, reopened: ""};
     const why = `批量追加要求重新运行（${String(pick.status)} -> 重开）`;
-    const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, pick.id, why);
-    if (!fresh) return {reject: ActionResultService.of().reject(RECEIPTS.amend.reject.reopenFailed)};
+    const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, pick.id, why, REOPEN_GRANT.user);
+    if (!fresh.ok) {
+      return {reject: ActionResultService.of().reject(RECEIPTS.amend.reject.reopenFailed(fresh.reason))};
+    }
     LedgerModel.of().recordEvent(root, "directive_reopen", {
-      dispatch: fresh.id,
+      dispatch: fresh.dispatch.id,
       from: String(pick.status),
       source: pick.id,
       batch_id: batchId,
       text: text.slice(0, 200),
     });
-    ActionLogService.of().detail(RECEIPTS.amend.log.reopened(pick.id, String(pick.status), fresh.id));
-    return {appendDisp: fresh, reopened: fresh.id};
+    ActionLogService.of().detail(RECEIPTS.amend.log.reopened(pick.id, String(pick.status), fresh.dispatch.id));
+    return {appendDisp: fresh.dispatch, reopened: fresh.dispatch.id};
   }
 
   // 落盘一条追加；`via` 标记为 capitalist：追加来自监工对话层，回显按监工消息处理。
@@ -116,7 +128,7 @@ export class AmendAction {
       text,
       target: String(appendDisp.id),
       shard: appendDisp.shard ?? null,
-      lineage: String((appendDisp as DispatchEx).lineage ?? appendDisp.id),
+      lineage: PrerequisitesRules.of().lineageOf(appendDisp),
       lane: DirectiveRefRules.of().laneKeyOf(appendDisp as { shard?: string | null; lineage?: string; id?: string }),
       via: "capitalist",
       // 追加下发给工作进程：界面按发件一侧排布，不按「对用户说的话」处理。
@@ -135,28 +147,34 @@ export class AmendAction {
    * 目标派单已终结时开一条新派单，由同一 prompt 带上追加重新启动。
    * 新派单是新的一次委托，派单号 +1；原派单保持原终态，不再原地翻回 open 沿用旧号。
    */
-  reopenSettledForAppend(root: string, settledPin: DispatchRow, text: string): string | undefined {
+  reopenSettledForAppend(root: string, settledPin: DispatchRow, text: string): ReopenResult {
     const why = `用户在本会话追加了新内容（${String(settledPin.status)} -> 重开）`;
-    const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, settledPin.id, why);
-    if (!fresh) return undefined;
+    const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, settledPin.id, why, REOPEN_GRANT.user);
+    if (!fresh.ok) return fresh;
     LedgerModel.of().recordEvent(root, "directive_reopen", {
-      dispatch: fresh.id,
+      dispatch: fresh.dispatch.id,
       from: String(settledPin.status),
       source: settledPin.id,
       text: text.slice(0, 200),
     });
-    ActionLogService.of().detail(RECEIPTS.amend.log.reopened(settledPin.id, String(settledPin.status), fresh.id));
-    return fresh.id;
+    ActionLogService.of().detail(RECEIPTS.amend.log.reopened(settledPin.id, String(settledPin.status), fresh.dispatch.id));
+    return fresh;
+  }
+
+  // 追加正文的预处理：绑定附件、取出开头的编号、剥掉编号得到真正下发的文本。
+  // 编号由 threadNo.ts 分配，本方法只解析回会话键，不按队列顺序推断。
+  private prepareOf(root: string, arg: string, d: ActionContext["d"]): AmendPrepared {
+    const bound = LoopAttachmentsService.of().directiveAttachments(root, d, arg);
+    const noM = /^\s*#\s*(\d{1,4})\b/.exec(arg);
+    const text = AttachmentsRules.of().bindAttachments(arg.replace(/^\s*#\s*\d{1,4}\s*/, ""), bound.atts).text;
+    return {bound, noM, text};
   }
 
   run(ctx: ActionContext): SupervisorResult {
     const {root, arg, d} = ctx;
     if (!arg) return ActionResultService.of().reject(RECEIPTS.amend.reject.missing);
     if (arg.length > 4000) return ActionResultService.of().reject(RECEIPTS.amend.reject.tooLong);
-    const bound = LoopAttachmentsService.of().directiveAttachments(root, d, arg);
-    // 正文开头的编号由 threadNo.ts 分配，仅翻回会话键，不按队列顺序推断。
-    const noM = /^\s*#\s*(\d{1,4})\b/.exec(arg);
-    const text = AttachmentsRules.of().bindAttachments(arg.replace(/^\s*#\s*\d{1,4}\s*/, ""), bound.atts).text;
+    const {bound, noM, text} = this.prepareOf(root, arg, d);
     const rows = DispatchReadsModel.of().readDispatches(root);
     const want = String(d.target ?? "").trim();
     const target = this.resolveAmendTarget(root, d, rows, noM, want);
@@ -171,11 +189,19 @@ export class AmendAction {
     if ("reject" in batch) return batch.reject;
     const appendDisp = batch.appendDisp;
     let reopened = batch.reopened;
+    // 已结束的单张追加：重开与否由解析层对用户原话的判断决定（`reopen`）。用户只是补充内容时，
+    // 追加指向一个不会再被读取的派单，但也不应因此拉起新进程。
+    const settledSingle = Boolean(target.byNo) && !this.isLiveStatus(String(pick.status ?? "")) && !batchId;
+    if (settledSingle && d.reopen !== true) {
+      return ActionResultService.of().reject(
+        RECEIPTS.amend.reject.batchSettled(LoopIdsService.of().dispatchNoLabel(root, pick.id)),
+      );
+    }
     if (!this.appendAmendDirective(root, appendDisp, text, bound, batchId, d)) return ActionResultService.of().reject(RECEIPTS.amend.reject.writeFailed);
-    if (target.byNo && !this.isLiveStatus(String(pick.status ?? "")) && !batchId) {
-      const freshId = this.reopenSettledForAppend(root, pick, text);
-      if (!freshId) return ActionResultService.of().reject(RECEIPTS.amend.reject.reopenFailed);
-      reopened = freshId;
+    if (settledSingle) {
+      const fresh = this.reopenSettledForAppend(root, pick, text);
+      if (!fresh.ok) return ActionResultService.of().reject(RECEIPTS.amend.reject.reopenFailed(fresh.reason));
+      reopened = fresh.dispatch.id;
     }
     LedgerModel.of().recordEvent(root, "directive_amended", {
       // 批量记录落到实际写入的派单（可能是进行中的派单，也可能是刚重开的新派单）。

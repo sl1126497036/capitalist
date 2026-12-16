@@ -2,6 +2,7 @@
 
 import {FileLockModel} from "../../../model/record/FileLockModel";
 import type {Parsed} from "../CommandArgs";
+import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {CommandContext} from "./CommandContext";
 
 
@@ -50,7 +51,7 @@ export class LockCommand {
         LockCommand.of().say("");
         LockCommand.of().say(`排队 ${queue.length} 个（先到先得，写优先）：`);
         for (const w of queue) {
-          LockCommand.of().say(`  [${w.mode === "write" ? "写" : "读"}] ${w.path} ← ${w.holder}（自 ${w.at}）`);
+          LockCommand.of().say(`  [${w.mode === "write" ? "写" : "读"}] ${w.path} ← ${w.holder}（自 ${ClockUtils.dateTimeOf(w.at)}）`);
         }
       }
       return 0;

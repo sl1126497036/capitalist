@@ -1,7 +1,4 @@
 // 跨模块共用的上限值与上下文窗口换算；窗口写入的编排在 service/context/windowConfig.ts。
-import {writeFileSync} from "node:fs";
-
-
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {config as configLoc} from "../record/PathLayoutModel";
 
@@ -15,7 +12,7 @@ export const LIMITS = Object.freeze({
   directiveOutcomeGuardMs: 45 * 60 * 1000,
   // 一次插话最多多少字。
   maxSayChars: 8000,
-  // 一个派单“已上报、等监工裁决”期间，最多还能占用并发槽位多长时间。
+  // 派单处于“已上报、等待监工裁决”期间，最多继续占用并发槽位的时长。
   verdictHoldMs: 10 * 60 * 1000,
   // 监工对话上下文的配置上限（token），默认 600k；面板显式设置的值优先。
   defaultSupervisorContextLimit: 600_000,
@@ -45,19 +42,22 @@ export const CTX_WINDOW_PRESETS = [300_000, 600_000, 1_000_000] as const;
 /**
  * 上下文窗口的作用域。
  *
- * - `default`：未单独设置的监工与工作进程均取这个值；
+ * - `default`：未单独设置的监工与任务均取这个值；
  * - `supervisor`：监工自己的值；
- * - 其余字符串：一条工作进程会话的会话 id。
+ * - 其余字符串：任务会话基名（`capitalist-<任务号>`），同一任务的重派、换代与新工作进程共用。
  *
- * 三个作用域的取值互不影响：修改监工的窗口不会改变任何工作进程的窗口，反之亦然。
+ * 工作进程 id 是易失标识，由编排层归一到任务基名后再读写；历史版本可能残留以进程 id
+ * 或旧分片键存储的 `threads` 字段，读取时不做迁移，也不影响新键。
+ * 各作用域取值互不影响：修改监工窗口不会改变任何任务窗口，反之亦然。
  */
 export type CtxScope = "default" | "supervisor" | (string & {});
 
 
-// `.capitalist/ctx-window.json` 的落盘结构。
+// ctx-window.json 的落盘结构（具体路径由 PathLayoutModel.ctxWindow 决定）。
 export interface CtxWindowConfig {
   default: number | null;
   supervisor: number | null;
+  // 键为任务会话基名，字段名沿用历史的 threads。
   threads: Record<string, number>;
 }
 
@@ -118,7 +118,7 @@ export class Limits {
   // 整份写窗口配置。合并哪个预设、拒绝哪些值由 Service 决定，这里只落盘。
   writeCtxWindowConfig(root: string, c: CtxWindowConfig): boolean {
     try {
-      writeFileSync(configLoc.ctxWindow(root), JSON.stringify(c, null, 1));
+      JsonFileUtils.of().writeJson(configLoc.ctxWindow(root), c);
       return true;
     } catch {
       return false;

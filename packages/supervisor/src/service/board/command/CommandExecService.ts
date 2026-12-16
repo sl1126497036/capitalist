@@ -7,7 +7,7 @@ import {TextUtils} from "../../../kernel/util/TextUtils";
 import {model as modelLoc} from "../../../model/record/PathLayoutModel";
 import {LedgerModel} from "../../../model/record/LedgerModel";
 import {PathsModel} from "../../../model/record/PathsModel";
-import {AutoGapModel} from "../../../model/record/AutoGapModel";
+import {AutoGapModel, type AutoGapSetting} from "../../../model/record/AutoGapModel";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
 import {SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
 import {AgentRegistry} from "../../../adapter/agent/AgentRegistry";
@@ -182,27 +182,53 @@ export class CommandExecService {
     };
   }
 
-  // 自动补派开关：只写配置文件，收尾复核每轮读取。
+  /**
+   * 自动补派模式：只写配置文件，收尾复核每轮读取。
+   * 参数可接受 `off`（或 `false` / 0）、`unlimited`，以及不超过 `AutoGapModel.MAX_ROUNDS` 的正整数；
+   * `on` / `true` 按补派 1 轮处理，兼容旧命令。
+   */
   private runAutoGap(target: string, arg: string): Record<string, unknown> {
-    const want = arg.trim().toLowerCase();
-    if (!["on", "off", "1", "0", "true", "false"].includes(want)) {
-      throw new ApiError(API_CODE.bad_request, "自动补派只接受 on / off");
-    }
-    const on = want === "on" || want === "1" || want === "true";
+    const setting = CommandExecService.of().autoGapSettingOf(arg.trim().toLowerCase());
     try {
-      AutoGapModel.of().write(target, on);
+      AutoGapModel.of().write(target, setting);
     } catch (e) {
       throw new ApiError(API_CODE.internal, TextUtils.errText(e));
     }
-    LedgerModel.of().recordEvent(target, "auto_gap_set", {on, by: "user"});
+    LedgerModel.of().recordEvent(target, "auto_gap_set", {
+      mode: setting.mode,
+      rounds: setting.rounds,
+      by: "user",
+    });
     return {
       ok: true,
       action: "auto-gap",
-      auto_gap: on,
-      effective: on
-        ? "已开启自动补派：任务结束时若未达要求，自动补派一轮"
-        : "已关闭自动补派：任务结束时若未达要求，先由你确认",
+      auto_gap: setting,
+      effective: CommandExecService.of().autoGapEchoOf(setting),
     };
+  }
+
+  // 模式参数按名称或数字解析；无法识别的值按参数错误拒绝，不写入配置。
+  private autoGapSettingOf(want: string): AutoGapSetting {
+    const n = /^\d+$/.test(want) ? Number(want) : NaN;
+    if (want === "off" || want === "false" || n === 0) return {mode: "off", rounds: 0};
+    if (want === "unlimited") return {mode: "unlimited", rounds: 0};
+    if (want === "on" || want === "true" || n === 1) return {mode: "limited", rounds: 1};
+    if (Number.isSafeInteger(n) && n >= 1 && n <= AutoGapModel.MAX_ROUNDS) {
+      return {mode: "limited", rounds: n};
+    }
+    throw new ApiError(
+      API_CODE.bad_request,
+      `自动补派只接受 off / unlimited / 1–${AutoGapModel.MAX_ROUNDS} 的整数`,
+    );
+  }
+
+  // 模式回执：说明该模式下复核如何处理缺口。
+  private autoGapEchoOf(setting: AutoGapSetting): string {
+    if (setting.mode === "unlimited") return "自动补派已设为无限制：发现缺口即补派，直至复核判定完成";
+    if (setting.mode === "limited") {
+      return `自动补派已设为 ${setting.rounds} 轮：同一批内补派不超过 ${setting.rounds} 轮，达到上限后登记问题，等待裁决`;
+    }
+    return "自动补派已关闭：发现缺口时登记问题，等待裁决";
   }
 
   private runCapitalistModel(target: string, arg: string): Record<string, unknown> {

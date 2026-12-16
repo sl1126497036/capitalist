@@ -22,6 +22,9 @@ const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
 const {DispatchModel} = require("../dist/model/record/DispatchModel.js");
 const {MqService, LIMITS} = require("../dist/service/loop/MqService.js");
 const {VerdictService} = require("../dist/service/loop/VerdictService.js");
+const {TriageService} = require("../dist/service/judge/TriageService.js");
+const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-verdict-gate-"));
@@ -54,12 +57,15 @@ function msgOf(id, kind = "done") {
   return {id: `${id}-msg`, from: "W", dispatch: id, shard: id, lineage: id, kind, needs: "none", text: "做完了"};
 }
 
-function apply(root, id, decision, kind) {
+// 转人工的问句与选项由监工给出（判定层只解析、不代拟），调用方按需传入。
+const ASK = {question: "这条按哪种方式收尾？", options: ["保留现有实现并结单", "按新的验收标准重做"]};
+
+function apply(root, id, decision, kind, ask) {
   VerdictService.of().applyVerdict({
     root,
     state: {},
     msg: msgOf(id, kind),
-    verdict: {decision, why: `判定为 ${decision}`, fallback: false},
+    verdict: {decision, why: `判定为 ${decision}`, fallback: false, ...(ask ? {ask} : {})},
     out: () => {
     },
   });
@@ -87,8 +93,8 @@ test("同一条链只登记一条转人工 ask", () => {
   const root = sandbox();
   put(root, "V-3");
   const before = InboxModel.of().openInboxAsks(root).length;
-  apply(root, "V-3", "escalate");
-  apply(root, "V-3", "escalate");
+  apply(root, "V-3", "escalate", "done", ASK);
+  apply(root, "V-3", "escalate", "done", ASK);
   const asks = InboxModel.of().openInboxAsks(root);
   assert.strictEqual(asks.length - before, 1, "第二次出现同样的 escalate 时不再登记");
   assert.strictEqual(rowOf(root, "V-3").status, "open", "转人工的派单挂起在队列里等用户决策");
@@ -113,8 +119,29 @@ test("requeue 超过上限后降级为人工裁决", () => {
     assert.strictEqual(rowOf(root, "V-5").status, "failed", `第 ${i} 次仍在额度内`);
     reclaim(root, "V-5");
   }
+  /*
+   * 超限发生在同步段，此时等不了模型：只登记事由（`ask_pending`），问句与选项由下一轮生成。
+   * 这里断言事由已登记，而不是断言已有一条带选项的问题。
+   */
+  const pendingOf = (cause) => TriageService.of().pendingAskFacts(root).filter((x) => x.cause === cause);
   const asked = InboxModel.of().openInboxAsks(root).length;
-  apply(root, "V-5", "requeue");
+  apply(root, "V-5", "requeue", "done", ASK);
   assert.strictEqual(rowOf(root, "V-5").status, "claimed", "超限不再重开，停在原位");
-  assert.strictEqual(InboxModel.of().openInboxAsks(root).length, asked + 1, "超限转人工，登记一条 ask");
+  assert.strictEqual(InboxModel.of().openInboxAsks(root).length, asked, "同步段不直接写问题");
+  assert.strictEqual(pendingOf("redo-gate").length, 1, "超限转人工，登记一条待拟提问的事由");
+});
+
+test("用户取消后迟到的裁决不再处理：派单保持终态", () => {
+  const root = sandbox();
+  put(root, "V-6", "canceled");
+  DispatchModel.of().mutateRow(root, "V-6", (cur) => ({...cur, by: "user"}));
+
+  apply(root, "V-6", "accept");
+  assert.strictEqual(rowOf(root, "V-6").status, "canceled", "已取消的派单不得被裁决改回执行");
+
+  const dropped = JsonFileUtils.of()
+    .readJsonl(LedgerModel.of().eventsPath(root))
+    .filter((e) => String(e.event) === "verdict_dropped");
+  assert.strictEqual(dropped.length, 1, "丢弃要留痕");
+  assert.strictEqual(dropped[0].reason, "user_canceled");
 });

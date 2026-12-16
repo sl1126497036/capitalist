@@ -179,6 +179,7 @@ The directory is ignored by the repository `.gitignore`, so task data never ente
 | Dispatch and adjudicate   | `capitalist tree`, `capitalist say "<text>"`, `capitalist ask "<question>"`, `capitalist answer <id> "<guidance>"` |
 | Intervene in running work | `capitalist say "<text>"`, `capitalist takeover [shard]`, `capitalist promote <target>`                            |
 | Evidence and pre-checks   | `capitalist record <name> <json>`, `capitalist ledger <add\|list\|assert>`, `capitalist gate --text '<command>'`   |
+| Rebuild task root         | `capitalist rebuild-root [--stamp <MMDDhhmm>]` (archives `.capitalist` to `.capitalist_<stamp>` and creates a fresh default root with an empty goal and the built-in guard) |
 | Context reload            | `capitalist reload`                                                                                                |
 | Install and remove        | `capitalist install --agent <host>`, `capitalist uninstall`, `capitalist hosts`                                    |
 | Login state               | `capitalist auth-check` (whether the host can call models)                                                         |
@@ -195,7 +196,7 @@ work-process side is in section 4 of `skill/SKILL.md`.
 | Guard                    | A plain JSON file: redlines, local boundaries and where criteria come from                                                                 |
 | Task tree                | A directed graph formed by each dispatch's `parent` / `after`; the supervisor issues a dispatch only after its prerequisites are delivered |
 | Dispatch / shard         | A work unit written by the supervisor to `inbox/dispatch.jsonl`; dispatches of the same shard share one session and one context            |
-| Redispatch               | A dispatch issued when the wrap-up check finds a gap. The board composer has a switch for automatic redispatch.                            |
+| Redispatch               | A dispatch issued when the wrap-up check finds a gap. The board composer sets the redispatch mode: off, N rounds or unlimited.             |
 | Redline / local boundary | Command-text regex rules and path scope in a guard; levels are `BLOCK` / `NEED_USER` / `WARN`                                              |
 | Permission mode          | `plan` / `default` / `accept_edits` / `bypass`, changing how strictly rules are judged                                                     |
 | Acceptance evidence      | JSONL files under `.capitalist/` recording requirements, changes, conclusions and violations                                               |
@@ -266,13 +267,6 @@ packages/supervisor/    npm package: engine, host implementations, CLI, installe
 skill/                  agent manual (installed into each host's skills directory)
 web/                    board frontend source (built into dist/board-web)
 ```
-
-New code goes under `src/domain/`. Inside a concept directory the file's position defines its role: `Types` holds
-entities and contracts; `Rules` makes decisions only and has no access to files, processes or runtime state;
-`Store` is the only place that reads and writes that concept's state; `Usecase` only orchestrates; `View` only
-projects. `src/model` and `src/service` are legacy areas: code may move out of them, not into them. Position
-boundaries are checked by `test/structure.test.js`, `test/layering.test.js` and `test/style.test.js`; legacy
-exceptions are listed per entry in `test/structure.whitelist.json`.
 
 ### License
 

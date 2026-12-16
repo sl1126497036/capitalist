@@ -8,6 +8,7 @@ import {join} from "node:path";
 import type {FoldKind} from "../../kernel/Types";
 import {LaneUtils} from "../../kernel/util/LaneUtils";
 import {TextUtils} from "../../kernel/util/TextUtils";
+import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {history as historyLoc, ledger as ledgerLoc, mq as mqLoc, reload as reloadLoc} from "./PathLayoutModel";
 import {DispatchReadsModel, type Dispatch} from "./DispatchReadsModel";
@@ -68,7 +69,6 @@ export interface FoldMetrics {
   dropped: number;
 }
 
-// `history/<lane>/gen-<n>.json`。
 export interface FoldRecord {
   v: 1;
   fold_id: string;
@@ -88,7 +88,7 @@ export interface FoldRecord {
   rev: number;
 }
 
-// `history/index.jsonl` 的一行；淘汰后追加同 `fold_id` 的墓碑行。
+// 淘汰后追加同 `fold_id` 的墓碑行。
 export interface FoldIndexRow {
   fold_id: string;
   lane: string;
@@ -254,9 +254,9 @@ export class FoldModel {
     const lines = [
       `# ${rec.lane} 第 ${rec.gen} 代摘要`,
       "",
-      `- 折叠时间：${rec.at}`,
+      `- 折叠时间：${ClockUtils.dateTimeOf(rec.at)}`,
       `- 原因：${rec.cause}`,
-      `- 窗口：${rec.window.from} 至 ${rec.window.to}`,
+      `- 窗口：${ClockUtils.dateTimeOf(rec.window.from)} 至 ${ClockUtils.dateTimeOf(rec.window.to)}`,
       `- 条目：${rec.items.length} 条${rec.truncated ? "（已截断）" : ""}`,
       "",
     ];
@@ -403,7 +403,7 @@ export class FoldModel {
     return {total, files: out};
   }
 
-  // 将某 lane 的摘要目录搬进归档目录；返回归档内的相对路径，无法搬动时返回空串。
+  // 返回归档内相对路径；搬动失败返回空串。
   historyToArchive(root: string, lane: string, stamp: string): string {
     const from = historyLoc.lane(root, lane);
     if (!existsSync(from)) return "";

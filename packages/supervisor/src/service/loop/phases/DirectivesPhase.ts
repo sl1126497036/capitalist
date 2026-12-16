@@ -171,8 +171,6 @@ export class DirectivesPhase {
         ok: res.ok,
         reason: res.reason,
         detail: res.detail,
-        // urgent 随事件写入记录，渲染方据此区分插队派单与已派单。
-        ...(res.urgent === true ? {urgent: true} : {}),
         text: String(d.text ?? "").slice(0, 120),
         tick: SupervisorRecordModel.of().loadSupervisor(args.root)?.ticks ?? 0,
       });

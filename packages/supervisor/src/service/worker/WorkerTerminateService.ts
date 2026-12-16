@@ -4,7 +4,7 @@
  * 先 SIGTERM，窗口内未退出再 SIGKILL，并确认进程已退出。
  */
 
-import {spawnSync} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 
 
 import {ProcessStore} from "../../domain/worker/ProcessStore";
@@ -53,6 +53,38 @@ export class WorkerTerminateService {
     if (!ProcessStore.of().pidAlive(pid)) return "gone";
     if (process.platform === "win32") return WorkerTerminateService.of().killTreeWindows(pid);
     return WorkerTerminateService.of().killTreePosix(pid);
+  }
+
+  /**
+   * 延迟强杀残留进程树。调用方已经先发过软终止信号，这里只负责收尾，不等待退出、不阻塞接口返回。
+   * 定时器 unref，避免短生命周期 CLI 因收尾定时器而无法退出。
+   */
+  killTreeLater(pid: number, delayMs = 2500): void {
+    if (!Number.isInteger(pid) || pid <= 0) return;
+    const timer = setTimeout(() => WorkerTerminateService.of().forceKillTree(pid), delayMs);
+    timer.unref?.();
+  }
+
+  // 延迟收尾时不再等待退出：进程仍存活才发强杀信号，平台分支与同步终止入口保持一致。
+  private forceKillTree(pid: number): void {
+    if (!ProcessStore.of().pidAlive(pid)) return;
+    if (process.platform === "win32") {
+      try {
+        spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {windowsHide: true, stdio: "ignore"}).on("error", () => {
+          // taskkill 不可用时不影响主流程，残留进程留待下次启动回收。
+        });
+      } catch {
+        // 同上：进程已退出或系统无法创建 taskkill 时无需再向调用方抛错。
+      }
+      return;
+    }
+
+    if (ProcessStore.of().processGroupOf(pid) === pid) {
+      ProcessStore.of().signalGroup(pid, "SIGKILL");
+      return;
+    }
+    const members = ProcessStore.of().descendants(pid);
+    for (const target of members.reverse()) ProcessStore.of().signal(target, "SIGKILL");
   }
 
   /**

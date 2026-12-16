@@ -9,13 +9,37 @@ import {PolicyGateRules} from "../rules/PolicyGateRules";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {config as configLoc, locks as locksLoc} from "../record/PathLayoutModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
-import type {PolicyData, GateResult, LocalGuardConfig, Redline, RedlineHit} from "../../kernel/Types";
+import type {
+  PolicyData,
+  GateResult,
+  LocalGuardConfig,
+  Redline,
+  RedlineHit,
+  ScriptGuardConfig,
+  ScriptKind,
+  ScriptRule,
+} from "../../kernel/Types";
 
-// 守卫文件的文件名约定：`<名>.policy.json`；`.contract.json` 同样识别，避免旧任务根的文件不被识别而无法启动。
-// 恰名为 `policy.json` / `contract.json` 的由 `BARE_POLICY_NAMES` 单独判断：该名不带前缀，无法与后缀规则共用一个正则。
+/**
+ * 守卫文件的文件名约定：`<名>.policy.json`；`.contract.json` 同样识别，避免旧任务根的文件不被识别而无法启动。
+ * 恰名为 `policy.json` / `contract.json` 的由 `BARE_POLICY_NAMES` 单独判断：该名不带前缀，无法与后缀规则共用一个正则。
+ */
 const POLICY_BASENAME = /\.(policy|contract)\.json$/i;
 // 文件名恰为这两个的也是守卫（无前缀形态）。
 const BARE_POLICY_NAMES: readonly string[] = Object.freeze(["policy.json", "contract.json"]);
+
+// 规则对应的动作语义。取值非法时该条规则丢弃。
+const SCRIPT_KINDS: readonly ScriptKind[] = ["delete", "command", "sql"];
+
+/**
+ * 编译后的脚本规则：守卫原文加上用于判定实参内容的正则。
+ * `content` 是命中即拒绝的写法，`soft` 是命中后送审的写法；两者只对 `command` 与 `sql` 存在，
+ * 下列两类判定的不是路径，而是实参里的命令或语句。
+ */
+export interface CompiledScriptRule extends ScriptRule {
+  content?: RegExp;
+  soft?: RegExp;
+}
 
 /**
  * 解析后的守卫，判定层只依赖该结构。`failedRedlines` 非空表示有红线未生效，调用方须上报，不能当作规则齐备。
@@ -27,6 +51,10 @@ export interface Policy {
   domain: string;
   redlines: Redline[];
   localGuard: LocalGuardConfig;
+  // 执行脚本的正文判定配置；未声明时按默认口径生效（开启、512 KB 上限）。
+  scriptGuard: ScriptGuardConfig;
+  // 脚本正文的判定规则表；未声明时为空，脚本闸不判定任何调用。
+  scriptRules: CompiledScriptRule[];
   // 编译好的正则，按红线 id 索引。
   compiled: Map<string, RegExp>;
   /**
@@ -155,6 +183,69 @@ export class PolicyModel {
   }
 
   /**
+   * 编译脚本规则表。
+   * 逐条校验，不合格的一条直接丢弃：规则表按条声明，缺一条只影响该条覆盖的写法，
+   * 与红线整体失效不同，不需要汇总上报。丢弃的情形有三类——没有调用形状（无法定位）、
+   * 中置信却既无接收者类型也无语言限定（判据无从核对）、`pattern` 正则非法（命中恒假）。
+   */
+  private compileScriptRules(raw: unknown): CompiledScriptRule[] {
+    if (!Array.isArray(raw)) return [];
+    const out: CompiledScriptRule[] = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const r = item as Partial<ScriptRule>;
+      const id = typeof r.id === "string" ? r.id.trim() : "";
+      if (!id) continue;
+      if (!SCRIPT_KINDS.includes(r.kind as ScriptKind)) continue;
+      if (r.confidence !== "high" && r.confidence !== "medium") continue;
+      if (r.decision !== undefined && r.decision !== "deny") continue;
+
+      const names = PolicyModel.of().stringList(r.names);
+      const receivers = PolicyModel.of().stringList(r.receivers);
+      const langs = PolicyModel.of().stringList(r.langs);
+      if (names.length === 0) continue;
+      // 中置信的判据是接收者类型或语言限定；两者均无时无从核对，按缺规则处理。
+      if (r.confidence === "medium" && receivers.length === 0 && langs.length === 0) continue;
+
+      const rule: CompiledScriptRule = {
+        id,
+        kind: r.kind as ScriptKind,
+        confidence: r.confidence,
+        names,
+        ...(receivers.length > 0 ? {receivers} : {}),
+        ...(langs.length > 0 ? {langs: langs.map((x) => x.toLowerCase())} : {}),
+        ...(r.bare === true ? {bare: true} : {}),
+      };
+
+      const pattern = typeof r.pattern === "string" ? r.pattern : "";
+      if (pattern) {
+        const rx = this.compilePattern(pattern);
+        if (!rx) continue;
+        rule.content = rx;
+      } else if (rule.kind !== "delete") {
+        // 命令与 SQL 靠 pattern 判定破坏性内容；缺少该正则时无法判定命中内容，按缺规则处理。
+        continue;
+      }
+
+      const soft = typeof r.softPattern === "string" ? r.softPattern : "";
+      const softRaw = (item as unknown as Record<string, unknown>)["soft_pattern"];
+      const softText = soft || (typeof softRaw === "string" ? softRaw : "");
+      if (softText) {
+        const rx = this.compilePattern(softText);
+        if (rx) rule.soft = rx;
+      }
+      out.push(rule);
+    }
+    return out;
+  }
+
+  // 读取字符串数组，去掉空白项与非字符串项。
+  private stringList(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.map((x) => (typeof x === "string" ? x.trim() : "")).filter((x) => x !== "");
+  }
+
+  /**
    * 将守卫原始数据转换为 {@link Policy}。
    *
    * 缺 `name` 时取文件所在目录名，`redlines` 不是数组时按空数组处理。
@@ -169,6 +260,8 @@ export class PolicyModel {
       domain: typeof data.domain === "string" ? data.domain : "",
       redlines,
       localGuard: (data.local_guard ?? {}) as LocalGuardConfig,
+      scriptGuard: (data.script_guard ?? {}) as ScriptGuardConfig,
+      scriptRules: this.compileScriptRules(data.script_rules),
       compiled: map,
       failedRedlines: failed,
     };

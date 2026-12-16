@@ -51,7 +51,7 @@ async function streamChat(text, thread, onDelta, via = "", quote = null, skills 
   );
 }
 
-async function talkTo(store, text, thread, via, quote, skills) {
+async function talkTo(store, text, thread, via, quote, skills, hooks = {}) {
   const mine = store.openTalk();
   // 流式响应按会话隔离；监工对话归一为 "capitalist"，与 chat-pane 的 sel 一致。
   const owner = thread || "capitalist";
@@ -65,6 +65,8 @@ async function talkTo(store, text, thread, via, quote, skills) {
     // 本条回复的编号与发起方：首帧带下来，实时正文与落成后的消息靠它对齐。
     reply: "",
     from: "",
+    // 用户消息落盘后立即回传编号，本地回声据此支持撤回，不必等整轮结束刷新。
+    onAccepted: typeof hooks.onAccepted === "function" ? hooks.onAccepted : null,
   };
   const paint = () => paintLive(store, mine, owner, buf);
   paint();
@@ -107,6 +109,10 @@ function paintLive(store, mine, owner, buf) {
 }
 
 function onDelta(store, mine, owner, buf, d, paint) {
+  if (d.kind === "accepted") {
+    if (d.id && buf.onAccepted) buf.onAccepted(String(d.id));
+    return;
+  }
   if (d.kind === "status") {
     if (d.reply) buf.reply = String(d.reply);
     if (d.from) buf.from = String(d.from);
@@ -201,15 +207,28 @@ async function say(store, text, quote) {
 
 // 先插入本地回显再发送请求：输入框随即清空并可继续输入，请求只影响活行。
 async function onSend(store, text, quoteRef, meta) {
-  const thread = store.isSupervisor.value ? "capitalist" : store.sel.value;
-  store.pushEcho(thread, meta?.text || text, meta?.attachments || [], meta?.skills || []);
+  const isSupervisor = store.isSupervisor.value;
+  const thread = isSupervisor ? "capitalist" : store.sel.value;
+  // 监工消息可能派生派单，回声立即给撤回入口；工作进程会话的插话不走消息撤回，不显示。
+  const echo = store.pushEcho(
+    thread,
+    meta?.text || text,
+    meta?.attachments || [],
+    meta?.skills || [],
+    isSupervisor ? {revocable: true, revoke_scope: "pending"} : {},
+  );
+  const hooks = {
+    onAccepted: (id) => {
+      if (echo && id) echo.id = id;
+    },
+  };
   store.inflight.value += 1;
   try {
-    if (store.isSupervisor.value || !store.curThread.value) {
-      await talkTo(store, text, "", "", quoteRef, meta?.skills || []);
+    if (isSupervisor || !store.curThread.value) {
+      await talkTo(store, text, "", "", quoteRef, meta?.skills || [], hooks);
     } else {
       // 进程已结束也使用该对话接口：服务端在原会话里继续回答，不会将这次提问视为重新开启。
-      await talkTo(store, text, store.curThread.value.id, meta?.via || "", quoteRef, meta?.skills || []);
+      await talkTo(store, text, store.curThread.value.id, meta?.via || "", quoteRef, meta?.skills || [], hooks);
     }
     store.load();
   } finally {

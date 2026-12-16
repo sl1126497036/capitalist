@@ -5,6 +5,7 @@ dist/
 # 任务数据与本机宿主配置
 .capitalist/
 .capitalist.closed.*
+.capitalist_*
 .capitalist.trash-*
 .workbuddy/
 .codebuddy/
