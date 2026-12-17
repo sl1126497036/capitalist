@@ -87,7 +87,7 @@ export class RootService {
       void (async () => {
         const yes = await new Promise<string>((done) =>
           rl.question(
-            Lang.of().t(`No task root at ${root}. Create one? y/n `, `当前 ${root} 路径下无任务根，是否创建？y/n `),
+            Lang.of().t(`No task root at ${root}. Create one? [y/n] `, `当前 ${root} 路径下无任务根，是否创建？[y/n] `),
             (a) => done(String(a ?? "").trim()),
           ),
         );
