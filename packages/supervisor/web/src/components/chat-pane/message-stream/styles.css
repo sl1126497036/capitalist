@@ -558,10 +558,18 @@
   color: var(--accent-2);
 }
 
-.olderbtn {
+/* 顶部旧记录操作条：展开与收起并排居中；对齐和外边距统一放在容器上。 */
+.olderbar {
   flex: 0 0 auto;
   align-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
   margin: 4px 0 2px;
+}
+
+.olderbtn {
+  flex: 0 0 auto;
   padding: 2px var(--s10);
   border-radius: var(--r-row);
   border: 1px solid var(--line-2);

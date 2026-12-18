@@ -424,10 +424,12 @@ export class SupervisorLogService {
       hours: span.hours,
       fresh: (at) => floorTs <= 0 || (SourcesService.of().atTs(String(at ?? "")) || 0) >= floorTs,
       // 时间窗之外、但仍属于当前会话的记录；只有这类才提供“展开更早”。
+      // 下界必须用原始会话边界 sessionFloor：floorTs 已与 cutTs 取 max，恒不小于 cutTs，
+      // 再用 floorTs 会让判定区间 [floorTs, cutTs) 为空，跨天的同会话历史永远报“没有更早”。
       olderThanWindow: (at) => {
         if (span.cutTs <= 0) return false;
         const ts = SourcesService.of().atTs(String(at ?? "")) || 0;
-        return ts >= floorTs && ts < span.cutTs;
+        return ts >= sessionFloor && ts < span.cutTs;
       },
       ledgerOnly: MessageSnapshotService.of().ledgerOnlyRoot(root),
       customPolicy: CustomPolicyRules.of().hasCustomPolicy(TaskStateModel.of().load(root)?.policy),

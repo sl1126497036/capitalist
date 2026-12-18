@@ -24,7 +24,7 @@ import {taskTitle} from "../../lib/taskTitle.js";
 import {fmtCtx, modelOf, spendOf, totalUsageText} from "../../lib/usage.js";
 // 状态词将动作名映射成中文，判定由服务端完成。
 import {workerDoingText} from "../../lib/doing.js";
-import {readJson, readStored, writeJson, writeStored} from "../../platform/storage.js";
+import {readStored, writeStored} from "../../platform/storage.js";
 import EmptyState from "../empty-state";
 
 const props = defineProps({
@@ -317,24 +317,20 @@ watch(
 );
 
 const STALE_MS = 3 * 60 * 60 * 1000;
-const TOUCH_KEY = "capitalist.thread.touched";
-const touched = ref(readJson(TOUCH_KEY, {}));
 const showStale = ref(false);
 
+/*
+ * 旧任务只按“非活跃终态 + 最后活动超过 3 小时”判定，计数、折叠与按钮文案共用这一个口径。
+ * 不记录任务是否被点开过：旧实现把点击过的会话永久写入 localStorage 并在判定时豁免，
+ * 跨天重开后看过的任务不再折叠，按钮上的旧任务数也会远小于实际超时数；
+ * 该本地键还不按任务根隔离，看板固定使用 7788 端口，其他项目的同形会话 id 会造成跨项目污染。
+ */
 function staleOf(t) {
   const s = String(t.status || "");
   // 暂停由用户设置，保留时长不表示数据陈旧，不自动折叠。
   if (s === "running" || s === "starting" || s === "queued" || s === "claimed" || s === "paused") return false;
   const at = Date.parse(String(t.last_at || t.started_at || "")) || 0;
-  if (!at || Date.now() - at < STALE_MS) return false;
-  return !touched.value[String(t.id || "")];
-}
-
-function touchThread(id) {
-  const key = String(id || "");
-  if (!key) return;
-  touched.value = {...touched.value, [key]: Date.now()};
-  writeJson(TOUCH_KEY, touched.value);
+  return at > 0 && Date.now() - at >= STALE_MS;
 }
 
 const staleCount = computed(() => props.threads.filter(searchMatch).filter(staleOf).length);

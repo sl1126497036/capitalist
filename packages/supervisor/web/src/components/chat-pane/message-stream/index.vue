@@ -80,6 +80,8 @@ const props = defineProps({
   total: {type: Number, default: 0},
   truncated: {type: Boolean, default: false},
   canLoadOlder: {type: Boolean, default: false},
+  // 已向前展开过更早的时间窗：与 canLoadOlder 独立，到达本代边界后仍可收起回默认窗。
+  olderExpanded: {type: Boolean, default: false},
   offline: {type: Boolean, default: false},
   // 'capitalist' | 'worker'：由装配层判定，不再直接读 sel。
   mode: {type: String, default: "capitalist"},
@@ -100,7 +102,7 @@ const props = defineProps({
   reload: {type: Object, default: null},
   squeezed: {type: Boolean, default: false},
 });
-const emit = defineEmits(["loadOlder", "pick", "locate", "quote", "preview", "live", "revoke"]);
+const emit = defineEmits(["loadOlder", "collapseOlder", "pick", "locate", "quote", "preview", "live", "revoke"]);
 
 const isSupervisor = computed(() => props.mode === "capitalist");
 
@@ -688,6 +690,12 @@ const emptyState = computed(() => {
   if (props.offline) return {h: tr("没有消息"), d: ""};
   if (isSupervisor.value) {
     if (!props.root) return {h: tr("尚未选择任务根"), d: tr("从上方监工条选择一个任务根")};
+    // 时间窗内为空、但服务端确认当前会话代还有更早记录时，不能提示“从未创建”，引导用顶部按钮展开。
+    if (props.canLoadOlder) {
+      return {h: tr("当前时间窗内暂无监工消息"),
+        // d: tr("更早的记录已折叠，可点击顶部按钮展开")
+      };
+    }
     return {h: tr("暂无监工记录，发送指令创建新的任务单"), d: ""};
   }
   if (!props.thread) return {h: tr("从左侧选择一个进程"), d: ""};

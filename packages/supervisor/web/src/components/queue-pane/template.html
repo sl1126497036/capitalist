@@ -146,7 +146,7 @@
         :data-tid="r.t.id"
         :data-shard="r.t.shard || ''"
         :data-tip="r.tip"
-        @click="touchThread(r.t.id); emit('pick', r.t.id)"
+        @click="emit('pick', r.t.id)"
       >
         <span class="body">
           <span class="nm">
@@ -389,7 +389,7 @@
           type="button"
           role="listitem"
           :data-tid="h.t.id"
-          @click="touchThread(h.t.id); emit('pick', h.t.id)"
+          @click="emit('pick', h.t.id)"
         >
           <i class="dot" :class="h.tone"/>
           <em v-if="h.short" class="hsid">#{{ h.short }}</em>

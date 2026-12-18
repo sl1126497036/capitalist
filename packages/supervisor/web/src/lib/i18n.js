@@ -361,6 +361,9 @@ const EN = {
   "日志中未记录原因": "no reason in the log",
   "暂无监工记录，发送指令创建新的任务单":
     "No supervisor records yet. Send a command to create a new dispatch.",
+  "当前时间窗内暂无监工消息": "No supervisor messages in the current time window",
+  "更早的记录已折叠，可点击顶部按钮展开":
+    "Earlier messages are collapsed. Use the button at the top to expand them.",
   "未完成：{list}": "Unfinished: {list}",
   "未开始": "not started",
   "未记录": "not recorded",
@@ -434,7 +437,8 @@ const EN = {
   "对话层": "Chat layer",
   "对话模型": "Chat model",
   "展开": "Expand",
-  "展开更早的消息": "Load earlier messages",
+  "展开更早的记录": "Load history",
+  "收起旧记录": "Collapse earlier messages",
   "任务树看板": "Task tree",
   "工作进程面板": "Worker panel",
   "工具调用": "Tool calls",

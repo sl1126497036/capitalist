@@ -65,9 +65,10 @@ const {
   msgTruncated,
   msgHasOlder,
   msgPending,
-  supervisorHours,
+  supervisorOlderExpanded,
   supervisorUnread,
   loadOlder,
+  collapseOlder,
   // 实时信号
   conn,
   fails,
@@ -242,8 +243,10 @@ const queuePane = store.queuePane;
           :tail-msg="tailMsg"
           :total="msgTotal"
           :truncated="msgTruncated"
-          :can-load-older="isSupervisor && supervisorHours !== 0 && msgHasOlder"
+          :can-load-older="isSupervisor && msgHasOlder"
+          :older-expanded="isSupervisor && supervisorOlderExpanded"
           @load-older="loadOlder"
+          @collapse-older="collapseOlder"
           :thread="curThread"
           :threads="threads"
           :dispatches="boardState?.dispatches || []"

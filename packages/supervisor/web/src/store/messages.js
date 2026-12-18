@@ -18,6 +18,9 @@ import {readStored, writeStored} from "../platform/storage.js";
 
 // 插话在此时限内仍未送达，获取数据时继续执行全量校正；超过时限按旧消息处理，避免每轮全量取数。
 const STALE_INTERJECT_MS = 10 * 60 * 1000;
+// 监工流默认只取最近 24 小时；每点一次“展开更早”，时间窗再向前扩大 24 小时。
+const SUPERVISOR_DEFAULT_HOURS = 24;
+const SUPERVISOR_OLDER_STEP_HOURS = 24;
 // 监工流没有 unread 字段，前端按事件总数记录水位、以差值计算未读；总数因时间窗滑出而变小时同步下调水位，不显示负数。
 const CAPITALIST_SEEN_KEY = "cap.board.capitalist.seen";
 
@@ -25,12 +28,14 @@ export function installMessages(store) {
   store.messages = ref([]);
   store.msgTotal = ref(0);
   store.msgTruncated = ref(false);
-  // 监工流时间窗之外还有事件时置真；值为真时显示“展开更早的消息”。
+  // 监工流时间窗之外、且仍属于当前会话代的事件存在时置真；值为真时顶部显示“展开更早”按钮。
   store.msgHasOlder = ref(false);
   // 当前缓冲获取到第一份结果前只显示加载指示，避免刷新时先闪现空态；请求失败不清空为空态，改用失败提示。
   store.msgPending = ref(true);
-  // 监工流时间窗（小时），0 表示不限。
-  store.supervisorHours = ref(24);
+  // 监工流当前时间窗（小时）：默认 24，展开更早时按步长向前扩大，收起时恢复默认。
+  store.supervisorHours = ref(SUPERVISOR_DEFAULT_HOURS);
+  // 已在默认窗之外向前展开过，用于控制“收起旧记录”按钮；是否还能继续展开由 msgHasOlder 决定。
+  store.supervisorOlderExpanded = computed(() => store.supervisorHours.value > SUPERVISOR_DEFAULT_HOURS);
   // 对话流式正文的回显：键为会话键，由 chat.js 按累计正文写入，消息落地后退出显示。
   store.liveOut = ref({});
   // /stream 推来的末条消息（{id, message}）：打字机据此续打，不进缓冲。
@@ -48,10 +53,18 @@ export function installMessages(store) {
     store.msgReset();
     void store.loadMessages();
   };
-  // 展开更早的消息将时间窗放宽为不限并重新拉取全量；窗口变化后结果集不同，仅重新拉取，不追加。
+  // 每点一次“展开更早”，时间窗向前扩大一个 24 小时区间并整窗重拉；
+  // 窗口外是否仍有当前会话代的记录由服务端判定，前端不按条数或时间自行推断。
   store.loadOlder = () => {
-    if (store.supervisorHours.value === 0) return;
-    store.supervisorHours.value = 0;
+    store.supervisorHours.value += SUPERVISOR_OLDER_STEP_HOURS;
+    store.msgSince = 0;
+    store.msgForceFull = true;
+    store.loadMessages();
+  };
+  // 收起额外展开的旧记录：时间窗恢复默认区间后整窗重拉，不做本地裁剪，避免与服务端结果不一致。
+  store.collapseOlder = () => {
+    if (store.supervisorHours.value === SUPERVISOR_DEFAULT_HOURS) return;
+    store.supervisorHours.value = SUPERVISOR_DEFAULT_HOURS;
     store.msgSince = 0;
     store.msgForceFull = true;
     store.loadMessages();

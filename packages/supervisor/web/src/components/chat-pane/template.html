@@ -407,6 +407,7 @@
     <MessageStream
       v-bind="streamProps"
       @load-older="emit('loadOlder')"
+      @collapse-older="emit('collapseOlder')"
       @pick="emit('pick', $event)"
       @locate="emit('locate', $event)"
       @quote="onQuote"
