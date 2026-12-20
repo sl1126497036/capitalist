@@ -7,7 +7,7 @@ import {InboxModel} from "../../model/dispatch/InboxModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {ledger as ledgerLoc} from "../../model/record/PathLayoutModel";
 import {TailUtils} from "../../kernel/util/TailUtils";
-import {BrainService, type BrainAsk} from "./BrainService";
+import {BrainService, type BrainAction, type BrainAsk} from "./BrainService";
 import {JudgeCloseOutService} from "./JudgeCloseOutService";
 import {ANSWER_OUTCOME, AskAnswerRules, type AnswerOutcome} from "../../domain/ask/AskAnswerRules";
 
@@ -346,11 +346,19 @@ export class TriageService {
     const say = decision === "nudge" || decision === "reject" ? String(first.arg ?? "").trim() : "";
     return {
       decision,
-      why: String(first.why ?? "").slice(0, 240) || "(模型未给出理由)",
+      why: TriageService.of().verdictWhyOf(first),
       ...(say ? {say: say.slice(0, 200)} : {}),
       // 转人工的问句与选项随结论一并带回：该派单刚完成判定，最清楚该问用户什么。
       ...(decision === "escalate" && first.ask ? {ask: first.ask} : {}),
     };
+  }
+
+  /** WHY 缺失时用 DO 正文 arg 兜底：accept 等无参动作常把理由直接写在 DO 行下方。 */
+  private verdictWhyOf(action: BrainAction): string {
+    const explicit = String(action.why ?? "").replace(/\s+/g, " ").trim();
+    if (explicit) return explicit.slice(0, 240);
+    const body = String(action.arg ?? "").replace(/\s+/g, " ").trim();
+    return body.slice(0, 240) || "(模型未给出理由)";
   }
 
   // 判定一条用户答复该怎么落地。用户可能点的是当初提供的选项，也可能写了一段话，都可能是“当前事项不再执行”，

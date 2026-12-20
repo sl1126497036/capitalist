@@ -9,6 +9,7 @@ import {AuthDiagCommand} from "./AuthDiagCommand";
 import {Lang} from "../../../kernel/Lang";
 import {HostPaths} from "../../../adapter/agent/HostPaths";
 import {MigrateService} from "../../../service/bootstrap/MigrateService";
+import {RootService} from "../../../service/bootstrap/RootService";
 import {GenGuardService} from "../../../service/GenGuardService";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {SUPERVISOR_STATUS, SupervisorRecordModel} from "../../../model/record/SupervisorRecordModel";
@@ -237,8 +238,28 @@ export class SuperviseCommand {
      * 常驻进程随之退出。其余宿主的会话可以直接启动监工。
      */
     if (SessionEnvGateway.of().inSandboxedHostSession()) return SuperviseCommand.of().refuseSandbox();
-    await AuthDiagCommand.of().runAuthDiag(CommandArgs.of().flagString(p, "root") ?? process.cwd(), CommandArgs.of().flagBool(p, "verbose"));
     const supervisorRoot = CommandArgs.of().flagString(p, "root") ?? process.cwd();
+
+    // 空目标且无根时，ensureRoot 会在终端询问是否建根；这道确认必须先于一切 .capitalist 写盘。
+    // 否则下面的 auth 诊断会先写出 config/auth-diag.json，用户在 y/N 处拒绝后目录仍残留。
+    // 已有根、或带目标参数启动（命令本身即建根意图）时不询问，建根仍由启动段统一完成。
+    if (!RootService.of().rootExists(supervisorRoot) && !String(p.positional[0] ?? "").trim()) {
+      const boot = await RootService.of().ensureRoot({
+        root: supervisorRoot,
+        target: "",
+        policySpec: PolicyArg.of().policyArgOf(p) ?? undefined,
+      });
+      if (!boot.ok) {
+        OutputUtils.write(`${boot.message}\n`);
+        return 1;
+      }
+      // 建根已提前到启动段之前完成，BootService 再次 ensureRoot 会判定为已存在，verbose 建根提示在此补回。
+      if (boot.created && CommandArgs.of().flagBool(p, "verbose")) {
+        OutputUtils.write(`${Lang.of().t(`[supervisor] task root created: ${supervisorRoot}`, `[监工] 已建任务根：${supervisorRoot}`)}\n`);
+      }
+    }
+
+    await AuthDiagCommand.of().runAuthDiag(supervisorRoot, CommandArgs.of().flagBool(p, "verbose"));
     /*
      * 已有监工运行时返回 pid、心跳与看板地址，而非启动失败提示。
      * 存活判定依据 pid：心跳停顿可能只是监工卡在一次长调用上。

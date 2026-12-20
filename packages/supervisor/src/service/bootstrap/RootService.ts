@@ -31,7 +31,7 @@ export class RootService {
 
   // 已有任务根直接继续；无时按交互与否决定询问或返回可执行命令。
   async ensureRoot(opts: BootstrapOptions): Promise<BootstrapResult> {
-    if (RootService.of().existsState(opts.root)) return {ok: true, created: false};
+    if (RootService.of().rootExists(opts.root)) return {ok: true, created: false};
 
     const root = opts.root;
     let target = String(opts.target ?? "").trim();
@@ -97,7 +97,8 @@ export class RootService {
     });
   }
 
-  private existsState(root: string): boolean {
+  /** 任务根是否已建档；口径与 ensureRoot 内部一致，供写盘前的建根确认闸使用。 */
+  rootExists(root: string): boolean {
     try {
       return TaskStateModel.of().load(root) !== null;
     } catch {
