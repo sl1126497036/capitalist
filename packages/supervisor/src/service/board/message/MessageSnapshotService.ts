@@ -369,6 +369,7 @@ export const FEED_EVENTS = new Set(["dispatch_open",
   "dispatch_orphan",
   "dispatch_reaped",
   "dispatch_auth_blocked",
+  "dispatch_model_blocked",
   "dispatch_reported_stale",
   "dispatch_failure_diagnosed",
   "dispatch_cascade_diagnosed",
@@ -539,6 +540,16 @@ export class MessageSnapshotService {
       case "dispatch_auth_blocked": {
         const why = MessageSnapshotService.of().brief(e.reason);
         return `登录态不可用${why ? `（${why}）` : ""}：派单 ${d} 判定失败，不再自动重派。在宿主上重新登录后再派单。`;
+      }
+      case "dispatch_model_blocked": {
+        // 宿主将模型解析为另一身份时，主句使用固定的调度失败提示，请求值与实际值单独成句。
+        const requested = String(e.requested ?? "");
+        const actual = String(e.actual ?? "");
+        const detail =
+          requested || actual
+            ? `请求模型“${requested || "未知"}”，宿主实际使用“${actual || "未知"}”；`
+            : "";
+        return `所选模型调度失败，请检查或更换模型。${detail}派单 ${d} 已判定失败，不再自动重派。`;
       }
       case "dispatch_failure_diagnosed":
       case "dispatch_cascade_diagnosed":

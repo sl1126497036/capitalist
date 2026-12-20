@@ -45,4 +45,21 @@ export class ModelUsageRules {
     }
     return null;
   }
+
+  /**
+   * 提取分阶段计费上报中的实际模型。codebuddy 系列宿主将其放在
+   * `_meta["<vendor>/turnUsage"].stage.model`。此处不写死厂商键名，而是遍历 `_meta`
+   * 查找含 `stage.model` 的对象；宿主不存在该结构时返回空串。
+   */
+  stageModelOf(meta: unknown): string {
+    if (!meta || typeof meta !== "object") return "";
+    for (const v of Object.values(meta as Record<string, unknown>)) {
+      if (!v || typeof v !== "object") continue;
+      const stage = (v as Record<string, unknown>).stage;
+      if (!stage || typeof stage !== "object") continue;
+      const model = TextTallyRules.of().str((stage as Record<string, unknown>).model);
+      if (model) return model;
+    }
+    return "";
+  }
 }

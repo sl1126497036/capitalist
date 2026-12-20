@@ -29,6 +29,7 @@ const EVT_NAMES = new Set([
   "board_reload",
   "redispatch_capped",
   "model_fallback",
+  "dispatch_model_blocked",
   "supervisor_cmd",
   "supervisor_answer",
   "supervisor_chat_ask",
@@ -44,6 +45,7 @@ const EVT_NAMES = new Set([
 // 确定失败（红）；`tick_window` 心跳稀疏表示监工可能已停，亦归入此档。
 const FAIL_EVENTS = new Set([
   "dispatch_failed", // 派单回报失败
+  "dispatch_model_blocked", // 宿主将请求模型解析为另一身份，属于确定性调度失败，归入红色失败档
   "worker_launch_failed", // 进程启动失败
   "contract_error", // 守卫解析失败，沿用上一份
   "tick_window", // 心跳稀疏，监工可能受阻

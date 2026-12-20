@@ -93,6 +93,14 @@ export interface Scan {
   result: ResultAcc | null;
   // 任何一条带 `__timestamp` 的行，用于无 result 时的结束时刻
   lastTs: string;
+  /**
+   * 主会话链路中出现过的模型 id，来源包括 system init 顶层 model、assistant.message.model、
+   * turnUsage.stage.model，以及 result 行 modelUsage 的主模型键（首个键）。
+   * 同一 id 仅保留一次，只作为身份核对证据，不参与 token 汇总。
+   * 不收集 modelUsage 的其余键：一次会话可能同时上报辅助模型或计费模型，这些键与主模型身份不同，
+   * 纳入统计会误判为宿主更换了请求模型。
+   */
+  observedModels: Set<string>;
 }
 
 
@@ -136,7 +144,22 @@ export class LogScanModel {
   }
 
   newScan(): Scan {
-    return {offset: 0, rest: Buffer.alloc(0), size: 0, assist: LogScanModel.of().newAssist(), result: null, lastTs: ""};
+    return {
+      offset: 0,
+      rest: Buffer.alloc(0),
+      size: 0,
+      assist: LogScanModel.of().newAssist(),
+      result: null,
+      lastTs: "",
+      observedModels: new Set(),
+    };
+  }
+
+  // 记录日志中回报的模型 id；截断超长异常值，避免异常日志行导致集合无限增长。
+  noteObserved(scan: Scan, name: unknown): void {
+    const v = TextTallyRules.of().str(name).trim();
+    if (!v || v.length > 128) return;
+    scan.observedModels.add(v);
   }
 
   // 解析一行 stream-json：先用子串筛掉无关行，再解析含用量、上下文数值或消息正文的行。
@@ -147,6 +170,8 @@ export class LogScanModel {
       line.includes("/contextUsed") ||
       line.includes('"type":"assistant"') ||
       line.includes('"type":"user"') ||
+      // system/init 行不含 usage 与时间戳，但其顶层 model 是宿主对本次会话模型的最早回报。
+      line.includes('"type":"system"') ||
       line.includes('"__timestamp"')
     );
   }
@@ -163,7 +188,11 @@ export class LogScanModel {
     if (model) {
       scan.assist.model = model;
       if (model !== FAST_MODEL_ALIAS && !scan.assist.concreteModel) scan.assist.concreteModel = model;
+      LogScanModel.of().noteObserved(scan, model);
     }
+    // 部分宿主将计费阶段的实际模型放在 `_meta.turnUsage.stage.model`，其拼写可能与 message.model 不同。
+    const stageModel = ModelUsageRules.of().stageModelOf(o._meta);
+    if (stageModel) LogScanModel.of().noteObserved(scan, stageModel);
     const used = ModelUsageRules.of().contextUsedOf(o._meta);
     if (used !== null && ts >= scan.assist.contextAt) {
       scan.assist.contextUsed = used;
@@ -189,7 +218,9 @@ export class LogScanModel {
     const u = o.usage;
     const uu = u && typeof u === "object" ? (u as Record<string, unknown>) : {};
     const models = ModelUsageRules.of().modelsOf(o.modelUsage);
+    // 仅将主模型键作为身份证据；modelUsage 的其余键可能属于辅助模型，全部收集会造成误判。
     const model = Object.keys(models)[0] ?? scan.assist.model;
+    LogScanModel.of().noteObserved(scan, model);
     // R2：出现 result 行时以其为唯一依据。
     scan.result = {
       input: TextTallyRules.of().num(uu.input_tokens) ?? 0,
@@ -223,6 +254,13 @@ export class LogScanModel {
     if (ts) scan.lastTs = ts;
 
     const type = TextTallyRules.of().str(o.type);
+    if (type === "system") {
+      // 仅取 init 行的顶层 model（会话实际模型的最早回报）；其余 system 子类型不参与用量解析。
+      if (TextTallyRules.of().str(o.subtype) === "init") {
+        LogScanModel.of().noteObserved(scan, o.model);
+      }
+      return;
+    }
     if (type === "assistant") {
       LogScanModel.of().consumeAssistantLine(scan, o, ts);
       return;

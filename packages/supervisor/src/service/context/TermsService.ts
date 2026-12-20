@@ -46,6 +46,7 @@ export const EVENT_ZH: Readonly<Record<string, string>> = Object.freeze({
   dispatch_failure_diagnosed: "失败原因",
   dispatch_cascade_diagnosed: "级联失败原因",
   model_fallback: "模型回退",
+  dispatch_model_blocked: "模型调度失败",
   supervisor_cmd: "指令答复",
   supervisor_followup: "待你决定",
   supervisor_recover: "补救",

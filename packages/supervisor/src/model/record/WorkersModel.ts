@@ -112,6 +112,11 @@ export interface WorkerRecord {
   session: string;
   dispatch: string;
   shard?: string;
+  /**
+   * 启动时通过 `--model` 传给宿主的模型 id，由启动服务落盘；旧记录可能缺少该字段。
+   * 仅用于与日志回报的实际模型核对一致性，不参与调度传参。
+   */
+  model?: string;
   started_at: string;
   heartbeat_at: string;
   heartbeat_ts: number;

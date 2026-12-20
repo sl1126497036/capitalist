@@ -262,6 +262,8 @@ export class ViewsService {
       case "dispatch_failed":
       // 登录态不可用时需用户在宿主重新登录，不处理将无法派单，按最高级提示。
       case "dispatch_auth_blocked":
+      // 宿主将请求模型解析为另一身份（如免费别名被解析为付费模型）时，需要用户更换模型；重试同一模型结果相同。
+      case "dispatch_model_blocked":
       case "hook_error":
         return "P0";
       case "supervisor_advance":

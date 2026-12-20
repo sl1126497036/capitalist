@@ -24,8 +24,9 @@ import {ProcessStore} from "../../../domain/worker/ProcessStore";
 
 
 import {ModelPolicyService} from "../../judge/ModelPolicyService";
+import {MODEL_SCHEDULE_FAILED_TEXT} from "../../../model/rules/ModelIdentityRules";
 import {SessionLaneService} from "../../judge/SessionLaneService";
-import {UsageService} from "../../usage/UsageService";
+import {UsageService, type UsageFigures} from "../../usage/UsageService";
 import {StuckService, LIMITS as STUCK_LIMITS, StuckEvidence} from "../../worker/StuckService";
 
 
@@ -54,6 +55,12 @@ const moduleState = {
    * `seen` 记上次处理的字节数，日志增长是重算的唯一信号。
    */
   laneUsageSeen: new Map<string, number>(),
+  /**
+   * 已处置过跨身份模型替换的工作进程集合，键为 `${root}::${workerId}`。
+   * 运行中刷新与收尾核对均会触发本逻辑，同一进程只中止并判定失败一次；监工重启后，
+   * 允许在收尾阶段补做一次处置。
+   */
+  modelResolvedSeen: new Set<string>(),
 };
 
 
@@ -364,6 +371,8 @@ export class ReapService {
       moduleState.laneUsageSeen.set(w.id, size);
       try {
         const u = UsageService.of().workerUsage(w, dispatches);
+        // 模型一致性核对不依赖上下文用量，须在 context_used 判空之前执行，避免缺少占用数据时遗漏替换处置。
+        ReapService.of().handleModelResolution(root, w, u);
         if (u.context_used === null) continue;
         SessionLaneService.of().recordLaneUsage(root, lane, {
           context_used: u.context_used,
@@ -408,6 +417,56 @@ export class ReapService {
     }
   }
 
+  /**
+   * 核对请求模型与宿主实际回报模型是否为同一身份，并决定处置方式。
+   *
+   * 拼写变体（如 `hy4-flash-free` 与 `hy4flash-free`）已在用量层归一，本方法不处理；
+   * 仅跨身份替换（如免费别名被静默解析为付费模型）才中止该派单：进程仍存活时先终止，
+   * 避免继续按非预期模型产生消耗，随后将派单置为失败并写入 `give_up`，不进入重试裁决。
+   * 运行中刷新与进程收尾各调用一次，按 root 与进程 id 的组合键去重。
+   */
+  private handleModelResolution(root: string, w: WorkerRecord, prefetched?: UsageFigures): void {
+    try {
+      const u = prefetched ?? UsageService.of().workerUsageRow(w, [], root);
+      if (u.model_resolution !== "substituted") return;
+      const key = `${root}::${w.id}`;
+      if (moduleState.modelResolvedSeen.has(key)) return;
+      moduleState.modelResolvedSeen.add(key);
+
+      // 收尾路径可能已将进程记录写为终态：重新读盘，仅当进程仍处于运行态时终止并改写为失败状态，避免覆盖退出码。
+      const fresh = WorkersModel.of().loadWorker(root, w.id) ?? w;
+      if (fresh.status === WORKER_STATUS.running || fresh.status === WORKER_STATUS.starting) {
+        ReapService.of().killJudgedWorker(root, fresh, true, ActionLogService.of().detail);
+        WorkersModel.of().saveWorker(root, {
+          ...fresh,
+          status: WORKER_STATUS.failed,
+          stop_reason: MODEL_SCHEDULE_FAILED_TEXT,
+        });
+      }
+
+      const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === w.dispatch);
+      const active = !!d && (d.status === DISPATCH_STATUS.claimed || d.status === DISPATCH_STATUS.open);
+      if (active && d) {
+        FailureCascadeService.of().failDispatchModelBlocked(
+          root,
+          d,
+          {
+            worker: w.id,
+            requested: u.model_requested,
+            actual: u.model_observed || u.model,
+            detail: u.model_notice,
+          },
+          ActionLogService.of().detail,
+        );
+      } else {
+        // 派单已结束或找不到对应派单时不再改写终态；用量行仍保留 substituted 结论，动作日志记录本次核对结果。
+        ActionLogService.of().detail(`[监工] 工作进程 ${w.id} 模型核对未通过，${u.model_notice}`);
+      }
+    } catch {
+      // 模型核对逻辑自身抛出异常时，不影响收割与回收主流程。
+    }
+  }
+
   // 结束进程并落终态：先结束进程并确认退出，再写记录，最后核对模型与记事件。
   private finishDeadWorker(root: string, w: WorkerRecord, gone: boolean): void {
     ReapService.of().killJudgedWorker(root, w, !gone, ActionLogService.of().detail);
@@ -416,6 +475,7 @@ export class ReapService {
     WorkersModel.of().saveWorker(root, {...w, status, exit_code: gone ? 0 : undefined});
     LedgerModel.of().recordEvent(root, "worker_gone", {worker: w.id, dispatch: w.dispatch, pid: w.pid, stale: !gone});
     ReapService.of().checkDeniedModels(root, w);
+    ReapService.of().handleModelResolution(root, w);
     ActionLogService.of().detail(`[监工] 工作进程 ${w.id} ${gone ? "已退出" : "心跳超时"}，回收`);
   }
 

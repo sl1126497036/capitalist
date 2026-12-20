@@ -5,6 +5,7 @@
  */
 
 import {ModelUsageRules} from "../../model/rules/ModelUsageRules";
+import {ModelIdentityRules, type ModelIdentity, type ModelResolution} from "../../model/rules/ModelIdentityRules";
 import {TextTallyRules} from "../../model/rules/TextTallyRules";
 import {Limits} from "../../model/guard/Limits";
 import {WORKER_STATUS, WorkersModel, WorkerRecord} from "../../model/record/WorkersModel";
@@ -66,10 +67,18 @@ export interface UsageFigures {
   duration_ms: number | null;
   // 会话轮数（`result.num_turns`）
   num_turns: number | null;
-  // 完整模型 id，例如 `deepseek-v4.1-flash`
+  // 完整模型 id，例如 `deepseek-v4.1-flash`；拼写变体归一到请求 id，跨身份替换时取实际回报 id
   model: string;
   // 模型版本段（id 去除厂商前缀），例如 `v4.1-flash`；CLI 仅提供 id，无单独构建号
   model_version: string;
+  // 请求传入宿主的模型 id（工作进程记录的 model；排队行取派单固化的模型），缺失时为空串
+  model_requested: string;
+  // 宿主日志回报的实际模型名（归一前最后一个有效值），无回报时为空串
+  model_observed: string;
+  // 请求模型与实际模型的一致性状态：matched 一致、spelling_variant 拼写变体、substituted 跨身份替换、unknown 无法判定
+  model_resolution: ModelResolution;
+  // 跨身份替换时供看板消息与事件使用的说明文案；其余状态为空串
+  model_notice: string;
   // 开始时刻（工作进程记录的 `started_at`）
   started_at: string;
   // 结束时刻（result 时间戳 > 最后一条带时间戳的行 > 派单结束时刻）
@@ -176,6 +185,10 @@ export class UsageService {
       num_turns: null,
       model,
       model_version: ModelUsageRules.of().modelVersion(model),
+      model_requested: "",
+      model_observed: "",
+      model_resolution: "unknown",
+      model_notice: "",
       started_at: startedAt,
       ended_at: endedAt,
       replied_at: "",
@@ -188,7 +201,40 @@ export class UsageService {
 
   // 排队中的派单尚无数值，字段均为 null。
   noUsage(startedAt = "", model = ""): UsageFigures {
-    return UsageService.of().emptyFigures(startedAt, "", model, NO_USAGE_REASON);
+    const figs = UsageService.of().emptyFigures(startedAt, "", model, NO_USAGE_REASON);
+    // 排队行的 model 取自派单固化值：此时尚无日志回报，请求模型与展示模型均先取该值，resolution 保持 unknown。
+    figs.model_requested = model;
+    return figs;
+  }
+
+  // 将身份结论写入用量行：身份对象使用短字段名，用量行使用 model_ 前缀，统一在此映射，避免遗漏字段。
+  private applyIdentity(figs: UsageFigures, identity: ModelIdentity): void {
+    figs.model = identity.model;
+    figs.model_requested = identity.requested;
+    figs.model_observed = identity.observed;
+    figs.model_resolution = identity.resolution;
+    figs.model_notice = identity.notice;
+  }
+
+  // 核对请求模型与日志回报的实际模型身份；展示名归一规则统一收敛在 ModelIdentityRules。
+  private modelIdentityOf(
+    w: WorkerRecord,
+    res: { model: string } | null,
+    assist: AssistAcc | undefined,
+    scan: Scan | null,
+  ): ModelIdentity {
+    let observed = UsageService.of().displayModelOf(res, assist);
+    const allObserved = scan ? [...scan.observedModels] : [];
+    // 进程刚启动且仅有 system 类型的 init 行时，尚不存在 assistant 或 result 主模型；
+    // 取最早的主链路回报作为回退值，使静默别名替换能在首次生成前被发现并中止。
+    if (!observed && allObserved.length) observed = allObserved[allObserved.length - 1] ?? "";
+    return ModelIdentityRules.of().resolve({
+      requested: TextTallyRules.of().str(w.model ?? ""),
+      observed,
+      allObserved,
+      // fast-model 是监工自有的路由别名；使用别名后由宿主路由到具体模型属于设计内行为，不视为替换。
+      routedAliases: [FAST_MODEL_ALIAS],
+    });
   }
 
   private atSec(s: string): number {
@@ -263,13 +309,17 @@ export class UsageService {
     const startedAt = TextTallyRules.of().str(w.started_at);
     const res = scan?.result ?? null;
     const assist = scan?.assist;
-    const model = UsageService.of().displayModelOf(res, assist);
+    const identity = UsageService.of().modelIdentityOf(w, res, assist, scan);
+    const model = identity.model;
     const endedAt = res?.at || scan?.lastTs || doneAt || "";
     // 最后一轮模型回复：优先取整轮收尾的 result 行；缺少 result 时，取最后一条带占用信息的 assistant 行。
     const repliedAt = res?.at || assist?.contextAt || "";
     const {credit, unit: creditUnitStr} = UsageService.of().creditOf(root, w.id);
     if (UsageService.of().hasNoUsage(res, assist)) {
-      return UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr, repliedAt);
+      const figs = UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr, repliedAt);
+      // 未上报仅表示没有 token 用量数值；只要日志中存在模型回报，身份核对结论仍须输出到看板。
+      UsageService.of().applyIdentity(figs, identity);
+      return figs;
     }
 
     const input = res ? res.input : (assist?.input ?? 0);
@@ -299,8 +349,12 @@ export class UsageService {
       context_window: ctx.window,
       duration_ms: UsageService.of().durationFrom(startedAt, endedAt, res?.durationMs ?? null),
       num_turns: res?.numTurns ?? assist?.turns ?? null,
-      model,
-      model_version: ModelUsageRules.of().modelVersion(model),
+      model: identity.model,
+      model_requested: identity.requested,
+      model_observed: identity.observed,
+      model_resolution: identity.resolution,
+      model_notice: identity.notice,
+      model_version: ModelUsageRules.of().modelVersion(identity.model),
       started_at: startedAt,
       ended_at: endedAt,
       replied_at: repliedAt,
@@ -368,6 +422,12 @@ export class UsageService {
     const source = UsageService.of().combinedSourceOf(reported);
     const models = UsageService.of().mergeModelUsage(rows);
     const model = UsageService.of().dominant(rows.map((r) => r.model));
+    // 汇总行的请求模型与回报模型各取出现次数最多的值；一致性取最弱档位：任一行为跨身份替换即标记为替换，其次为拼写变体。
+    const modelRequested = UsageService.of().dominant(rows.map((r) => r.model_requested));
+    const modelObserved = UsageService.of().dominant(rows.map((r) => r.model_observed));
+    const modelResolution = UsageService.of().combineResolution(rows.map((r) => r.model_resolution));
+    const modelNotice =
+      rows.find((r) => r.model_resolution === "substituted" && r.model_notice)?.model_notice ?? "";
     const starts = rows.map((r) => r.started_at).filter(Boolean).sort();
     const ends = rows.map((r) => r.ended_at).filter(Boolean).sort();
     // 合并多行时，最后一次模型回复取最晚的一次。
@@ -405,6 +465,10 @@ export class UsageService {
       num_turns: UsageService.of().sumOrNull(rows.map((r) => r.num_turns)),
       model,
       model_version: ModelUsageRules.of().modelVersion(model),
+      model_requested: modelRequested,
+      model_observed: modelObserved,
+      model_resolution: modelResolution,
+      model_notice: modelNotice,
       started_at: starts[0] ?? "",
       ended_at: ends[ends.length - 1] ?? "",
       replied_at: replied,
@@ -413,6 +477,14 @@ export class UsageService {
       unavailable_reason: reported.length > 0 ? "" : NO_USAGE_REASON,
       models,
     };
+  }
+
+  // 汇总行的模型一致性：跨身份替换最严重，其次为拼写变体；存在一致行即记为 matched，全部未知时才记为 unknown。
+  private combineResolution(list: readonly ModelResolution[]): ModelResolution {
+    if (list.includes("substituted")) return "substituted";
+    if (list.includes("spelling_variant")) return "spelling_variant";
+    if (list.includes("matched")) return "matched";
+    return "unknown";
   }
 
   // 汇总行的判定规则：均无数值记 none；均同源取样例源，混合记 mixed。

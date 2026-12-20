@@ -18,6 +18,7 @@ import {DispatchReadsModel, Dispatch} from "../../../model/record/DispatchReadsM
 import {WorkersModel, WORKER_STATUS} from "../../../model/record/WorkersModel";
 import {DispatchWriteModel} from "../../../model/dispatch/DispatchWriteModel";
 import {AUTH_REQUIRED_TEXT, QUOTA_EXHAUSTED_TEXT, FaultService} from "../../channel/FaultService";
+import {MODEL_SCHEDULE_FAILED_TEXT} from "../../../model/rules/ModelIdentityRules";
 import {MemoryService} from "../../context/MemoryService";
 import {MemoryModel} from "../../../model/record/MemoryModel";
 import {BrainService, type BrainAsk} from "../../judge/BrainService";
@@ -231,6 +232,42 @@ export class FailureCascadeService {
     });
     // 输出通过调用方提供的通道：监工日志与测试收集器只在这一处接入。
     out(`[监工] 派单 ${d.id} 判定失败：${AUTH_REQUIRED_TEXT}，不重派`);
+    return true;
+  }
+
+  /**
+   * 宿主将请求模型解析为另一身份（典型场景：免费别名被静默解析为付费旗舰）时的确定性失败处理。
+   *
+   * 与登录态阻断同理：重试同一请求模型仍会得到相同的解析结果，进入重试裁决只会重复消耗，
+   * 因此直接写入 `give_up`，等待用户更换模型。与登录态阻断的区别在于不将通道标记为不可用：
+   * 问题仅来自当前所选模型，更换模型后同一通道仍可继续派单。请求值与实际值随事件落盘，
+   * 供看板消息与排障使用。
+   */
+  failDispatchModelBlocked(
+    root: string,
+    d: Dispatch,
+    info: {worker?: string; requested: string; actual: string; detail?: string},
+    out: (s: string) => void,
+  ): boolean {
+    const note = MODEL_SCHEDULE_FAILED_TEXT;
+    const ok = DispatchWriteModel.of().settle(root, d.id, DISPATCH_STATUS.failed, {note});
+    if (!ok) return false;
+    DispatchPatchModel.of().patchDispatch(root, d.id, {
+      retry_verdict: "give_up",
+      retry_why: note,
+    } as Partial<Dispatch>);
+    LedgerModel.of().recordEvent(root, "dispatch_model_blocked", {
+      dispatch: d.id,
+      shard: d.shard ?? "",
+      worker: info.worker ?? "",
+      reason: note,
+      requested: info.requested,
+      actual: info.actual,
+      ...(info.detail ? {detail: String(info.detail).slice(0, 300)} : {}),
+    });
+    out(
+      `[监工] 派单 ${d.id} 判定失败：${note}（请求模型 ${info.requested || "未知"}，实际模型 ${info.actual || "未知"}），不重派`,
+    );
     return true;
   }
 
