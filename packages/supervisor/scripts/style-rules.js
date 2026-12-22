@@ -86,7 +86,8 @@ function scanSource(srcDir, pkgDir) {
   const staticsByUtilClass = new Map();
 
   for (const file of walk(srcDir)) {
-    const rel = relative(pkgDir, file).split("/").join("/");
+    // Windows 下 relative 返回反斜杠，统一成正斜杠以匹配基线键；POSIX 上替换为空操作。
+    const rel = relative(pkgDir, file).replace(/\\/g, "/");
     const text = readFileSync(file, "utf8");
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const lineOf = (n) => sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;

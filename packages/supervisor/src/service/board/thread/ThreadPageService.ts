@@ -95,6 +95,7 @@ export class ThreadPageService {
     const noOfDispatch = ThreadsService.of().markSettledAndBuckets(ctx, all);
     ThreadsService.of().attachParentAndStuck(ctx, all, noOfDispatch);
     ThreadPageService.of().attachAskHoldState(root, ctx, all);
+    ThreadPageService.of().attachJudgeProgress(root, all);
     ThreadsService.of().sortThreadRows(all);
 
     const totals = ThreadsService.of().threadTotals(all);
@@ -120,6 +121,36 @@ export class ThreadPageService {
       thread.slot_held = dispatch?.slot_held === true && Boolean(dispatch.paused_at);
       const askState = askStates.get(String(thread.dispatch ?? ""));
       if (askState) thread.ask_state = askState;
+    }
+  }
+
+  /**
+   * 回填监工判定进度。
+   *
+   * 判定模型长时间执行只读核查时，派单仍停在 reported/review，工作进程也可能已退出，
+   * 只看状态码会显示静态“待裁决”甚至“进程已退出”。这里把 runtime 中的实时过程按派单挂上，
+   * 前端在有进度时显示跳动的过程气泡；判定结束条目删除后自然回落到状态词。
+   */
+  private attachJudgeProgress(root: string, threads: ThreadSummary[]): void {
+    const items = ActivityService.of().judgeProgressOf(root);
+    if (items.length === 0) return;
+    const byDispatch = new Map<string, (typeof items)[number]>();
+    for (const it of items) {
+      if (!it.dispatch) continue;
+      const prev = byDispatch.get(it.dispatch);
+      if (!prev || String(it.updated_at) > String(prev.updated_at)) byDispatch.set(it.dispatch, it);
+    }
+    for (const thread of threads) {
+      // 已结案行不再挂过程气泡；judging/retry/failed 等未结案状态正是需要展示判定过程的场景，不能跳过。
+      if (thread.settled) continue;
+      const hit = byDispatch.get(String(thread.dispatch ?? ""));
+      if (!hit) continue;
+      thread.judge = {
+        label: hit.label,
+        ...(hit.detail ? {detail: hit.detail} : {}),
+        ...(hit.lane ? {lane: hit.lane} : {}),
+        at: hit.updated_at,
+      };
     }
   }
 

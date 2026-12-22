@@ -18,6 +18,7 @@ import {
 } from "../../model/guard/GuardRequestsModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import type {ActionKind, ScriptHit, ScriptVerdict} from "../../kernel/Types";
+import {SearchScopeRules, type SearchScopeHit} from "../../model/rules/SearchScopeRules";
 import type {HookDecision, HookFacet, UnifiedEvent} from "./ContractGateway";
 
 
@@ -95,7 +96,14 @@ export class GuardGateGateway {
    */
   private enqueue(
     base: GuardBase,
-    args: { kind: GuardKind; action: ActionKind; tool: string; command: string; paths: string[] },
+    args: {
+      kind: GuardKind;
+      action: ActionKind;
+      tool: string;
+      command: string;
+      paths: string[];
+      directUser?: boolean;
+    },
   ): { id: string; paths: string[] } {
     const fp = GuardLedgerModel.of().fingerprintOf(args.kind, args.action, args.paths);
     const open = GuardRequestsModel.of().findOpenByFingerprint(base.root, fp);
@@ -112,6 +120,7 @@ export class GuardGateGateway {
       paths: args.paths,
       worker: process.env.CAPITALIST_WORKER_ID ?? "",
       dispatch: process.env.CAPITALIST_DISPATCH_ID ?? "",
+      ...(args.directUser ? {directUser: true} : {}),
     });
     this.note(base.root, base.event, {request: id, kind: args.kind, paths: args.paths.join(" ")}, "guard_request");
     return {id, paths: args.paths};
@@ -166,6 +175,159 @@ export class GuardGateGateway {
     const cmd = String(event.toolInput.command ?? event.toolInput.file_path ?? event.toolInput.path ?? "");
     const req = this.enqueue(base, {kind: GUARD_KIND.outside, action: act, tool, command: cmd, paths});
     return hook.deny(this.receipt(GUARD_KIND.outside, req.id, req.paths), event.point, event.sessionId);
+  }
+
+  /**
+   * 宿主内置 Glob/Grep 的搜索闸入口：识别结构化入参，命中即交由 {@link searchGate} 终裁；
+   * 未命中返回 null，由调用方继续单路径归属判定。
+   */
+  fileSearchGate(base: GuardBase): HookDecision | null {
+    const hit = SearchScopeRules.of().inspectFileTool(
+      base.event.tool,
+      (base.event.toolInput ?? {}) as Record<string, unknown>,
+      SearchScopeRules.of().contextOf(base.policy, base.root),
+    );
+    return hit ? this.searchGate(base, hit) : null;
+  }
+
+  /**
+   * shell 搜索兜底闸入口：识别命令文本中的超范围搜索，未命中返回 null。命中时返回搜索闸决策，
+   * 调用方仅在决策为拒绝时短路；批准后继续写锁等后续闸，避免复合命令绕过文件锁。
+   */
+  shellSearchGate(base: GuardBase, cmd: string): HookDecision | null {
+    const hit = SearchScopeRules.of().inspectShell(cmd, SearchScopeRules.of().contextOf(base.policy, base.root));
+    return hit ? this.searchGate(base, hit) : null;
+  }
+
+  /**
+   * 大范围搜索的申请出口。
+   *
+   * 搜索动作固定按只读绑定指纹：命令中的 `2>/dev/null` 等重定向可能被动作识别误判为写入，
+   * 若沿用识别结果，同一搜索命令的批准会因动作不同而无法复用。宿主内置 Glob/Grep 命中时
+   * 入队即带 `direct_user`，由监工跳过模型裁决直接升级到看板；shell 搜索沿用常规的理由补充与监工裁决流程。
+   */
+  searchGate(base: GuardBase, hit: SearchScopeHit): HookDecision {
+    const {hook, event} = base;
+    const paths = hit.roots;
+    const act: ActionKind = "read";
+
+    // 敏感路径不提供申请通道，与越界、删除闸同一口径。
+    const sens = LocalGuardRules.of().localCheck(base.policy, base.root, paths, act);
+    if (sens.decision === "deny") {
+      const why = sens.hits.map((h) => `${h.path}（${h.why}）`).join("；");
+      const v = base.violate({rule: "SEARCH-SCOPE", label: "搜索命中敏感区", evidence: why, decision: "BLOCK"});
+      return hook.deny(
+        `【搜索范围拦截】下列位置不允许搜索：${why}\n凭据与系统目录不提供申请通道。` +
+          GuardRequestsModel.of().escalation(v.nth),
+        event.point,
+        event.sessionId,
+      );
+    }
+
+    const approved = GuardRequestsModel.of().approvedFor(base.root, GUARD_KIND.search, act, paths);
+    if (approved) {
+      GuardLedgerModel.of().markGuardUsed(base.root, approved.id);
+      ReviewLedgerModel.of().recordReview(base.root, {
+        rule: "SEARCH-SCOPE",
+        label: hit.hostTool ? `宿主搜索批准（${hit.tool}）` : `全盘搜索批准（${hit.tool}）`,
+        why: approved.why || "已批准",
+        evidence: paths.join(" "),
+        session: event.sessionId,
+      });
+      return hook.passthrough();
+    }
+
+    if (base.offline) {
+      this.note(base.root, event, {
+        decision: "BLOCK",
+        reason: "supervisor_offline",
+        kind: "search",
+        paths: paths.join(" "),
+      });
+      return hook.deny(this.offlineNotice("大范围搜索", paths), event.point, event.sessionId);
+    }
+
+    const fp = GuardLedgerModel.of().fingerprintOf(GUARD_KIND.search, act, paths);
+    const activeDecision = this.activeSearchDecision(base, fp, hit);
+    if (activeDecision) return activeDecision;
+
+    // shell 命令保留原文；宿主结构化工具没有 command，用 evidence 保留真实入参，避免看板只剩合成的工具名与根。
+    const synthesized = hit.hostTool ? hit.evidence : [hit.tool, ...paths].join(" ");
+    const cmd = String(event.toolInput.command ?? synthesized);
+    const req = this.enqueue(base, {
+      kind: GUARD_KIND.search,
+      action: act,
+      tool: hit.tool || event.tool,
+      command: cmd,
+      paths,
+      directUser: hit.hostTool,
+    });
+    return hook.deny(this.searchReceipt(req.id, req.paths, hit), event.point, event.sessionId);
+  }
+
+  // 同指纹申请仍在途时复用裁决回执，避免重复入队：已升级用户的提示等待看板裁决，其余提示补理由或等待监工。
+  private activeSearchDecision(base: GuardBase, fp: string, hit: SearchScopeHit): HookDecision | null {
+    const active = GuardRequestsModel.of().findActiveByFingerprint(base.root, fp);
+    if (!active) return null;
+    if (active.status === GUARD_STATUS.escalated) {
+      return base.hook.deny(this.searchPendingUserNotice(active), base.event.point, base.event.sessionId);
+    }
+    return base.hook.deny(this.searchWaitingReceipt(active, hit), base.event.point, base.event.sessionId);
+  }
+
+  // 搜索申请的首次回执：区分宿主工具直裁与 shell 申请，并给出不依赖批准的替代写法。
+  private searchReceipt(id: string, paths: string[], hit: SearchScopeHit): string {
+    const target = paths.join("、");
+    const scopeNote = hit.unresolved
+      ? "起点含变量或位置参数，无法静态确认实际搜索范围。"
+      : hit.kind === "index"
+        ? "该工具检索全盘文件索引，本身没有目录范围。"
+        : `搜索起点：${target}。`;
+    if (hit.hostTool) {
+      return [
+        "【搜索范围受限】宿主内置工具从文件系统根、盘符根、用户主目录或无法静态确认的变量起点发起检索，本次调用不执行。",
+        `工具：${hit.tool}；${scopeNote}`,
+        `已直接发起用户裁决，申请 ${id}，请等待用户在看板授权。`,
+        "请将 path 参数限定在任务根目录或其子目录后重试；未获批准前不要重复发起同一调用。",
+      ].join("\n");
+    }
+    const advice =
+      hit.kind === "index"
+        ? "先改用任务根内的 find、rg 等定向搜索；确需使用全盘索引时再补充理由申请。"
+        : "先改用任务根内的定向写法：起点使用 .、./子目录或任务根的绝对路径；定位可执行文件或全局安装位置时，优先使用 where.exe <命令>、npm root -g 等定向查询，不要从根目录递归。";
+    return [
+      "【搜索范围受限】该命令从文件系统根、盘符根、用户主目录或无法静态确认的变量起点递归搜索，会遍历整盘或整个主目录，可能长时间阻塞工作进程，本次不予执行。",
+      `工具：${hit.tool}；${scopeNote}`,
+      `已登记申请 ${id}。${advice}`,
+      `确需搜索该范围时补充理由：capitalist justify "${paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${id}，由监工裁决；批准只对本次有效，未批准前不要重复执行。`,
+    ].join("\n");
+  }
+
+  // 同指纹申请仍在 open 状态时的回执：避免重复入队，并提示下一步动作。
+  private searchWaitingReceipt(rec: GuardRequest, hit: SearchScopeHit): string {
+    const direct = rec.directUser || hit.hostTool;
+    const lines = [
+      `【搜索申请待裁决】申请 ${rec.id} 已登记，目标：${rec.paths.join("、")}，本次调用仍不执行。`,
+    ];
+    if (direct) {
+      lines.push("该申请将直接转用户裁决，请等待看板授权，不要重复发起同一调用。");
+    } else if (!rec.reason.trim()) {
+      lines.push(
+        `尚未补充理由：capitalist justify "${rec.paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${rec.id}。`,
+      );
+    } else {
+      lines.push("理由已提交，等待监工裁决；裁决前不要重复执行同一命令。");
+    }
+    lines.push("也可改为任务根目录内的定向搜索，再重新发起。");
+    return lines.join("\n");
+  }
+
+  // 已升级用户裁决后的回执。
+  private searchPendingUserNotice(rec: GuardRequest): string {
+    return [
+      `【搜索申请已转用户裁决】申请 ${rec.id} 的目标：${rec.paths.join("、")}。`,
+      "等待用户在看板裁决，期间不要重复执行同一调用；也可改为任务根目录内的定向搜索后重新发起。",
+    ].join("\n");
   }
 
   /**

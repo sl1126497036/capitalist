@@ -57,6 +57,12 @@
       "*.pfx"
     ]
   },
+  "search_guard": {
+    "_note": "大范围搜索管控。shell 中从文件系统根、盘符根、用户主目录或不可静态确认的变量起点发起的递归搜索，以及 locate、mdfind 等全盘索引工具，先拦截并转入 guard 申请流程，由监工裁决；宿主内置 Glob/Grep 触发时不经过监工模型，直接转用户在看板裁决。allow_roots 缺省回退 local_guard.allow_roots，已允许读写的根目录默认一并允许搜索；block_home 决定是否对用户主目录根采用同等管控。敏感路径（~/.ssh、系统目录等）由 local_guard 兜底硬拒，不提供申请通道。",
+    "enabled": true,
+    "block_home": true,
+    "allow_roots": []
+  },
   "script_guard": {
     "_note": "执行前读取即将执行的脚本正文：按规则表定位调用形状，再回溯到实参判定目标。目标可解析时直接判定：落在任务根内或免判目录时放行，越界直接拒绝；目标不可解析时进入审核，由监工按载荷裁决；监工不在线一律拒绝，不做暂缓。规则按调用形状定位，只有 pattern 没有 names 的规则不生效；pattern 命中即拒绝，soft_pattern 命中进入审核。正文本身即为命令的脚本（按命令头、扩展名或 shebang 识别）与实参里的命令共用同一套删除判据。关闭本项不影响命令红线。",
     "enabled": true,

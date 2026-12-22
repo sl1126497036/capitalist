@@ -1,11 +1,11 @@
 /**
  * 看板的中/英文案层：中文原文作键，EN 表只写译文，缺译时回流中文原文。
- * 本模块只做「给定语言取文案」，当前语言以 `lang` ref 承载；初始语言从哪来、选择存到哪、`<html lang>` 在 platform/lang.js。
+ * 本模块只做“给定语言取文案”，当前语言以 `lang` ref 承载；初始语言从哪来、选择存到哪、`<html lang>` 在 platform/lang.js。
  * 数据不翻译：派单标题与正文、监工复盘文字、模型与进程名；单位按界面语言替换，token 保留原词。
  */
 import {ref} from "vue";
 
-// 归一：`en` 为英文，其余为中文；空串表示「没有明确值」，由调用方决定回落。
+// 归一：`en` 为英文，其余为中文；空串表示“没有明确值”，由调用方决定回落。
 export function normalizeLang(v, fallback = "zh") {
   const s = String(v ?? "").trim().toLowerCase();
   if (s === "en") return "en";
@@ -362,8 +362,6 @@ const EN = {
   "暂无监工记录，发送指令创建新的任务单":
     "No supervisor records yet. Send a command to create a new dispatch.",
   "当前时间窗内暂无监工消息": "No supervisor messages in the current time window",
-  "更早的记录已折叠，可点击顶部按钮展开":
-    "Earlier messages are collapsed. Use the button at the top to expand them.",
   "未完成：{list}": "Unfinished: {list}",
   "未开始": "not started",
   "未记录": "not recorded",
@@ -438,7 +436,6 @@ const EN = {
   "对话模型": "Chat model",
   "展开": "Expand",
   "展开更早的记录": "Load history",
-  "收起旧记录": "Collapse earlier messages",
   "任务树看板": "Task tree",
   "工作进程面板": "Worker panel",
   "工具调用": "Tool calls",
@@ -925,6 +922,16 @@ const EN = {
     "The worker asks to run one operation outside its scope",
   "未记录路径": "path not recorded",
   "工作进程未补充理由": "the worker gave no reason",
+  "大范围搜索": "Broad search",
+  "脚本审核": "Script review",
+  "工作进程请求发起一次大范围搜索":
+    "The worker asks to run a broad filesystem search",
+  "工作进程请求执行一段待审核脚本":
+    "The worker asks to run a script pending review",
+  "工作进程请求执行一次删除操作":
+    "The worker asks to perform a deletion",
+  "宿主内置搜索工具触发，无需工作进程补充理由":
+    "Triggered by the host's built-in search tool; no worker reason is required",
   "监工说明": "Supervisor note",
   "批准只对这一次操作有效；拒绝需写明理由，裁决会写回该申请。":
     "Approval covers this operation only; a denial needs a reason, and the verdict is written back to the request.",
@@ -983,7 +990,7 @@ const EN = {
 };
 
 /**
- * 当前语言：zh / en。初值固定中文，启动时由 platform/lang.js 按「显式选择 -> 系统语言 -> 中文」写入，
+ * 当前语言：zh / en。初值固定中文，启动时由 platform/lang.js 按“显式选择 → 系统语言 → 中文”写入，
  * 组件只读该 ref，不各自判定。
  */
 export const lang = ref("zh");

@@ -62,6 +62,18 @@ export function stateRowBase(ctx) {
    * 状态条此时应显示过程文案（正在续接会话、正在生成回复），否则会一直停在“已完成”。
    */
   if (!supervisor && thread) {
+    // 监工正在判定该派单（申报裁决 / 重试判定等）：实时过程优先于静态结局词“待裁决”，
+    // 有进度时显示跳动的过程气泡；判定结束 thread.judge 消失，自然回到下面的结局行。
+    const judge = thread.judge || null;
+    if (judge && judge.label) {
+      return {
+        text: judge.detail ? `${judge.label}：${judge.detail}` : judge.label,
+        bad: false,
+        warn: false,
+        run: true,
+        dots: true,
+      };
+    }
     const end = endOf(thread);
     const replying = talkBusy.has(sel) || typing;
     if (end.kind && !replying) {
@@ -97,6 +109,10 @@ export function stateRowBase(ctx) {
      * 指示气泡报监工正在做的事：一个动作一个词（正在分析 / 正在派单 / 正在回复 …），
      * 只有空闲（idle）才回落到“监管中”，且要求仍有未完成任务——任务全部结束时状态条不占位。
      */
+    // 判定通道的实时细节优先级最高：即使活动类别暂时推断为 idle，只要判定仍在进行就展示过程。
+    if (act?.detail) {
+      return {text: String(act.detail), bad: false, warn: false, run: true, dots: true};
+    }
     if (kind && kind !== "idle") {
       return {text: supervisorActivityText(act), bad: false, warn: false, run: true, dots: true};
     }
@@ -138,17 +154,17 @@ export function stateRowBase(ctx) {
 }
 
 // “思考中 <后缀>”只保留“思考中”标签，后缀整段移除；进行态由动态点表达，文案不带省略号。
-export function stateRow(base, actText = "", thinkWord = "思考中") {
+export function stateRow(base, actText = "", thinkWord = "思考中", actDots = false) {
   /*
    * 介入状态词优先于一切，包括基行为空的情况：排队与已停的派单原本没有状态条，
    * 介入期间若不补显一行，用户便无从得知介入是否已接手。
    */
-  if (actText && !base) return {text: actText, bad: false, warn: false, run: true, dots: false};
+  if (actText && !base) return {text: actText, bad: false, warn: false, run: true, dots: actDots};
   if (!base) return base;
   const prefix = thinkWord;
   let row = base;
   if (String(base.text || "").startsWith(prefix)) row = {...base, tag: prefix, text: ""};
   // 介入期间只显示状态词本身，作为正常状态词放在 .ltxt，不套弱化标签、不显示后缀。
-  if (actText) return {...row, tag: "", text: actText, bad: false, warn: false, run: true, dots: false};
+  if (actText) return {...row, tag: "", text: actText, bad: false, warn: false, run: true, dots: actDots};
   return row;
 }

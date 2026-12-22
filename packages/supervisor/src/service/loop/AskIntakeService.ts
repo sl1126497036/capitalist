@@ -84,6 +84,7 @@ export class AskIntakeService {
         },
       ],
       session: "capitalist-brain-ask",
+      dispatchId: d.id,
       timeoutMs: DECIDE_TIMEOUT_MS,
     });
 

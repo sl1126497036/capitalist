@@ -1,5 +1,5 @@
 /**
- * 模型身份归一：比对请求传入宿主的模型 id 与宿主日志回报的实际模型 id。
+ * 模型身份归一：比对请求指定的模型 ID 与宿主日志回报的实际模型 ID。
  *
  * 宿主在不同位置输出的模型拼写可能不一致：启动参数与 `result.modelUsage` 键沿用请求拼写，
  * `assistant.message.model` 与 `turnUsage.stage.model` 采用运行时拼写（例如 `hy4flash-free`
@@ -22,7 +22,7 @@ export const MODEL_SCHEDULE_FAILED_TEXT = "所选模型调度失败，请检查�
 export interface ModelIdentity {
   // 看板展示与上下文窗口取数使用的模型名，已归一
   model: string;
-  // 请求模型 id，来自 `--model` 或派单固化模型；旧工作进程记录可能缺少该字段
+  // 请求模型 ID，来自 `--model` 或派单固化模型；旧工作进程记录可能缺少该字段
   requested: string;
   // 宿主回报的实际展示名（归一前最后一个有效值），未回报时为空串
   observed: string;

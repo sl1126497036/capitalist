@@ -84,15 +84,18 @@ export class LoopQueriesService {
     );
   }
 
-  // 链上已有结果或仍在运行的集合：done / canceled 也算，用于判断这条链是否仍需补派（failed 已先被排除）。
+  /**
+   * 链上是否已有结果或仍在运行，用于判断这条链是否还能从旧失败单补派。
+   *
+   * 排队（open）、在途（claimed / reported / review）与已了结（done / canceled）都算“已被接住”：
+   * 只有 failed 是补派的触发源。reported 是已申报待裁决的在途单，漏掉它会在申报后、裁决前
+   * 把该链误判成无活单，进而从旧失败单重复派生。状态分类统一走 {@link DispatchStatusModel}，
+   * 不再在此另维护一份状态字面量集合，避免新增状态时再次漏改。
+   */
   chainHasOutcomeOrLive(x: Dispatch): boolean {
-    return (
-      x.status === DISPATCH_STATUS.open ||
-      x.status === DISPATCH_STATUS.claimed ||
-      x.status === DISPATCH_STATUS.review ||
-      x.status === DISPATCH_STATUS.done ||
-      x.status === DISPATCH_STATUS.canceled
-    );
+    const status = DispatchStatusModel.of().canonical(String(x.status ?? ""));
+    const states = DispatchStatusModel.of();
+    return states.isRunnable(status) || states.isInFlight(status) || states.isSettled(status);
   }
 
   /**

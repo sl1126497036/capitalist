@@ -144,7 +144,7 @@ export interface SupervisorStatusView {
   auto_gap_max_rounds: number;
   effort: string;
   paused: boolean;
-  activity: { kind: SupervisorActivityKind; action: SupervisorActivity | "" };
+  activity: { kind: SupervisorActivityKind; action: SupervisorActivity | ""; detail?: string };
 }
 
 
@@ -474,6 +474,15 @@ export class ViewsService {
     // 待执行指令说明监工正在将已作出的决定落成动作；只取动作名，文案在 `ActivityService` 里定。
     const pendingDirectives = DirectService.of().pendingSupervisorDirectives(root).map((d) => String(d.action ?? ""));
     const reload = ReloadContractService.of().reloadStatus(root);
+    // 判定通道的实时过程细节（可能关联某张派单，也可能是收尾复核等全局判定），挂到监工状态行。
+    const judge = ActivityService.of().currentJudge(root);
+    const activityDetail = judge ? (judge.detail ? `${judge.label}：${judge.detail}` : judge.label) : "";
+    const activity = ActivityService.of().supervisorActivityOf({
+      reloading: reload.active,
+      action: ActivityService.of().currentSupervisorAction(),
+      pendingDirectives,
+      hasPendingReceipt,
+    });
     return {
       inflight: ViewsService.of().inflightWorkersOf(root),
       tasks: taskStats,
@@ -498,12 +507,7 @@ export class ViewsService {
       effort: String(capitalist?.effort ?? "").trim(),
       // 排空式停止的标志不算暂停：监工正在退出，指标条不应给出“恢复调度”。
       paused: PauseModel.of().readPause(root) !== null && PauseModel.of().readPause(root)?.drain !== true,
-      activity: ActivityService.of().supervisorActivityOf({
-        reloading: reload.active,
-        action: ActivityService.of().currentSupervisorAction(),
-        pendingDirectives,
-        hasPendingReceipt,
-      }),
+      activity: activityDetail ? {...activity, detail: activityDetail} : activity,
     };
   }
 

@@ -112,13 +112,13 @@ test("buildGroundingBlock：标题可换，第五条固定；at 决定第 4 条�
   assert.ok(without.some((l) => l.includes("在本派单创建之后被修改过")));
 });
 
-test("buildBoundaryBlock：brief 路径按 id 取值，编号 1–6 连续", () => {
+test("buildBoundaryBlock：brief 路径按 id 取值，编号 1–7 连续", () => {
   const lines = BoundaryPromptService.of().buildBoundaryBlock("W-1");
   assert.ok(lines[0] === "【三、边界】");
   assert.ok(lines.some((l) => l.includes(".capitalist/workers/W-1/brief.md")));
   assert.deepEqual(
     lines.filter((l) => /^  \d\./.test(l)).map((l) => /^  (\d)\./.exec(l)[1]),
-    ["1", "2", "3", "4", "5", "6"],
+    ["1", "2", "3", "4", "5", "6", "7"],
   );
 });
 

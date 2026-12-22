@@ -49,6 +49,14 @@ export class GuardJudgeService {
     return (GuardJudgeService.instance ??= new GuardJudgeService());
   }
 
+  // 申请种类在裁决事实、用户问题与看板文案中的统一名称。
+  private kindLabel(rec: GuardRequest): string {
+    if (rec.kind === GUARD_KIND.delete) return "删除";
+    if (rec.kind === GUARD_KIND.script) return "脚本审核";
+    if (rec.kind === GUARD_KIND.search) return "大范围搜索";
+    return "任务根外访问";
+  }
+
   // 裁决所需的事实。路径仅写位置与存在性，不含文件内容。
   private factsOf(root: string, rec: GuardRequest): string[] {
     const rootNorm = LocalGuardRules.of().normLocal(root);
@@ -64,7 +72,7 @@ export class GuardJudgeService {
       .map((r) => `${r.paths.join("、")}：${r.status === GUARD_STATUS.allowed ? "批准" : "拒绝"}（${r.why || "未填写理由"}）`);
 
     return [
-      `操作类型：${rec.kind === GUARD_KIND.delete ? "删除" : "任务根外访问"}，动作 ${rec.action}，工具 ${rec.tool}`,
+      `操作类型：${GuardJudgeService.of().kindLabel(rec)}，动作 ${rec.action}，工具 ${rec.tool}`,
       `目标：${paths.join("；") || "（未记录）"}`,
       `命令：${rec.command || "（文件工具，无命令）"}`,
       `申请理由：${rec.reason || "（未补充）"}`,
@@ -72,13 +80,17 @@ export class GuardJudgeService {
       dispatch ? `派单目标：${String(dispatch.action ?? "").slice(0, 300)}` : "派单目标：无记录",
       dispatch ? `所属分片：${String(dispatch.shard ?? "").trim() || "（未分片）"}` : "",
       `同类申请最近结论：${sameKind.length > 0 ? sameKind.join("；") : "无"}`,
+      // 搜索类申请给出裁决倾向：整盘与主目录递归代价高，优先要求限定范围，避免监工模型随意放行。
+      ...(rec.kind === GUARD_KIND.search
+        ? ["裁决倾向：整盘、盘符根与用户主目录的递归搜索通常与具体派单目标无关，应优先要求把起点限定到任务根或已知安装目录；确有跨目录定位需要时，可批准一次只读搜索。"]
+        : []),
     ];
   }
 
   // 提示词。判断规则写在前面，输出格式与判定层其他调用一致。
   private buildPrompt(facts: string[]): string {
     return [
-      "你是 capitalist 的权限裁决者。一个工作进程请求在任务根外操作，或删除文件，需要你判断是否批准。",
+      "你是 capitalist 的权限裁决者。一个工作进程请求在任务根外操作、删除文件或发起大范围搜索，需要你判断是否批准。",
       "",
       "【事实】",
       ...facts.map((f) => `- ${f}`),
@@ -88,7 +100,8 @@ export class GuardJudgeService {
       "2. 影响是否可逆。删除、覆盖、写入系统目录等不可逆操作从严。",
       "3. 是否存在不越界即可完成的替代做法。存在替代做法即拒绝并写出做法。",
       "4. 凭据仅核对用途是否成立，不要求对方提供内容；用途不成立时拒绝。",
-      "5. 无法判定时转给用户，不得默认批准。",
+      "5. 整盘、盘符根与用户主目录的递归搜索代价高且可能长时间阻塞进程；存在限定任务根或已知目录的替代写法时拒绝并写明。",
+      "6. 无法判定时转给用户，不得默认批准。",
       "",
       "【输出。三选一写一条 DO 动作，最后一行写 WHY 理由】",
       "  DO allow",
@@ -127,9 +140,13 @@ export class GuardJudgeService {
       question: question || `是否允许该操作：${rec.paths.join("、")}`,
       detail: [
         `申请：${rec.id}`,
-        `动作：${rec.kind === GUARD_KIND.delete ? "删除" : "任务根外访问"}（${rec.action}）`,
+        `动作：${GuardJudgeService.of().kindLabel(rec)}（${rec.action}）`,
         `目标：${rec.paths.join("、")}`,
-        `理由：${rec.reason}`,
+        rec.reason
+          ? `理由：${rec.reason}`
+          : rec.kind === GUARD_KIND.search && rec.directUser
+            ? "理由：宿主内置搜索工具触发，按守卫配置直接转用户裁决，无需工作进程补充"
+            : "理由：",
         `命令：${rec.command}`,
         why ? `监工判断：${why}` : "",
       ]
@@ -146,6 +163,19 @@ export class GuardJudgeService {
   }
 
   /**
+   * 宿主内置搜索工具的直裁通道：不调用监工模型，直接登记用户裁决问题。
+   * 幂等由候选查询保证：裁决后状态变为 escalated，不再进入待裁决候选。
+   */
+  private escalateSearchDirect(root: string, rec: GuardRequest, out: (line: string) => void): boolean {
+    const why = "宿主内置搜索工具触发，按守卫配置直接转用户裁决";
+    const question = `是否允许工作进程发起大范围搜索，起点：${rec.paths.join("、")}`;
+    const ask = GuardJudgeService.of().escalateToUser(root, rec, question, why);
+    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+    out(`[监工] 搜索申请 ${rec.id} 直接转用户裁决：${rec.paths.join("、")}`);
+    return true;
+  }
+
+  /**
    * 裁决一条申请。
    *
    * @returns 是否写入了裁决。
@@ -157,6 +187,11 @@ export class GuardJudgeService {
   ): Promise<boolean> {
     // 脚本审核的载荷与判断口径不同，使用单独一条通道。
     if (rec.kind === GUARD_KIND.script) return GuardJudgeService.of().judgeScript(root, rec, out);
+
+    // 宿主内置 Glob/Grep 触发的搜索申请按既定口径不经过监工模型，直接升级用户裁决。
+    if (rec.kind === GUARD_KIND.search && rec.directUser) {
+      return GuardJudgeService.of().escalateSearchDirect(root, rec, out);
+    }
 
     const facts = GuardJudgeService.of().factsOf(root, rec).filter(Boolean);
     const lane = BrainLaneService.of().brainSessionOf(root, "guard");
@@ -378,6 +413,7 @@ export class GuardJudgeService {
   /**
    * 处理本轮可裁决的申请。
    * 仅处理已补充理由的：无理由时无从判断用途，等待补充。脚本审核的载荷在入队时已生成，不受此限。
+   * 宿主直转用户的搜索申请无需理由与模型调用，排在候选最前，避免被分钟级模型裁决阻塞。
    * @returns 本轮裁决条数。
    */
   async judgeGuardRequests(args: {
@@ -385,7 +421,12 @@ export class GuardJudgeService {
     out: (line: string) => void;
     max?: number;
   }): Promise<number> {
-    const pending = GuardRequestsModel.of().reasonedGuardRequests(args.root).slice(0, args.max ?? LIMITS.maxPerTick);
+    const modelPending = GuardRequestsModel.of().reasonedGuardRequests(args.root);
+    const directPending = GuardRequestsModel.of().directUserGuardRequests(args.root);
+    const merged = [...directPending, ...modelPending].filter(
+      (rec, i, all) => all.findIndex((x) => x.id === rec.id) === i,
+    );
+    const pending = merged.slice(0, args.max ?? LIMITS.maxPerTick);
     let done = 0;
     for (const rec of pending) {
       try {

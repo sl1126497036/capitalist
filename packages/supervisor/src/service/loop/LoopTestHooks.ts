@@ -141,6 +141,7 @@ const __testing = {
   isHeldUnsettled: LoopQueriesService.of().isHeldUnsettled.bind(LoopQueriesService.of()),
   needsFreeze: LoopQueriesService.of().needsFreeze.bind(LoopQueriesService.of()),
   chainHasOutcomeOrLive: LoopQueriesService.of().chainHasOutcomeOrLive.bind(LoopQueriesService.of()),
+  retryAcceptOf: retryService.retryAcceptOf.bind(retryService),
   occupiedSlots: slotPlanning.occupiedSlots.bind(slotPlanning),
 };
 

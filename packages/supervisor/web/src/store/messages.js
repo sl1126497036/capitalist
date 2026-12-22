@@ -21,6 +21,10 @@ const STALE_INTERJECT_MS = 10 * 60 * 1000;
 // 监工流默认只取最近 24 小时；每点一次“展开更早”，时间窗再向前扩大 24 小时。
 const SUPERVISOR_DEFAULT_HOURS = 24;
 const SUPERVISOR_OLDER_STEP_HOURS = 24;
+// 默认首屏消息不足该条数且窗外仍有历史时，自动按 24 小时逐档向前补足，避免空闲项目首屏空白或过少。
+const SUPERVISOR_AUTO_FILL_MIN = 100;
+// 自动扩窗的小时上限：异常数据下的兜底，正常会在取够条数或没有更早记录时提前停止。
+const SUPERVISOR_AUTO_FILL_MAX_HOURS = 24 * 30;
 // 监工流没有 unread 字段，前端按事件总数记录水位、以差值计算未读；总数因时间窗滑出而变小时同步下调水位，不显示负数。
 const CAPITALIST_SEEN_KEY = "cap.board.capitalist.seen";
 
@@ -32,10 +36,13 @@ export function installMessages(store) {
   store.msgHasOlder = ref(false);
   // 当前缓冲获取到第一份结果前只显示加载指示，避免刷新时先闪现空态；请求失败不清空为空态，改用失败提示。
   store.msgPending = ref(true);
-  // 监工流当前时间窗（小时）：默认 24，展开更早时按步长向前扩大，收起时恢复默认。
+  // 监工流当前时间窗（小时）：默认 24，展开更早时按步长向前扩大；切换任务根时复位为默认值。
   store.supervisorHours = ref(SUPERVISOR_DEFAULT_HOURS);
-  // 已在默认窗之外向前展开过，用于控制“收起旧记录”按钮；是否还能继续展开由 msgHasOlder 决定。
-  store.supervisorOlderExpanded = computed(() => store.supervisorHours.value > SUPERVISOR_DEFAULT_HOURS);
+  // 首屏自动补足状态：armed 由会话键变化置位；autoFilling 期间同键轮询让位；run 令牌在换键或手动展开时作废旧链。
+  store.supervisorAutoFillArmed = false;
+  store.supervisorAutoFilling = false;
+  store.supervisorAutoFillKey = "";
+  store.supervisorAutoFillRun = 0;
   // 对话流式正文的回显：键为会话键，由 chat.js 按累计正文写入，消息落地后退出显示。
   store.liveOut = ref({});
   // /stream 推来的末条消息（{id, message}）：打字机据此续打，不进缓冲。
@@ -56,18 +63,15 @@ export function installMessages(store) {
   // 每点一次“展开更早”，时间窗向前扩大一个 24 小时区间并整窗重拉；
   // 窗口外是否仍有当前会话代的记录由服务端判定，前端不按条数或时间自行推断。
   store.loadOlder = () => {
+    // 用户手动接管窗口，停止首屏自动补足链，避免两条扩窗流程并发修改时间窗。
+    invalidateAutoFill(store);
     store.supervisorHours.value += SUPERVISOR_OLDER_STEP_HOURS;
-    store.msgSince = 0;
-    store.msgForceFull = true;
     store.loadMessages();
   };
-  // 收起额外展开的旧记录：时间窗恢复默认区间后整窗重拉，不做本地裁剪，避免与服务端结果不一致。
-  store.collapseOlder = () => {
-    if (store.supervisorHours.value === SUPERVISOR_DEFAULT_HOURS) return;
+  // 切换任务根时时间窗回到默认档位：各任务根的历史范围互不沿用，同时作废上一根未完成的自动补足。
+  store.resetSupervisorWindow = () => {
     store.supervisorHours.value = SUPERVISOR_DEFAULT_HOURS;
-    store.msgSince = 0;
-    store.msgForceFull = true;
-    store.loadMessages();
+    invalidateAutoFill(store);
   };
 }
 
@@ -191,6 +195,9 @@ async function loadMessages(store) {
     store.msgSince = 0;
     store.msgForceFull = true;
     store.msgReset();
+    // 换会话键意味着切换任务根或会话：作废旧键上的自动扩窗链，新键首份监工响应重新武装。
+    invalidateAutoFill(store);
+    store.supervisorAutoFillArmed = true;
   }
   if (store.isSupervisor.value) return loadSupervisorStream(store, my, key);
   return loadThreadMessages(store, my, key);
@@ -202,18 +209,34 @@ async function loadSupervisorStream(store, my, key) {
     store.messages.value = [];
     return;
   }
+  // 首屏自动扩窗进行中时，同一会话键的轮询直接让位，避免与扩窗请求并发改写时间窗；扩窗请求走 fetchSupervisorWindow，不经这个外壳。
+  if (store.supervisorAutoFilling && store.supervisorAutoFillKey === key) return;
+  const armed = store.supervisorAutoFillArmed;
+  const result = await fetchSupervisorWindow(store, my, key);
+  if (result?.ok) store.supervisorAutoFillArmed = false;
+  // 仅默认 24 小时窗、且本次是换键后的第一份成功响应时自动补足；用户已手动展开的档位不自动续扩。
+  // 补拉链放后台运行、不 await：首窗落地即结束本次取数并关闭加载态，后续扩窗靠轮询让位与运行令牌兜底。
+  if (result?.ok && armed && store.supervisorHours.value === SUPERVISOR_DEFAULT_HOURS) {
+    void autoFillSupervisorWindow(store, my, key, result.count, result.hasOlder);
+  }
+}
+
+// 按当前 supervisorHours 请求一窗监工消息并合并落地；返回本窗消息数与是否还有更早记录，供首屏自动扩窗判断。
+// staleCheck 供自动扩窗链在响应返回后、落地前判断自己是否已被换键或手动展开作废，避免旧窗口响应覆盖新状态。
+async function fetchSupervisorWindow(store, my, key, staleCheck = null) {
   const withRoot = {root: store.root.value};
   const res = await store.tryJson(`./api/capitalist-events?${store.q({
     ...withRoot,
-    limit: 400,
+    // limit=0：时间窗内不按条数截断，取全该时间范围；未读水位等轻量请求仍单独传 limit=1。
+    limit: 0,
     hours: store.supervisorHours.value
   })}`);
-  // 返回时若已切换会话，结果属于上一栏，不写入缓冲。
-  if (my !== store.epoch() || key !== store.msgKey) return;
+  // 返回时若已切换会话或调用链已作废，结果属于上一栏，不写入缓冲。
+  if (my !== store.epoch() || key !== store.msgKey || staleCheck?.()) return null;
   if (!res.ok) {
     store.msgPending.value = false;
     failRequest(store, res.error);
-    return;
+    return {ok: false, count: 0, hasOlder: false};
   }
   okRequest(store);
   store.msgPending.value = false;
@@ -227,6 +250,54 @@ async function loadSupervisorStream(store, my, key) {
   store.msgHasOlder.value = Boolean(d?.has_older);
   // 查看监工会话时水位更新到最新，未读清零。
   store.markSupervisorSeen(total);
+  return {ok: true, count: list.length, hasOlder: Boolean(d?.has_older)};
+}
+
+/**
+ * 首屏自动补足：默认 24 小时窗消息过少（少于 100 条）且窗外仍有本会话历史时，
+ * 每次把时间窗向前扩大 24 小时并重拉，直到取够条数、服务端确认没有更早记录，或到达兜底上限。
+ * 稀疏项目的相邻消息可能相隔数天，中间若干档会零增长，因此不能把“某一档没有新增”当作历史尽头，
+ * 是否还有更早一律以服务端 has_older 为准；720 小时上限只防御 has_older 异常造成的无限扩窗。
+ * 整条链在后台运行，只服务换键后的首份响应；轮询重入、切换会话与手动展开都通过运行令牌终止。
+ */
+async function autoFillSupervisorWindow(store, my, key, initialCount, initialHasOlder) {
+  if (initialCount >= SUPERVISOR_AUTO_FILL_MIN || !initialHasOlder) return;
+  const run = store.supervisorAutoFillRun;
+  store.supervisorAutoFilling = true;
+  store.supervisorAutoFillKey = key;
+  // 首窗为空且还要跨空洞补拉时维持载入指示，避免先闪一下“暂无消息”、历史随后才插入。
+  const keepPending = store.messages.value.length === 0;
+  if (keepPending) store.msgPending.value = true;
+  let count = initialCount;
+  let hasOlder = initialHasOlder;
+  try {
+    while (count < SUPERVISOR_AUTO_FILL_MIN && hasOlder) {
+      if (run !== store.supervisorAutoFillRun || my !== store.epoch() || key !== store.msgKey) return;
+      const nextHours = store.supervisorHours.value + SUPERVISOR_OLDER_STEP_HOURS;
+      if (nextHours > SUPERVISOR_AUTO_FILL_MAX_HOURS) break;
+      store.supervisorHours.value = nextHours;
+      const result = await fetchSupervisorWindow(store, my, key, () => run !== store.supervisorAutoFillRun);
+      if (!result || !result.ok) return;
+      count = result.count;
+      hasOlder = result.hasOlder;
+    }
+  } catch {
+    // 后台补拉失败不打断首屏：已落地的窗口消息保留，后续轮询或手动展开可继续。
+  } finally {
+    // 仅当链未被换键或手动展开作废时才释放锁，避免清掉新链的状态。
+    if (run === store.supervisorAutoFillRun) {
+      store.supervisorAutoFilling = false;
+      store.supervisorAutoFillKey = "";
+      if (keepPending) store.msgPending.value = false;
+    }
+  }
+}
+
+// 作废旧的自动补足链：运行令牌递增使在途循环退出，并释放轮询让位锁。
+function invalidateAutoFill(store) {
+  store.supervisorAutoFillRun += 1;
+  store.supervisorAutoFilling = false;
+  store.supervisorAutoFillKey = "";
 }
 
 // 任务会话：按 since 游标追加，必要时全量校正。

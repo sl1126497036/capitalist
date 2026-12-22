@@ -1,7 +1,7 @@
 /** 越界、删除与脚本审核的申请记录（`.capitalist/guard/requests.jsonl`）：只追加、不改写已有行。
  *  四类事件 request / reason / decision / used，状态由事件顺序推出，而非字段。
- *  批准按「动作 + 路径集合」绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
- *  脚本审核按「文件 + 行 + 形状 + 内容哈希」绑定：文件改动后，原批复失效。 */
+ *  批准按“动作 + 路径集合”绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
+ *  脚本审核按“文件 + 行 + 形状 + 内容哈希”绑定：文件改动后，原批复失效。 */
 import {GuardLedgerModel} from "./GuardLedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
 import {guard as guardLoc} from "../record/PathLayoutModel";
@@ -9,11 +9,12 @@ import type {ActionKind} from "../../kernel/Types";
 import {LocalGuardRules} from "../rules/LocalGuardRules";
 
 
-// 申请类型：允许范围外的操作、任意删除，或脚本里目标不可解析的破坏性动作。
+// 申请类型：允许范围外的操作、任意删除、脚本里目标不可解析的破坏性动作，或全盘与超范围搜索。
 export const GUARD_KIND = Object.freeze({
   outside: "outside",
   delete: "delete",
   script: "script",
+  search: "search",
 } as const);
 
 
@@ -114,6 +115,8 @@ export interface GuardRequest {
   script: ScriptPayload | null;
   // 批复作用域；尚未裁决时为空串。
   scope: GuardScope | "";
+  // 直接转用户裁决：宿主内置 Glob/Grep 触发的搜索申请置真，监工跳过模型判定直接升级到看板。
+  directUser: boolean;
 }
 
 
@@ -131,6 +134,7 @@ type Row =
   worker: string;
   dispatch: string;
   script?: ScriptPayload;
+  direct_user?: boolean;
 }
   | { type: "reason"; id: string; at_ts: number; reason: string; paths?: string[] }
   | {
@@ -165,28 +169,7 @@ export class GuardRequestsModel {
       if (!id) continue;
 
       if (raw.type === "request") {
-        out.set(id, {
-          id,
-          at: String(raw.at ?? ""),
-          atTs: Number(raw.at_ts ?? 0),
-          kind: raw.kind === GUARD_KIND.delete || raw.kind === GUARD_KIND.script ? raw.kind : GUARD_KIND.outside,
-          action: GuardRequestsModel.of().actionOf(raw.action),
-          tool: String(raw.tool ?? ""),
-          command: String(raw.command ?? ""),
-          paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
-          worker: String(raw.worker ?? ""),
-          dispatch: String(raw.dispatch ?? ""),
-          reason: "",
-          status: GUARD_STATUS.open,
-          used: false,
-          why: "",
-          alternative: "",
-          by: "",
-          decidedTs: 0,
-          ask: "",
-          script: GuardRequestsModel.of().payloadOf(raw.script),
-          scope: "",
-        });
+        out.set(id, this.requestFromRow(raw, id));
         continue;
       }
 
@@ -216,6 +199,35 @@ export class GuardRequestsModel {
       if (raw.type === "used") rec.used = true;
     }
     return [...out.values()];
+  }
+
+  // 折叠一条 request 事件为申请对象；kind 不在已知范围时回退越界类，兼容旧台账。
+  private requestFromRow(raw: Extract<Row, {type: "request"}>, id: string): GuardRequest {
+    const knownKinds = [GUARD_KIND.delete, GUARD_KIND.script, GUARD_KIND.search] as readonly string[];
+    const kind: GuardKind = knownKinds.includes(raw.kind) ? raw.kind : GUARD_KIND.outside;
+    return {
+      id,
+      at: String(raw.at ?? ""),
+      atTs: Number(raw.at_ts ?? 0),
+      kind,
+      action: this.actionOf(raw.action),
+      tool: String(raw.tool ?? ""),
+      command: String(raw.command ?? ""),
+      paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
+      worker: String(raw.worker ?? ""),
+      dispatch: String(raw.dispatch ?? ""),
+      reason: "",
+      status: GUARD_STATUS.open,
+      used: false,
+      why: "",
+      alternative: "",
+      by: "",
+      decidedTs: 0,
+      ask: "",
+      script: this.payloadOf(raw.script),
+      scope: "",
+      directUser: raw.direct_user === true,
+    };
   }
 
   // 动作类型的折叠：脚本审核记 `command`，非法值与缺失值按读取处理。
@@ -262,6 +274,20 @@ export class GuardRequestsModel {
     return GuardRequestsModel.of().openGuardRequests(root).filter(
       (r) => r.kind === GUARD_KIND.script || r.reason.trim() !== "",
     );
+  }
+
+  // 直接转用户裁决的申请（宿主内置工具触发的搜索）：无需工作进程补理由，监工跳过模型判定直接升级。
+  directUserGuardRequests(root: string): GuardRequest[] {
+    return GuardRequestsModel.of().openGuardRequests(root).filter((r) => r.directUser);
+  }
+
+  // 同指纹且仍在流程中的申请（待裁决或已升级用户），用于阻止裁决前重复入队。
+  findActiveByFingerprint(root: string, fp: string): GuardRequest | null {
+    for (const rec of GuardRequestsModel.of().readGuardRequests(root)) {
+      if (rec.status !== GUARD_STATUS.open && rec.status !== GUARD_STATUS.escalated) continue;
+      if (GuardLedgerModel.of().fingerprintOf(rec.kind, rec.action, rec.paths) === fp) return rec;
+    }
+    return null;
   }
 
   // 脚本审核的申请，按写入顺序。用于计算每任务预算与合并窗口。
@@ -311,7 +337,7 @@ export class GuardRequestsModel {
 
   /**
    * 脚本审核的批复是否覆盖该命中。
-   * 绑定条件是「文件 + 形状 + 表达式 + 内容哈希」：文件改动一个字节后，哈希不同，原批复不再命中；
+   * 绑定条件是“文件 + 形状 + 表达式 + 内容哈希”：文件改动一个字节后，哈希不同，原批复不再命中；
    * 行号不参与绑定，插行导致的行号平移不影响已批复的写法。
    * 一条批复覆盖其载荷里列出的全部命中。“本文件本形状”批复不因使用次数作废，只按内容失效；
    * 本次放行由调用方使用后标记。

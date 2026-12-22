@@ -52,8 +52,8 @@ export interface AskModelResult {
   aborted?: boolean;
 }
 
-// 流式增量：正文、思考过程、工具调用。
+// 流式增量：正文、思考过程、工具调用。工具调用在入参解析完成后可能再带一条 detail（命令 / 路径摘要）。
 export type StreamDelta =
   | { kind: "text"; text: string }
   | { kind: "thinking"; text: string }
-  | { kind: "tool"; name: string };
+  | { kind: "tool"; name: string; detail?: string };

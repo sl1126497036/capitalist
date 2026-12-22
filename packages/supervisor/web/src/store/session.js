@@ -89,6 +89,8 @@ function installSelection(store) {
     store.viewByRoot.set(store.root.value, store.sel.value);
     store.nextEpoch();
     store.root.value = r;
+    // 切换任务根后历史时间窗回到默认 24 小时，不沿用上一根手动展开的档位。
+    store.resetSupervisorWindow();
     store.msgDropBuffers();
     autoPicked = true;
     store.sel.value = store.viewByRoot.get(r) || "capitalist";

@@ -308,7 +308,11 @@ export class VerdictService {
         why,
         by: "supervisor",
       });
-      if (reply) DispatchPatchModel.of().patchDispatch(root, d.id, {pending_reply: undefined});
+      // 打回结论单独落到 reject_note：review_note 会被下一次申报覆盖，重派验收段只认 reject_note。
+      DispatchPatchModel.of().patchDispatch(root, d.id, {
+        reject_note: why.slice(0, 400),
+        ...(reply ? {pending_reply: undefined} : {}),
+      });
       LedgerModel.of().recordEvent(root, "review_rejected_inline", {
         dispatch: d.id,
         worker: d.worker ?? "",
@@ -335,9 +339,11 @@ export class VerdictService {
     }
     if (reply) DispatchPatchModel.of().patchDispatch(root, d.id, {pending_reply: undefined});
     // 打回结论写入卡点段：新派单据此确认上一轮未通过的具体项。
+    // reject_note 是打回结论的权威字段，供后续补派生成“上次打回的结论”验收段；review_note 仅作流转记录。
     DispatchPatchModel.of().patchDispatch(root, reopened.dispatch.id, {
       retry_context: BlockerPromptService.of().buildSkipBlocker({review_note: why}),
       review_note: why,
+      reject_note: why,
     } as Partial<Dispatch>);
     LedgerModel.of().recordEvent(root, "review_rejected_reopened", {
       dispatch: reopened.dispatch.id,

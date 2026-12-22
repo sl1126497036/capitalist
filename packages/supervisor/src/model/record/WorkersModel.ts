@@ -113,7 +113,7 @@ export interface WorkerRecord {
   dispatch: string;
   shard?: string;
   /**
-   * 启动时通过 `--model` 传给宿主的模型 id，由启动服务落盘；旧记录可能缺少该字段。
+   * 启动时经 `--model` 参数传给宿主的模型 ID，由启动服务落盘；旧记录可能缺少该字段。
    * 仅用于与日志回报的实际模型核对一致性，不参与调度传参。
    */
   model?: string;
@@ -139,7 +139,7 @@ export interface WorkerRecord {
   /**
    * 工作进程实际续接或新建的 AI 会话 id（例如 `capitalist-u6-main-g2`）。必须与 `session` 分开看：`session` 是
    * 工作进程自身的记录 id（进程号 `2-P1`），由该 worker 自行续写心跳；`ai_session` 才是宿主的对话上下文标识，可被多个 worker
-   * 先后复用。看板「与该进程对话」要送到 `ai_session`，调度层判断「会话是否仍被占用」也只认该字段。
+   * 先后复用。看板“与该进程对话”要送到 `ai_session`，调度层判断“会话是否仍被占用”也只认该字段。
    * 旧记录无该字段时按未知处理，不以 `session` 代替。
    */
   ai_session?: string;

@@ -40,6 +40,7 @@ export class GuardApi {
       why: text(rec.why),
       alternative: text(rec.alternative),
       ask: text(rec.ask),
+      directUser: rec.directUser,
       at: rec.at,
     };
   }

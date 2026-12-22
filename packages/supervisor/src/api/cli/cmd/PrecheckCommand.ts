@@ -167,10 +167,11 @@ export class PrecheckCommand {
       .filter(Boolean);
   }
 
-  // 申请类型的展示文案。脚本审核与越界、删除同一队列，列表需能区分，否则无法按编号提交理由。
+  // 申请类型的展示文案。脚本审核、搜索与越界、删除同一队列，列表需能区分，否则无法按编号提交理由。
   private kindLabel(kind: string): string {
     if (kind === GUARD_KIND.delete) return "删除";
     if (kind === GUARD_KIND.script) return "脚本";
+    if (kind === GUARD_KIND.search) return "搜索";
     return "越界";
   }
 

@@ -808,6 +808,7 @@ export class FailureCascadeService {
       facts,
       actions: FailureCascadeService.RETRY_ACTIONS,
       session: "capitalist-brain-retry",
+      dispatchId: d.id,
     });
 
     if (r.fallback) {

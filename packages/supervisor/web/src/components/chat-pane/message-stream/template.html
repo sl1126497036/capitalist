@@ -34,18 +34,10 @@
   <div class="streamwrap">
     <div ref="streamEl" class="stream" :class="{ 'has-state': Boolean(stateRow) }" role="log" :aria-label="t('消息流')"
          @scroll.passive="onScroll">
-      <div v-if="canLoadOlder || olderExpanded" class="olderbar">
-        <button v-if="canLoadOlder" type="button" class="olderbtn" @click="emit('loadOlder')">
+      <div v-if="canLoadOlder" class="olderbar">
+        <button type="button" class="olderbtn" @click="emit('loadOlder')">
           {{ t("展开更早的记录") }}
         </button>
-<!--        <button-->
-<!--          v-if="olderExpanded"-->
-<!--          type="button"-->
-<!--          class="olderbtn"-->
-<!--          @click="emit('collapseOlder')"-->
-<!--        >-->
-<!--          {{ t("收起旧记录") }}-->
-<!--        </button>-->
       </div>
 
       <template v-for="v in rows" :key="v.key">

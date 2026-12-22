@@ -7,6 +7,15 @@ import {ChatAskService} from "../channel/ChatAskService";
 import {HistoryBriefService} from "../context/HistoryBriefService";
 import {BrainLaneService} from "./BrainLaneService";
 import {SupervisorModelService} from "./SupervisorModelService";
+import {ActivityService} from "../worker/ActivityService";
+
+// 判定通道预算：流式输出下工具调用与思考事件都会持续重置空闲计时，空闲阈值可比一次性文本通道更宽容；
+// 另设总时长上限，避免模型在一次判定内陷入反复只读核查（实测单会话数十次工具调用）而迟迟不产出动作。
+const JUDGE_IDLE_TIMEOUT_MS = 180_000;
+const JUDGE_MAX_MS = 6 * 60_000;
+
+// 本次进程内判定调用序号，与 session 组合成进度条目的唯一键：同一 lane 可能并发判定，不能只用 lane 当键。
+let judgeCallSeq = 0;
 
 
 // 模型给出的问句与选项：需要用户裁决时随动作一并输出，由落地方原样登记，不在代码里另拟。
@@ -45,6 +54,8 @@ interface ActionDraft {
   options: string[];
   // 本条动作是否收集问句与选项。
   askable: boolean;
+  // 紧邻本条动作的 WHY 行；每个动作各自持有，避免多动作共用一个理由。
+  why: string;
 }
 
 
@@ -70,8 +81,14 @@ export interface DecideOptions {
   // 同类判断复用的会话 id。
   session: string;
   timeoutMs?: number;
+  // 总时长上限（毫秒）；不传用判定通道默认预算，防止模型在单轮里反复核查、持续输出却不结束。
+  maxMs?: number;
+  // 关联派单 id：过程进度据此挂到对应工作进程气泡；全局判定（收尾复核等）留空，只显示在监工状态行。
+  dispatchId?: string;
   // 推理强度，默认 high；较低推理强度可能退化为关键词匹配。
   effort?: string;
+  // 单动作裁决：提示词要求本轮只输出一个 DO，decide 结果也只保留第一个动作（用于互斥结论场景）；底层解析器仍兼容多 DO 文本。
+  singleAction?: boolean;
 }
 
 export class BrainService {
@@ -86,6 +103,8 @@ export class BrainService {
    * 每轮事实自包含，不依赖会话前文。
    */
   private buildPrompt(opts: DecideOptions, first: boolean, carry: string[]): string {
+    // 多动作格式在示例后用“无参数动作示例”引出第二个 DO 骨架；单动作格式在下方单独组装，避免并列多个 DO 示范。
+    const whyRule = "WHY 是每个动作的必填行：即使该动作没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY，不得把理由直接写成没有 WHY 标记的正文行。无参数动作示例：";
     return [
       "你是 capitalist 的判定层。根据事实，从可用动作中选择下一步。",
       "",
@@ -123,21 +142,38 @@ export class BrainService {
           "   - 派单标题写在参数下一行的 TITLE 行：写明内容与作用对象，不超过 30 字；不以“任务”“任务对象”开头，不复述路径。",
           "6. 先判断事项归属再选动作：属于已有派单的重试、修复或补充，且可用动作中有对应项时，优先选该动作，不盲目新建；确属独立新事项时才派发新单。",
           "   会话按任务号隔离并由系统自动续接，不同任务不共享；占用过高、闲置过久或会话失效时自动换代。不要在动作参数中指定会话，也不要要求跨任务沿用旧对话。",
+          "7. 直接依据所给事实与系统记录判定，不要为核实事实自行反复执行大量只读命令；确需核查时只做少量、快速的必要检查，拿到关键信息后立即输出 DO 动作，避免长时间停留在工具核查中。",
         ]
         : ["", "判定要求及派单参数规范沿用本会话首轮内容。"]),
       "",
-      "【输出格式：每个动作以 DO 行开头，参数可续写多行，最后一行给出理由】",
-      "  DO <动作名> <参数首行>",
-      "  <参数续行（清单、判据、边界），可多行>",
-      "  TITLE <标题>",
-      "  WHY <一句话>",
-      "WHY 是每个动作的必填行：即使该动作没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY，不得把理由直接写成没有 WHY 标记的正文行。无参数动作示例：",
-      "  DO <动作名>",
-      "  WHY <选择该动作的具体理由>",
-      ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
-      "无须执行动作时，仅输出：",
-      "  DO wait",
-      "  WHY <一句话>",
+      ...(opts.singleAction
+        ? [
+          "【输出格式：本轮只输出一个 DO 动作块；参数可续写多行，最后一行给出 WHY；不要并列输出多个 DO】",
+          "下面只是格式示范，按本轮结论选择其中一种情形，实际只输出一个 DO 块：",
+          "  DO <动作名> <参数首行；无参数时本行只写 DO 与动作名>",
+          "  <参数续行（清单、判据、边界），可多行；无参数时省略本行>",
+          "  TITLE <标题；没有标题时省略本行>",
+          "  WHY <选择该动作的具体理由，必填，单独成行并带 WHY 标记>",
+          "WHY 不得写成没有标记的正文行；即使没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY。",
+          ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
+          "无须执行动作时，只输出下面这一个 wait 动作块：",
+          "  DO wait",
+          "  WHY <一句话>",
+        ]
+        : [
+          "【输出格式：每个动作以 DO 行开头，参数可续写多行，最后一行给出理由】",
+          "  DO <动作名> <参数首行>",
+          "  <参数续行（清单、判据、边界），可多行>",
+          "  TITLE <标题>",
+          "  WHY <一句话>",
+          whyRule,
+          "  DO <动作名>",
+          "  WHY <选择该动作的具体理由>",
+          ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
+          "无须执行动作时，仅输出：",
+          "  DO wait",
+          "  WHY <一句话>",
+        ]),
     ].join("\n");
   }
 
@@ -160,6 +196,9 @@ export class BrainService {
    * `TITLE` 与 `WHY` 之后的行不再属于本动作。派单说明通常含编号清单、完成判据与修改边界，
    * 仅取 `DO` 行会把整段正文截成一句导语（“把下列 N 处…只改这些文字”）。
    *
+   * 每条 `WHY` 只归属它前面最近的一个已接受动作（通常写在该动作的 `TITLE` 之后）；
+   * 顶层 `why` 取第一个动作的理由，与各调用方实际取用的 `actions[0]` 保持一致。
+   *
    * `askable` 里声明的动作额外收集 `QUESTION` / `OPTION` 行，供需要用户裁决的结论带上问句与选项。
    */
   parseActions(
@@ -169,20 +208,32 @@ export class BrainService {
   ): { actions: BrainAction[]; why: string } | null {
     const text = String(raw ?? "");
     const drafts: ActionDraft[] = [];
-    let why = "";
     /*
-     * 当前动作的参数区；`TITLE` / `WHY` 或下一个 `DO` 行后置空，其后的行不再并入参数。
-     * 动作名未声明时同样置空，其续行一并丢弃。
+     * current 是仍在收集参数的动作，遇到 TITLE/WHY 或下一个 DO 后置空；
+     * last 是最近一个被接受的动作，TITLE 与 WHY 写在参数之后，需要靠它找回归属。
+     * 遇到未声明的 DO 时同时清空 last，避免被拒动作后面的 WHY 错挂到上一个合法动作。
      */
     let current: ActionDraft | null = null;
+    let last: ActionDraft | null = null;
     for (const line of text.split(/\r?\n/)) {
       const dm = /^\s*DO\s+([a-z_]+)\s*(.*)$/i.exec(line);
       if (dm) {
         const name = String(dm[1]).toLowerCase();
-        current = allowed.includes(name)
-          ? {name, lines: [String(dm[2] ?? "")], options: [], askable: askable.includes(name)}
-          : null;
-        if (current) drafts.push(current);
+        if (allowed.includes(name)) {
+          current = {
+            name,
+            lines: [String(dm[2] ?? "")],
+            options: [],
+            askable: askable.includes(name),
+            why: "",
+          };
+          drafts.push(current);
+          last = current;
+        } else {
+          // 未声明动作的续行整体丢弃，并切断与上一个合法动作的归属，其后的 WHY 不回挂。
+          current = null;
+          last = null;
+        }
         continue;
       }
       if (current?.askable && BrainService.of().takeAskLine(current, line)) continue;
@@ -194,10 +245,12 @@ export class BrainService {
         current = null;
         continue;
       }
-      // 理由作用于所有动作，同样结束当前动作的参数；
+      // WHY 归属紧邻的上一条动作：它通常写在 TITLE 之后，此时 current 已置空，用 last 找回该动作。
       const wm = /^\s*WHY[:：]?\s*(.+)$/i.exec(line);
       if (wm) {
-        why = String(wm[1]).trim().slice(0, 240);
+        const why = String(wm[1]).trim().slice(0, 240);
+        const target = current ?? last;
+        if (target) target.why = why;
         current = null;
         continue;
       }
@@ -205,9 +258,9 @@ export class BrainService {
       current.lines.push(line);
     }
     if (drafts.length === 0) return null;
-    // 将理由写入每个动作，供事件记录直接使用。
-    const actions: BrainAction[] = drafts.map((d) => ({...BrainService.of().actionOf(d), why}));
-    return {actions, why};
+    // 每个动作携带各自的 WHY；顶层 why 与调用方取用的第一个动作对齐。
+    const actions: BrainAction[] = drafts.map((d) => ({...BrainService.of().actionOf(d), why: d.why}));
+    return {actions, why: actions[0]?.why ?? ""};
   }
 
   /**
@@ -269,30 +322,48 @@ export class BrainService {
     const lane = BrainLaneService.of().brainSessionOf(opts.root, opts.session);
     // 新一代首轮附带上一代结论摘要；其他轮次不携带。历史段优先，剩余预算分配给最近判定。
     const carry = lane.fresh && lane.gen > 0 ? BrainService.of().carryLines(opts.root, opts.session) : [];
-    const r = await ChatAskService.of().askModel({
-      prompt: BrainService.of().buildPrompt(opts, lane.fresh, carry),
-      sessionId: lane.id,
-      cwd: opts.root,
-      // timeoutMs 是无输出超时；总时长上限由 llm 层控制，详见 AskModelOptions。
-      timeoutMs: opts.timeoutMs ?? 120_000,
-      effort: opts.effort ?? "high",
-      // 使用监工配置的模型（--capitalist-model），保持判定规则一致。
-      model: SupervisorModelService.of().supervisorModelOf(opts.root),
+
+    // 过程进度：流式增量实时落到 runtime，看板与工作进程气泡据此显示“还在工作”；结束必清理。
+    judgeCallSeq += 1;
+    const progressKey = `${opts.session}:${process.pid}:${judgeCallSeq}`;
+    ActivityService.of().beginJudge(opts.root, {
+      key: progressKey,
+      lane: opts.session,
+      ...(opts.dispatchId ? {dispatch: opts.dispatchId} : {}),
     });
-    if (!r.ok) {
-      // 调用失败时，r.text 保存失败原因。
-      return {actions: [], raw: r.text ?? "", fallback: true, error: r.text || "模型调用失败，未给出原因"};
+
+    try {
+      const r = await ChatAskService.of().askModelStream({
+        prompt: BrainService.of().buildPrompt(opts, lane.fresh, carry),
+        sessionId: lane.id,
+        cwd: opts.root,
+        // 空闲超时：连续无任何 stdout/stderr（含工具事件）才判死，有输出即重置；总时长由 maxMs 兜底。
+        timeoutMs: opts.timeoutMs ?? JUDGE_IDLE_TIMEOUT_MS,
+        maxMs: opts.maxMs ?? JUDGE_MAX_MS,
+        effort: opts.effort ?? "high",
+        // 使用监工配置的模型（--capitalist-model），保持判定规则一致。
+        model: SupervisorModelService.of().supervisorModelOf(opts.root),
+        onDelta: (d) => ActivityService.of().noteJudge(opts.root, progressKey, d),
+      });
+      if (!r.ok) {
+        // 调用失败时，r.text 保存失败原因。
+        return {actions: [], raw: r.text ?? "", fallback: true, error: r.text || "模型调用失败，未给出原因"};
+      }
+      const parsed = BrainService.of().parseActions(r.text, allowed, askable);
+      if (!parsed) {
+        // 输出不符合 DO <动作> 格式时，保留原文供排查。
+        return {
+          actions: [],
+          raw: r.text,
+          fallback: true,
+          error: `模型未给出可执行的动作。`,
+        };
+      }
+      // 互斥裁决在结果层也只保留第一个动作：模型未遵守单动作提示词时，不会带出多个并列结论。
+      const actions = opts.singleAction ? parsed.actions.slice(0, 1) : parsed.actions;
+      return {actions, raw: r.text, fallback: false};
+    } finally {
+      ActivityService.of().endJudge(opts.root, progressKey);
     }
-    const parsed = BrainService.of().parseActions(r.text, allowed, askable);
-    if (!parsed) {
-      // 输出不符合 DO <动作> 格式时，保留原文供排查。
-      return {
-        actions: [],
-        raw: r.text,
-        fallback: true,
-        error: `模型未给出可执行的动作。`,
-      };
-    }
-    return {actions: parsed.actions, raw: r.text, fallback: false};
   }
 }

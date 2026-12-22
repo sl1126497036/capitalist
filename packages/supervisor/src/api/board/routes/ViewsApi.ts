@@ -92,7 +92,8 @@ export class ViewsApi {
 
   handleCapitalistEvents(ctx: BoardCtx): void {
     const root = MessageSnapshotService.of().rootFromUrl(ctx.url, ctx.opts.root);
-    const limit = BoardHttp.of().queryInt(ctx, "limit", {min: 1}) ?? 120;
+    // limit=0 表示按 hours 时间窗返回全部消息；未传时保留 120 条兜底，供只取少量消息的调用使用。
+    const limit = BoardHttp.of().queryInt(ctx, "limit", {min: 0}) ?? 120;
     // hours 未提供时按 6 小时处理，传入 0 表示不限；解析失败时按未提供处理。
     const hours = BoardHttp.of().queryNumber(ctx, "hours", {min: 0});
     const log = SupervisorLogService.of().buildSupervisorLog(root, {limit, ...(hours === undefined ? {} : {hours})});

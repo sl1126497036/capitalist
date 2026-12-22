@@ -3,6 +3,9 @@
  * 监工取正在处理的动作、待执行指令与待答申报，不按时间推断。未命中枚举时由调用方回退到运行中/空闲。
  */
 
+import {JudgeProgressModel, type JudgeProgressItem} from "../../model/record/JudgeProgressModel";
+import type {StreamDelta} from "../channel/ChatTypes";
+
 // 本模块的可变状态。模块外不可见。
 const state = {
   /**
@@ -13,6 +16,15 @@ const state = {
    */
   inflight: new Map<SupervisorActivity, number>(),
 };
+
+/**
+ * 判定脑实时进度的进程内最新态：root ->（本次判定键 -> 条目）。
+ * 落盘由 {@link JudgeProgressModel} 负责，独立看板进程只读盘；写盘按时间节流，避免逐 token 刷文件。
+ */
+const judgeMemory = new Map<string, Map<string, JudgeProgressItem>>();
+const lastJudgeFlush = new Map<string, number>();
+// 过程细节落盘的最小间隔：看板视图本身有数秒缓存，不到 1 秒的延迟无感，同时显著减少写盘次数。
+const JUDGE_FLUSH_MS = 800;
 
 
 // `report` 取自派单状态 `reported`，不来自日志事件。
@@ -178,4 +190,128 @@ export class ActivityService {
     // 只剩工作进程在运行：监工此刻无具体动作，界面按未完成任务显示空闲词。
     return {kind: "idle", action: ""};
   }
+
+  /** 登记一次判定开始：立即落盘，让看板在模型冷启动阶段就看到“正在分析”。 */
+  beginJudge(root: string, init: {key: string; dispatch?: string; lane: string}): void {
+    const now = new Date().toISOString();
+    const item: JudgeProgressItem = {
+      key: init.key,
+      lane: init.lane,
+      phase: "start",
+      label: "正在分析",
+      started_at: now,
+      updated_at: now,
+      ...(init.dispatch ? {dispatch: init.dispatch} : {}),
+    };
+    ActivityService.of().judgeMapFor(root).set(init.key, item);
+    ActivityService.of().flushJudge(root, true);
+  }
+
+  /** 消费一条流式增量并更新本次判定的过程摘要；开始登记缺失时直接忽略，不凭空建孤儿条目。 */
+  noteJudge(root: string, key: string, delta: StreamDelta): void {
+    const map = judgeMemory.get(root);
+    const prev = map?.get(key);
+    if (!map || !prev) return;
+    map.set(key, applyJudgeDelta(prev, delta));
+    ActivityService.of().flushJudge(root, false);
+  }
+
+  /** 判定结束（成功 / 失败 / 超时 / 中止都走这里）：移除条目并立即落盘，看板随即撤下过程气泡。 */
+  endJudge(root: string, key: string): void {
+    const map = judgeMemory.get(root);
+    if (map) {
+      map.delete(key);
+      if (map.size === 0) judgeMemory.delete(root);
+    }
+    lastJudgeFlush.delete(root);
+    JudgeProgressModel.of().write(root, map ? [...map.values()] : []);
+  }
+
+  /** 当前仍在进行的判定条目（读盘）：独立 board 进程与监工内置看板走同一份数据。 */
+  judgeProgressOf(root: string): JudgeProgressItem[] {
+    return JudgeProgressModel.of().read(root);
+  }
+
+  /** 关联到某张派单的最新判定进度；无关联（全局判定）或已结束时返回 null。 */
+  judgeForDispatch(root: string, dispatchId: string): JudgeProgressItem | null {
+    const id = String(dispatchId ?? "");
+    if (!id) return null;
+    const hit = JudgeProgressModel.of()
+      .read(root)
+      .filter((it) => it.dispatch === id)
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+    return hit ?? null;
+  }
+
+  /** 最近更新的一条判定，用于监工全局状态行展示过程细节。 */
+  currentJudge(root: string): JudgeProgressItem | null {
+    const items = JudgeProgressModel.of().read(root);
+    if (items.length === 0) return null;
+    return [...items].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0] ?? null;
+  }
+
+  private judgeMapFor(root: string): Map<string, JudgeProgressItem> {
+    let map = judgeMemory.get(root);
+    if (!map) {
+      map = new Map();
+      judgeMemory.set(root, map);
+    }
+    return map;
+  }
+
+  // 节流落盘：force 用于开始与结束；过程增量按 JUDGE_FLUSH_MS 合并写。
+  private flushJudge(root: string, force: boolean): void {
+    const now = Date.now();
+    if (!force && now - (lastJudgeFlush.get(root) ?? 0) < JUDGE_FLUSH_MS) return;
+    lastJudgeFlush.set(root, now);
+    JudgeProgressModel.of().write(root, [...(judgeMemory.get(root)?.values() ?? [])]);
+  }
+}
+
+// 把流式增量压成判定进度条目的纯函数：只保留一行可读摘要，不累积模型协议正文。
+export function applyJudgeDelta(prev: JudgeProgressItem, delta: StreamDelta): JudgeProgressItem {
+  const now = new Date().toISOString();
+  if (delta.kind === "tool") {
+    return {
+      ...prev,
+      phase: "tool",
+      label: judgeToolLabel(delta.name),
+      // 工具开始事件不带 detail，置空避免残留上一个工具的命令；入参解析完成后会再带 detail 覆盖。
+      detail: delta.detail ? oneLine(delta.detail, 140) : "",
+      updated_at: now,
+    };
+  }
+  if (delta.kind === "thinking") {
+    // 思考分片只在同一思考阶段内接续；上一阶段若是工具调用，其命令摘要不能串到思考文案前。
+    const base = prev.phase === "thinking" && prev.detail ? `${prev.detail} ` : "";
+    // 只保留拼接后的尾部，避免长思考把整段历史带进状态文件。
+    const detail = tailClip(`${base}${delta.text}`, 140);
+    return {...prev, phase: "thinking", label: "正在思考", detail, updated_at: now};
+  }
+  // text 为 DO/TITLE/WHY 协议正文，直接展示会闪烁动作行；清空工具细节，只表明正在形成结论。
+  return {...prev, phase: "text", label: "正在形成判定结论", detail: "", updated_at: now};
+}
+
+const JUDGE_TOOL_LABELS: ReadonlyArray<[RegExp, string]> = [
+  [/bash|shell|command|exec|terminal|powershell|cmd/i, "正在执行核查命令"],
+  [/grep|glob|search|find|\brg\b/i, "正在检索代码与记录"],
+  [/read|view|cat|open/i, "正在读取相关文件"],
+  [/write|create|edit|modify|patch/i, "正在核对改动内容"],
+  [/fetch|web|http|url/i, "正在查阅在线资料"],
+  [/task|agent/i, "正在分派核查子任务"],
+];
+
+function judgeToolLabel(name: string): string {
+  const n = String(name ?? "");
+  for (const [re, label] of JUDGE_TOOL_LABELS) if (re.test(n)) return label;
+  return `正在使用工具 ${oneLine(n, 24)}`;
+}
+
+function oneLine(value: unknown, max: number): string {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function tailClip(value: string, max: number): string {
+  const flat = String(value ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > max ? flat.slice(flat.length - max) : flat;
 }

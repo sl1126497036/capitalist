@@ -84,6 +84,19 @@ export interface LocalGuardConfig {
 }
 
 /**
+ * 搜索范围守卫配置。工作进程的递归搜索起点限定在任务根与 `allow_roots` 内；
+ * 从文件系统根、盘符根、用户主目录或不可静态确认的变量起点发起的搜索转申请，
+ * 宿主内置 Glob/Grep 命中时跳过监工模型裁决，直接转用户裁决。
+ */
+export interface SearchGuardConfig {
+  enabled?: boolean;
+  // 是否把用户主目录整体纳入管控，默认 true。
+  block_home?: boolean;
+  // 额外允许搜索的根目录；缺省回退 local_guard.allow_roots。
+  allow_roots?: string[];
+}
+
+/**
  * 一次执行脚本的定位：`file` 是脚本文件，`package` 是 package.json 里的脚本，
  * `dir` 是编译源目录（`cargo run` 读取 `src`，`dotnet run` 读取项目）。
  * 三者都只是命令文本的解析结果，文件是否存在、能否读取由调用方判断。
@@ -211,6 +224,7 @@ export interface PolicyData {
   redlines?: Redline[];
   redlines_note?: string;
   local_guard?: LocalGuardConfig;
+  search_guard?: SearchGuardConfig;
   script_guard?: ScriptGuardConfig;
   // 脚本正文的判定规则表，逐条声明调用形状与置信档。
   script_rules?: ScriptRule[];

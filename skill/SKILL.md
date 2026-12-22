@@ -31,7 +31,7 @@ description: capitalist（监工进程）。监工是独立进程（capitalist s
 ## 2. 启动监工
 
 注意：在 WorkBuddy 中，本会话不启动监工。宿主会话的凭证授权仅对单条命令有效，命令结束后即失效，不足以支撑常驻进程。
-需要启动时按宿主说明在终端执行（见本节「宿主说明」）。
+需要启动时按宿主说明在终端执行（见本节“宿主说明”）。
 其他宿主可正常启动，监工与工作进程自动在非交互终端运行：
 
 ```bash
@@ -140,7 +140,7 @@ capitalist supervise "<目标>" --agent <宿主>
 
 ## 4. 职责边界
 
-启动监工 (非WorkBuddy)：
+启动监工（非 WorkBuddy）：
 
 ```bash
 capitalist supervise "<目标>" --policy <守卫名> --agent <宿主>   # 前台常驻，关闭终端后下线
@@ -279,6 +279,7 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 | `context`                | 判据来源：完成口径、用户原话与惯例冲突时以谁为准、报告写到什么程度 |
 | `redlines`               | 命令与操作的正则规则，命中后按 `level` 处理                        |
 | `local_guard`            | 本机路径边界：可以写的范围、敏感路径、敏感文件名与通配             |
+| `search_guard`           | 大范围搜索管控：整盘、盘符根、主目录与不可确认变量起点的递归搜索需提交申请；宿主 Glob/Grep 直转用户裁决 |
 | `redlines[].defer`       | 命中后转交路径判定，如 `local_delete`；其余按 `level` 处理         |
 | `local_guard.sensitive_globs` | 敏感文件名的通配模式                                         |
 | `env_notes`              | 环境前提。只写“以探测结果为准”，不写死平台与工具链                 |
@@ -290,6 +291,12 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 1. 改守卫文件：`local_guard.allow_roots` 加目录，或给红线改 `level`、补 `skip_if`。这份守卫下的所有任务根都生效。
 2. `capitalist justify <路径> "<理由>" --ttl <秒>`：临时放行一个越界路径，放行记入待复核。
 3. `capitalist adopt --policy <名|路径>`：给已有任务根更换守卫。
+
+大范围搜索（`find /`、从盘符根或用户主目录递归、`locate` 等全盘索引工具，以及宿主 Glob/Grep 从根或主目录检索）默认拦截，按申请处理而非直接拒绝：
+
+- shell 命令被拦截后，按回执执行 `capitalist justify "<起点>" "<理由>" --id <编号>` 提交理由，由监工裁决；批准只对本次动作有效，未批准前不要重试同一命令。
+- 宿主内置 Glob/Grep 触发时不经过监工模型，直接在看板弹出用户裁决。
+- 起点在任务根或 `local_guard.allow_roots` 内的搜索不拦截；`search_guard.allow_roots` 可单独追加允许搜索的根，缺省回退 `local_guard.allow_roots`；`block_home: false` 关闭主目录根管控，`enabled: false` 关闭整项。敏感路径（`~/.ssh`、系统目录等）仍由 `local_guard` 硬拒，不提供申请通道。
 
 ### 红线级别判定表
 

@@ -12,6 +12,7 @@ const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {MqModel} = require("../dist/model/dispatch/MqModel.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
 const {MessageStreamService} = require("../dist/service/board/message/MessageStreamService.js");
+const {MessageRenderService} = require("../dist/service/board/message/MessageRenderService.js");
 
 function sandbox() {
   const base = mkdtempSync(join(tmpdir(), "capitalist-mq-"));
@@ -140,4 +141,50 @@ test("答复按 msg 回查所属派单后进入任务面板，并标为已答复
   assert.match(receipt.text, /WHY-判定理由原文/);
   assert.match(receipt.text, /SAY-回给进程的话/);
   assert.strictEqual(said.status, "done", "已有答复的申报应标为已答复");
+});
+
+test("裁决未写 WHY：不渲染空的理由行，只保留结论与答复", () => {
+  const text = MessageRenderService.of().mqTriageText({
+    decision: "nudge",
+    why: "",
+    say: "按验收证据补齐截图后再提交",
+  });
+  const lines = text.split("\n");
+  assert.strictEqual(lines.length, 2, `应只有结论与答复两行，实际：${JSON.stringify(lines)}`);
+  assert.match(lines[0], /^处理结论：已纠正方向/);
+  assert.match(lines[1], /^答复：按验收证据补齐截图后再提交/);
+  assert.doesNotMatch(text, /理由：/, "WHY 缺失时不得留下空的理由标签行");
+  assert.ok(lines.every((line) => line.trim()), "不得出现空行");
+});
+
+test("WHY 与答复是同一句话（省略 WHY 后用正文兜底）：同句只显示一次", () => {
+  const same = "证据足以结束，予以通过";
+  const text = MessageRenderService.of().mqTriageText({decision: "accept", why: same, say: same});
+  assert.strictEqual(text.split(same).length - 1, 1, "兜底导致两句相同时，答复正文只能出现一次");
+  assert.doesNotMatch(text, /理由：/, "理由与答复同句时不再单独渲染理由行");
+  assert.match(text, /^处理结论：报告通过\n答复：证据足以结束，予以通过$/);
+});
+
+test("WHY 与答复不同：理由行与答复行都保留，不被去重误删", () => {
+  const text = MessageRenderService.of().mqTriageText({
+    decision: "reject",
+    why: "缺少可核对的产出证据",
+    say: "补齐运行结果与产物清单后重新提交",
+  });
+  const lines = text.split("\n");
+  assert.strictEqual(lines.length, 3);
+  assert.match(lines[0], /^处理结论：报告驳回/);
+  assert.match(lines[1], /^理由：缺少可核对的产出证据/);
+  assert.match(lines[2], /^答复：补齐运行结果与产物清单后重新提交/);
+});
+
+test("模型始终没给理由（落库为占位文案）：卡片只保留结论一行，不显示占位理由", () => {
+  const text = MessageRenderService.of().mqTriageText({
+    decision: "accept",
+    why: "(模型未给出理由)",
+    say: "",
+  });
+  assert.strictEqual(text, "处理结论：报告通过", `无实质理由时应只剩结论行，实际：${JSON.stringify(text)}`);
+  assert.doesNotMatch(text, /理由：/, "不得渲染空泛的占位理由行");
+  assert.doesNotMatch(text, /模型未给出理由/, "占位文案只留在内部记录，不出现在卡片上");
 });

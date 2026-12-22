@@ -34,7 +34,21 @@ const paths = computed(() => (Array.isArray(cur.value?.paths) ? cur.value.paths.
 const reason = computed(() => String(cur.value?.reason || "").trim());
 const why = computed(() => String(cur.value?.why || "").trim());
 const command = computed(() => String(cur.value?.command || "").trim());
-const kindLabel = computed(() => (cur.value?.kind === "delete" ? tr("删除") : tr("允许范围外")));
+const kindLabel = computed(() => {
+  const kind = cur.value?.kind;
+  if (kind === "delete") return tr("删除");
+  if (kind === "search") return tr("大范围搜索");
+  if (kind === "script") return tr("脚本审核");
+  return tr("允许范围外");
+});
+// 标题旁的一句话说明：不同申请种类的动作性质不同，避免搜索与脚本申请都显示成“范围外操作”。
+const kindHint = computed(() => {
+  const kind = cur.value?.kind;
+  if (kind === "delete") return tr("工作进程请求执行一次删除操作");
+  if (kind === "search") return tr("工作进程请求发起一次大范围搜索");
+  if (kind === "script") return tr("工作进程请求执行一段待审核脚本");
+  return tr("工作进程请求执行一次范围外的操作");
+});
 const step = computed(() => tr("第 {n} / {m} 项", {n: 1, m: items.value.length}));
 
 // 换一条申请时清理上一条的拒绝草稿与失败提示，避免理由落到别的申请上。

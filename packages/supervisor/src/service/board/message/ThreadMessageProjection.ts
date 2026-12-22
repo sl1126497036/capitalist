@@ -819,7 +819,7 @@ export class ThreadMessageProjection {
     const targetId = String(r.target ?? "");
     const td = targetId ? this.ctx.dispatches.find((x) => String(x.id) === targetId) : undefined;
     const ts = String(td?.status ?? "");
-    if (!td) return "已登记，随归属派单带入";
+    if (!td) return "已登记，随所属派单带入";
     if (ts === DISPATCH_STATUS.open) return "随派单启动带入";
     if (ts === DISPATCH_STATUS.claimed || ts === DISPATCH_STATUS.reported || ts === DISPATCH_STATUS.review)
       return "已登记，进程下一次动作时送达";

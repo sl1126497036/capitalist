@@ -297,10 +297,12 @@ test("K-09 冻结集合与补派集合互不相同", () => {
   for (const s of ["done", "canceled", "failed", "paused"]) assert.strictEqual(needsFreeze({status: s}), false, s);
   assert.strictEqual(needsFreeze({status: "done", paused_at: new Date().toISOString()}), false);
 
-  for (const s of ["open", "claimed", "review", "done", "canceled"]) {
+  // reported 是已申报待裁决的在途单：漏判会让补派扫描把该链当成无活单，从旧失败单重复派生。
+  for (const s of ["open", "claimed", "reported", "review", "done", "canceled"]) {
     assert.strictEqual(chainHasOutcomeOrLive({status: s}), true, s);
   }
-  for (const s of ["failed", "reported", "paused"]) {
+  // failed 是补派触发源；paused 不是合法状态（暂停是 paused_at 标记），未知状态不得误判为存活。
+  for (const s of ["failed", "paused"]) {
     assert.strictEqual(chainHasOutcomeOrLive({status: s}), false, s);
   }
 });

@@ -433,7 +433,7 @@ test("业务拒绝经单一 catch 映射：不存在的派单是 target_missing 
     assert.equal(body.ok, false);
     assert.equal(body.code, "target_missing");
     assert.equal(body.scope, "function");
-    assert.match(String(body.error), /没有这个任务单/);
+    assert.match(String(body.error), /任务不存在：D-not-there/);
   });
 });
 

@@ -170,3 +170,47 @@ test("⑫ 普通手动暂停仍显示暂停中", () => {
   assert.equal(row.text, "暂停中");
   assert.equal(row.warn, true);
 });
+
+test("⑬ 监工判定该派单时显示实时过程气泡，压过静态“待裁决”", () => {
+  const judging = {status: "reported", end: "judging", dispatch: "D-1"};
+  const live = state.stateRowBase(ctx({
+    thread: {
+      ...judging,
+      judge: {label: "正在执行核查命令", detail: "git status --short", at: "2026-12-21T00:00:00Z"},
+    },
+  }));
+  assert.equal(live.text, "正在执行核查命令：git status --short");
+  assert.equal(live.dots, true);
+  assert.equal(live.run, true);
+  // 判定结束、judge 字段撤下后回到静态结局词。
+  const still = state.stateRowBase(ctx({thread: judging}));
+  assert.equal(still.text, "待裁决");
+  assert.equal(still.dots, false);
+});
+
+test("⑭ 监工状态行优先展示判定细节，idle 推断下也不丢", () => {
+  const detailed = state.stateRowBase(ctx({
+    supervisor: true,
+    capActivity: {kind: "analyze", action: "triage", detail: "正在检索代码与记录：retryService.ts"},
+  }));
+  assert.equal(detailed.text, "正在检索代码与记录：retryService.ts");
+  assert.equal(detailed.dots, true);
+  const idleWithDetail = state.stateRowBase(ctx({
+    supervisor: true,
+    capActivity: {kind: "idle", action: "", detail: "正在思考：核对上一轮卡点"},
+    pendingTasks: true,
+  }));
+  assert.equal(idleWithDetail.text, "正在思考：核对上一轮卡点");
+});
+
+test("⑮ 介入气泡仅在显式 actDots 时跳动，默认保持静态", () => {
+  const base = state.stateRowBase(ctx({supervisor: true, pendingTasks: true}));
+  const staticAct = state.stateRow(base, "介入中", "思考中");
+  assert.equal(staticAct.dots, false);
+  const movingAct = state.stateRow(base, "介入中", "思考中", true);
+  assert.equal(movingAct.text, "介入中");
+  assert.equal(movingAct.dots, true);
+  // 无基行的补显路径同样受第四参控制。
+  assert.equal(state.stateRow(null, "介入中", "思考中", true).dots, true);
+  assert.equal(state.stateRow(null, "已介入").dots, false);
+});

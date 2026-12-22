@@ -26,10 +26,12 @@ const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js
 const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {DispatchTreeRules} = require("../dist/model/rules/DispatchTreeRules.js");
 const {DispatchWriteModel} = require("../dist/model/dispatch/DispatchWriteModel.js");
+const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
 const {TaskStateModel} = require("../dist/model/record/TaskStateModel.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
+const {TriageService} = require("../dist/service/judge/TriageService.js");
 /*
  * 判定通道指向不存在的可执行文件：本文件验证“判定失败后如何传导”，
  * 不验证“模型是否认为应当重试”。未加拦截时，每次判定失败都会实际拉起一个模型会话。
@@ -113,6 +115,18 @@ function alive(pid) {
 
 const quiet = () => {
 };
+
+/* ask 异步化后，级联转人工在同步段只写 ask_pending；端到端用例用桩替代判定层补问句。 */
+function stubComposeAsk(impl) {
+  const svc = TriageService.of();
+  const prev = svc.composeAsk;
+  svc.composeAsk = impl;
+  return () => {
+    svc.composeAsk = prev;
+  };
+}
+
+const settleAsks = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 /** 一条“父节点带一条链”的标准现场：父已失败两次，第三次正运行中，下面挂两代子孙。 */
 function scene(root, {log = "worker 崩了：unexpected exit"} = {}) {
@@ -227,16 +241,23 @@ test("普通失败写根因诊断：异常退出、无产出、额度中断都�
   }
 });
 
-test("诊断未能定位原因：登记待裁决并标记阻塞，等待人工处理", () => {
+test("诊断未能定位原因：登记待裁决并标记阻塞，等待人工处理", async () => {
   const root = sandbox();
   scene(root, {log: "一些没头没尾的输出\n第二个 worker 崩了"});
 
   __testing.cascadeFailure(root, row(root, "P2"), 3, quiet);
 
-  const inbox = JsonFileUtils.of().readJsonl(join(root, ".capitalist", "inbox", "qa.jsonl")).filter((q) => q.type === "ask");
-  assert.equal(inbox.length, 1, "要登记一条待裁决问题");
-  assert.match(String(inbox[0].text), /级联失败 P2/);
-  assert.match(String(inbox[0].context), /诊断原因/);
+  // 同步段只落 ask_pending 事件：触发点在级联处理链里，无法等待模型补问句。
+  const pending = events(root, "ask_pending");
+  assert.equal(pending.length, 1, "要登记一条待裁决问题");
+  assert.match(String(pending[0].ask_key), /^cascade:P2:/);
+  assert.equal(pending[0].cause, "cascade");
+  assert.equal(pending[0].dispatch, "P2");
+  assert.match(String(pending[0].summary), /级联失败 P2/);
+  assert.ok(
+    Array.isArray(pending[0].facts) && pending[0].facts.some((f) => /诊断原因/.test(String(f))),
+    "待裁决问题要带上诊断原因与依据",
+  );
 
   const st = TaskStateModel.of().load(root);
   assert.equal(st.blockers.length, 1, "应标记阻塞，否则宽限期后派单会自行重启");
@@ -245,6 +266,19 @@ test("诊断未能定位原因：登记待裁决并标记阻塞，等待人工�
   assert.equal(events(root, "dispatch_cascade_diagnosed")[0].cause, "unknown");
   assert.equal(events(root, "dispatch_cascade_escalated").length, 1);
   assert.equal(row(root, "P2").retry_verdict, "give_up", "父节点不许被自动重试");
+
+  // 后台补生成后，待裁决事由要真正进入 inbox；判定层不可用时按事由摘要兜底成自由作答。
+  const restore = stubComposeAsk(async () => ({question: "", options: [], why: "", fallback: true, error: "test"}));
+  try {
+    await TriageService.of().composePendingAsks(root, quiet);
+    await settleAsks();
+  } finally {
+    restore();
+  }
+  const asks = InboxModel.of().openInboxAsks(root);
+  assert.equal(asks.length, 1, "待生成提问最终落成一条 inbox 问题");
+  assert.match(String(asks[0].text), /级联失败 P2/);
+  assert.equal(asks[0].dispatch, "P2");
 });
 
 test("被拒（权限/凭证）：不进行自动重试，直接转人工", () => {
@@ -255,7 +289,10 @@ test("被拒（权限/凭证）：不进行自动重试，直接转人工", () =
 
   assert.equal(events(root, "dispatch_cascade_diagnosed")[0].cause, "denied");
   assert.equal(events(root, "dispatch_subtree_reset").length, 0, "被拒不重跑");
-  assert.equal(JsonFileUtils.of().readJsonl(join(root, ".capitalist", "inbox", "qa.jsonl")).filter((q) => q.type === "ask").length, 1);
+  const pending = events(root, "ask_pending");
+  assert.equal(pending.length, 1, "被拒直接登记待裁决问题");
+  assert.equal(pending[0].cause, "cascade");
+  assert.equal(pending[0].dispatch, "P2");
 });
 
 test("上下文超限：重置子树并重新运行一次，父节点换用新派单、子节点回到可派", () => {
@@ -307,8 +344,10 @@ test("原因可修复但已自动重置过一次：不再重新运行，转人�
   __testing.cascadeFailure(root, row(root, "P2"), 3, quiet);
 
   assert.equal(events(root, "dispatch_subtree_reset").length, 0, "第二次不再自动重跑");
-  assert.equal(events(root, "dispatch_cascade_escalated").length, 1);
-  assert.match(String(JsonFileUtils.of().readJsonl(join(root, ".capitalist", "inbox", "qa.jsonl"))[0].text), /已自动重置过 1 次/);
+  const escalated = events(root, "dispatch_cascade_escalated");
+  assert.equal(escalated.length, 1);
+  assert.match(String(escalated[0].why), /已自动重置过 1 次/, "转人工说明要讲清已自动重置的次数");
+  assert.equal(events(root, "ask_pending").length, 1, "同时登记待裁决问题");
 });
 
 test("descendantsOf 取全部后代（不只直接子节点），成环不陷入死循环", () => {

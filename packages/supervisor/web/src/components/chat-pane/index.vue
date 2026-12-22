@@ -47,8 +47,6 @@ const props = defineProps({
   total: {type: Number, default: 0},
   truncated: {type: Boolean, default: false},
   canLoadOlder: {type: Boolean, default: false},
-  // 已在默认时间窗之外向前展开：控制消息流顶部“收起旧记录”按钮。
-  olderExpanded: {type: Boolean, default: false},
   // 选中的会话；监工模式下为 null。
   thread: {type: Object, default: null},
   threads: {type: Array, default: () => []},
@@ -93,7 +91,7 @@ const props = defineProps({
    */
   asks: {type: Array, default: () => []},
 });
-const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "collapseOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "askDismissed", "new-session", "revoke"]);
+const emit = defineEmits(["send", "capitalist", "handback", "hold", "wake", "pick", "toggleQueue", "close", "done", "loadOlder", "refresh", "pause", "locate", "guardDecided", "askDecided", "askDismissed", "new-session", "revoke"]);
 
 // 判断问题是否带有可恢复对象：所属派单仍存在，或答复会解除部分任务的挂起。
 // 监工发起的问题没有可恢复对象，答复只进入监工会话，不打断当前工作。
@@ -456,11 +454,12 @@ const streamProps = computed(() => ({
   total: props.total,
   truncated: props.truncated,
   canLoadOlder: props.canLoadOlder,
-  olderExpanded: props.olderExpanded,
   offline: props.offline,
   mode: isSupervisor.value ? "capitalist" : "worker",
   live,
   act: supervisorAct.value ? supervisorActText.value : "",
+  // 只有“介入中”跳动；“已介入 / 介入完成”是结果态，静态展示，避免结束后仍像在处理。
+  actDots: supervisorAct.value === "ing",
   held: held.value,
   thumbs: thumbs.value,
   meta: meta.value,

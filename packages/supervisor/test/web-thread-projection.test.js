@@ -250,7 +250,9 @@ function hits(pattern) {
   for (const file of walk(WEB)) {
     const src = readFileSync(file, "utf8");
     const n = (src.match(re) || []).length;
-    if (n) found.push([file.slice(WEB.length + 1), n]);
+    // 断言中的相对路径统一归一化为正斜杠：Windows 下 walk 得到的是反斜杠原生路径。
+    const rel = file.slice(WEB.length + 1).split(/[\\/]/).join("/");
+    if (n) found.push([rel, n]);
   }
   return found;
 }

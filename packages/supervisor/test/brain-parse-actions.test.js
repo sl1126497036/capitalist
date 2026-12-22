@@ -137,3 +137,35 @@ test("选项去重并封顶四条", () => {
 test("没有可执行动作时返回 null，由调用方按通道不可用处理", () => {
   assert.strictEqual(BrainService.of().parseActions("我认为应该继续。\nWHY 没有动作行", ["gap"]), null);
 });
+
+test("多个动作各自携带紧邻的 WHY，顶层 why 与第一个动作对齐", () => {
+  const raw = [
+    "DO dispatch 第一件事：改 A。",
+    "TITLE 改 A 注释",
+    "WHY A 的注释已经过时",
+    "DO dispatch 第二件事：改 B。",
+    "TITLE 改 B 注释",
+    "WHY B 的注释与实现不符",
+  ].join("\n");
+
+  const parsed = BrainService.of().parseActions(raw, ["dispatch"]);
+  assert.ok(parsed);
+  assert.strictEqual(parsed.actions.length, 2);
+  assert.strictEqual(parsed.actions[0].why, "A 的注释已经过时");
+  assert.strictEqual(parsed.actions[1].why, "B 的注释与实现不符");
+  assert.strictEqual(parsed.why, "A 的注释已经过时");
+});
+
+test("未声明动作之后的 WHY 不回挂到上一个合法动作", () => {
+  const raw = [
+    "DO gap 正式派单的第一行。",
+    "DO wait 不该出现",
+    "WHY 属于被丢弃动作的理由",
+  ].join("\n");
+
+  const parsed = BrainService.of().parseActions(raw, ["gap"]);
+  assert.ok(parsed);
+  assert.strictEqual(parsed.actions.length, 1);
+  assert.strictEqual(parsed.actions[0].why, "");
+  assert.strictEqual(parsed.why, "");
+});

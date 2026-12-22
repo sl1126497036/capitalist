@@ -102,7 +102,12 @@ export class MessageRenderService {
     const decision = MQ_DECISION_LABEL[String(e.decision ?? "")] ?? "已处理";
     const why = String(e.why ?? "").trim();
     const say = String(e.say ?? "").trim();
-    return [`处理结论：${decision}`, why ? `理由：${why}` : "", say ? `答复：${say}` : ""]
+    // 裁决层在模型彻底没给理由、DO 正文也为空时会落这句占位文案（内部台账与运行日志仍保留它）；
+    // 卡片面向用户，不展示没有信息量的占位理由。
+    const placeholderWhy = "(模型未给出理由)";
+    // 三种情况不单独渲染理由行：理由为空；理由与答复是同一句（省略 WHY 时用同一正文兜底）；只剩占位文案。
+    const whyLine = why && why !== say && why !== placeholderWhy ? `理由：${why}` : "";
+    return [`处理结论：${decision}`, whyLine, say ? `答复：${say}` : ""]
       .filter(Boolean)
       .join("\n");
   }

@@ -257,6 +257,18 @@ export interface ThreadAttempt {
   by?: string;
 }
 
+// 监工判定进度的看板视图：由 runtime/judge-progress.json 投影，字段可直接渲染；判定结束即不再下发。
+export interface ThreadJudgeView {
+  // 状态词：正在分析 / 正在执行核查命令 / 正在思考 …
+  label: string;
+  // 单行过程细节（命令、路径或思考片段），可空。
+  detail?: string;
+  // 判定会话基线名，用于区分申报裁决、重试判定等类型。
+  lane?: string;
+  // 最近更新时间（ISO）。
+  at: string;
+}
+
 
 export interface ThreadSummary {
   id: string;
@@ -292,6 +304,8 @@ export interface ThreadSummary {
   alive?: boolean;
   log_idle_sec?: number;
   doing?: WorkerDoing;
+  // 监工正在判定该派单时的实时过程；有值时前端显示跳动的过程气泡，优先级高于静态“待裁决”。
+  judge?: ThreadJudgeView;
   stuck?: WorkerStuckState;
   promoted_at?: string;
   urgent?: boolean;

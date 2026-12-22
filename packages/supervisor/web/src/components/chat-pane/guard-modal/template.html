@@ -8,7 +8,7 @@
 
     <div class="gkindrow">
       <span class="gkind" :class="cur.kind === 'delete' ? 'del' : 'out'">{{ kindLabel }}</span>
-      <span class="gwho">{{ t("工作进程请求执行一次范围外的操作") }}</span>
+      <span class="gwho">{{ kindHint }}</span>
     </div>
 
     <dl class="gfields">
@@ -27,6 +27,7 @@
         <dt>{{ t("事由") }}</dt>
         <dd>
           <span v-if="reason" class="gtext">{{ reason }}</span>
+          <span v-else-if="cur.directUser" class="gdim">{{ t("宿主内置搜索工具触发，无需工作进程补充理由") }}</span>
           <span v-else class="gdim">{{ t("工作进程未补充理由") }}</span>
         </dd>
       </div>

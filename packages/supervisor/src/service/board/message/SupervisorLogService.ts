@@ -109,7 +109,7 @@ interface SupervisorLogView {
   since_hours: number;
   main: number;
   log: number;
-  // 时间窗之外仍有事件，或被 limit 截断；界面据此决定是否提供“展开更早的消息”。
+  // 时间窗之外、仍属于当前会话代的事件存在时为真；界面据此决定是否提供“展开更早的消息”。
   has_older: boolean;
   messages: ThreadMessage[];
 }
@@ -710,15 +710,18 @@ export class SupervisorLogService {
       main,
       log: merged.length - main,
       /*
-       * “还有更早的”只有两种来源：窗口内被 limit 截断，或时间窗之外仍有本会话的事件。
+       * “还有更早的”只由时间窗决定：窗外仍有属于当前会话代的事件或派单记录时才为真。
+       * 窗口内消息多少都不点亮入口——条数被截断不代表窗外还有历史。
        * 会话下界之前的记录属于上一轮对话，不提供展开：那里无当前会话的内容。
        */
       has_older:
-        merged.length > ctx.limit ||
         rows.some((e) => ctx.olderThanWindow((e as { at?: unknown }).at)) ||
         ctx.dispatchRows.some((d) => ctx.olderThanWindow(d.at)),
+      // limit>0 时只下发最新 limit 条（未读水位等轻量调用）；limit=0 按时间窗全量下发。
       // 与会话消息同一出口：字段级改写只在 maskThreadMessage 一处维护。
-      messages: merged.slice(Math.max(0, merged.length - ctx.limit)).map((m) => MessageRenderService.of().maskThreadMessage(m, ctx.nos)),
+      messages: (ctx.limit > 0 ? merged.slice(Math.max(0, merged.length - ctx.limit)) : merged).map((m) =>
+        MessageRenderService.of().maskThreadMessage(m, ctx.nos),
+      ),
     };
   }
 
@@ -765,7 +768,9 @@ export class SupervisorLogService {
     root: string,
     opts: { limit?: number; hours?: number } = {},
   ): SupervisorLogView {
-    const limit = Math.max(1, Math.min(Math.floor(opts.limit ?? 120) || 120, 400));
+    // 显式传 0 表示不按条数截断、按时间范围取全；正数限制在 1..400，未传按 120。
+    const limit =
+      opts.limit === 0 ? 0 : Math.max(1, Math.min(Math.floor(opts.limit ?? 120) || 120, 400));
     // 时间窗过滤事件年龄，历史上发过的指令不重放。
     const hours = Number.isFinite(opts.hours) && (opts.hours as number) >= 0 ? (opts.hours as number) : 6;
     const cutTs = hours > 0 ? Date.now() / 1000 - hours * 3600 : 0;

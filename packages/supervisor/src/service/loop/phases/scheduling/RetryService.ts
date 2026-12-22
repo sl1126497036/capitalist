@@ -114,12 +114,18 @@ export class RetryService {
     return (RetryService.instance ??= new RetryService());
   }
 
-  // 重派验收规则取链上最近一次的打回结论（review_note）。
+  /**
+   * 重派验收规则取链上最近一次监工打回结论（`reject_note`）。
+   *
+   * 不能取 `review_note`：那是工作进程的申报正文，`markReported` 每次上报都会覆盖，
+   * 未经打回的失败单也可能带着它。链上没有打回记录时返回空串，不生成“上次打回的结论”段，
+   * 避免把申报正文张冠李戴成驳回意见。
+   */
   retryAcceptOf(chain: Dispatch[]): string {
     const ordered = chain.slice().sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")));
     for (const r of ordered) {
-      const review = String(r.review_note ?? "").trim();
-      if (review) return `上次打回的结论：${review.slice(0, 240)}`;
+      const reject = String(r.reject_note ?? "").trim();
+      if (reject) return `上次打回的结论：${reject.slice(0, 240)}`;
     }
     return "";
   }

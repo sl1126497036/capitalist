@@ -7,6 +7,7 @@ import type {ChildProcess} from "node:child_process";
 
 
 import {LIMITS} from "./ChatPlanService";
+import {WorkerTerminateService} from "../worker/WorkerTerminateService";
 
 
 export interface ChatTimers {
@@ -24,11 +25,22 @@ export class ChatTimersService {
   }
 
   // 超时先结束子进程，再按失败结算；进程已退出时 kill 失败不影响结论。
+  // 必须按进程树结束：Windows 上 spawn 的是 .cmd shim 或 CLI 入口，只 kill 根进程会留下
+  // CLI 及其拉起的 PowerShell / git 等工具进程持续占用会话与端口。
   private killQuietly(child: ChildProcess): void {
+    const pid = child.pid;
     try {
+      if (pid && Number.isInteger(pid) && pid > 0) {
+        WorkerTerminateService.of().killTree(pid);
+        return;
+      }
       child.kill();
     } catch {
-      // 进程已退出
+      try {
+        child.kill();
+      } catch {
+        // 进程已退出
+      }
     }
   }
 

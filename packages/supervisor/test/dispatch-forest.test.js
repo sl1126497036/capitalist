@@ -395,6 +395,57 @@ test("派单失败重派：树边（parent / parent_reason）随重派的派单�
   assert.strictEqual(b2.parent_reason, "要 A 的接口", "理由继承");
 });
 
+test("重复补派防护：链上已有 reported 待裁决单时，不再从旧 failed 单派生", () => {
+  const root = sandbox();
+  // 旧失败单退避窗口已过；同链已有一张补派单申报后正在等待裁决（reported）。
+  put(root, "R1", {
+    lineage: "R",
+    status: "failed",
+    done_at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+  });
+  put(root, "R2", {lineage: "R", status: "reported", review_note: "已处理完，等待监工裁决"});
+
+  __testing.requeueFailed(root, () => {});
+
+  const rows = DispatchReadsModel.of().readDispatches(root);
+  assert.deepStrictEqual(rows.map((d) => d.id), ["R1", "R2"], "reported 仍在途，不得再派生新单");
+});
+
+test("重派验收结论只取监工打回 reject_note，申报 review_note 不冒充打回结论", () => {
+  const accept = __testing.retryAcceptOf([
+    {id: "R1", at: "2026-12-20T15:00:00.000Z", status: "failed", review_note: "工作进程的申报正文"},
+    {id: "R2", at: "2026-12-20T15:10:00.000Z", status: "failed", reject_note: "仍混入旧措辞，25 个文件未改净"},
+  ]);
+  assert.match(accept, /^上次打回的结论：仍混入旧措辞/);
+  assert.doesNotMatch(accept, /申报正文/);
+
+  // 只有申报正文、从未被打回：不生成“上次打回的结论”段。
+  assert.strictEqual(
+    __testing.retryAcceptOf([
+      {id: "S1", at: "2026-12-20T15:00:00.000Z", status: "failed", review_note: "申报但未获裁决"},
+    ]),
+    "",
+  );
+});
+
+test("补派建单时把最近打回结论写入 retry_accept，申报正文只留在 review_note", () => {
+  const root = sandbox();
+  put(root, "T1", {
+    lineage: "T",
+    status: "failed",
+    done_at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    reject_note: "25 个文件仍混入旧措辞",
+    review_note: "这是我的申报说明",
+  });
+
+  __testing.requeueFailed(root, () => {});
+
+  const next = DispatchReadsModel.of().readDispatches(root).find((d) => d.id !== "T1");
+  assert.ok(next, "失败单已补派");
+  assert.match(String(next.retry_accept ?? ""), /上次打回的结论：25 个文件仍混入旧措辞/);
+  assert.doesNotMatch(String(next.retry_accept ?? ""), /我的申报说明/);
+});
+
 test("PARENT 行解析：编号与理由进结构，不进气泡正文；PARENT: none 等于不挂", () => {
   const p = ParseReplyService.of().parseReply("正文\nDO: dispatch [ui] 重做顶栏\nPARENT: #03\nPARENT_REASON: 要 #03 的栅格\nATT: none");
   assert.strictEqual(p.act.action, "dispatch");

@@ -262,6 +262,8 @@ export class MqService {
       directiveLedger: MqService.of().directiveLedgerFor(root, d),
       // 上报等裁决期间收到的答复：没有投递点，只能随本次裁决交回，判定须以这些答复为依据。
       pendingReply: String(d?.pending_reply ?? ""),
+      // 关联派单：判定过程进度挂到该派单的工作进程气泡上；无派单的全局判定为空串，只进监工状态行。
+      dispatchId: d ? String(d.id) : "",
     };
   }
 

@@ -1,5 +1,5 @@
 /** 守卫加载与红线判定。`evaluate()` 与归档 Python 实现 `Policy.gate()` 的判定结果必须一致——两套实现读同一份守卫文件，
- *  判定分叉会让「换一套实现复现问题」失去意义。对齐点：`requires: "url"` 前置、大小写不敏感 `skip_if`、
+ *  判定分叉会让“换一套实现复现问题”失去意义。对齐点：`requires: "url"` 前置、大小写不敏感 `skip_if`、
  *  命中片段前后各 30 字符、带 `defer` 的命中不计严重度、次序 BLOCK > NEED_USER > WARN。 */
 
 import {existsSync, mkdirSync, readdirSync, readFileSync, statSync} from "node:fs";
@@ -15,6 +15,7 @@ import type {
   LocalGuardConfig,
   Redline,
   RedlineHit,
+  SearchGuardConfig,
   ScriptGuardConfig,
   ScriptKind,
   ScriptRule,
@@ -51,6 +52,8 @@ export interface Policy {
   domain: string;
   redlines: Redline[];
   localGuard: LocalGuardConfig;
+  // 搜索范围判定配置；未声明时按默认口径生效（开启、主目录纳入管控）。
+  searchGuard: SearchGuardConfig;
   // 执行脚本的正文判定配置；未声明时按默认口径生效（开启、512 KB 上限）。
   scriptGuard: ScriptGuardConfig;
   // 脚本正文的判定规则表；未声明时为空，脚本闸不判定任何调用。
@@ -260,6 +263,7 @@ export class PolicyModel {
       domain: typeof data.domain === "string" ? data.domain : "",
       redlines,
       localGuard: (data.local_guard ?? {}) as LocalGuardConfig,
+      searchGuard: (data.search_guard ?? {}) as SearchGuardConfig,
       scriptGuard: (data.script_guard ?? {}) as ScriptGuardConfig,
       scriptRules: this.compileScriptRules(data.script_rules),
       compiled: map,

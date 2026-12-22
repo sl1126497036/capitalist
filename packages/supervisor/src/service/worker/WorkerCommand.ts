@@ -2,16 +2,59 @@
  *  本模块只负责命令行与环境的构造，进程控制见 {@link WorkerHandle}。 */
 
 import {HostDetectGateway} from "../../adapter/agent/HostDetectGateway";
-import {delimiter, dirname, join} from "node:path";
+import {delimiter, dirname, join, win32} from "node:path";
 import {Dispatch} from "../../model/record/DispatchReadsModel";
 import {WorkersModel, WORKER_STATUS} from "../../model/record/WorkersModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
 import {workers as workersLoc} from "../../model/record/PathLayoutModel";
 import {WorkerFilesModel} from "../../model/record/WorkerFilesModel";
+import {ChatDiagFileModel} from "../../model/record/ChatDiagFileModel";
 import type {HostImpl, WorkerSession} from "../../adapter/agent/ContractGateway";
 import {AgentRegistry} from "../../adapter/agent/AgentRegistry";
 import {SessionLaneService} from "../judge/SessionLaneService";
 import type {WorkerHost} from "./WorkerHandle";
+
+/**
+ * 解析 Windows 下腾讯系 CLI（CodeBuddy / WorkBuddy headless，后者工作进程同样走 codebuddy）应显式使用的 PowerShell。
+ *
+ * 这些 CLI 启动时先探测 PowerShell 7（pwsh）：本机未安装时探测抛 ENOENT，CLI 捕获后回退系统自带的
+ * Windows PowerShell 5.1，命令仍可正常执行，只留下调试噪音。这里在子进程环境中指定一个确实存在的解释器，
+ * 让探测第一步即命中，兼容未安装 PowerShell 7 的插件用户，不要求额外安装 64 位运行时。
+ *
+ * 返回 null 表示不注入：非 Windows；已显式设置 `CODEBUDDY_POWERSHELL_PATH`（即使路径无效也不覆盖用户选择，
+ * 交由 CLI 自行告警回退）；或标准位置均不存在（保留 CLI 原生的 PATH 探测与硬编码回退）。
+ * 候选路径固定按 Windows 规则拼接，保证该纯函数在非 Windows 的测试机上也得到一致结果。
+ */
+export function resolveWindowsPowerShellPath(input: {
+  platform: NodeJS.Platform;
+  env: NodeJS.ProcessEnv;
+  exists: (path: string) => boolean;
+}): string | null {
+  if (input.platform !== "win32") return null;
+  if (input.env.CODEBUDDY_POWERSHELL_PATH) return null;
+
+  const candidates: string[] = [];
+  const programFiles = input.env.ProgramFiles;
+  if (programFiles) candidates.push(win32.join(programFiles, "PowerShell", "7", "pwsh.exe"));
+  const programFilesX86 = input.env["ProgramFiles(x86)"];
+  if (programFilesX86 && programFilesX86 !== programFiles) {
+    candidates.push(win32.join(programFilesX86, "PowerShell", "7", "pwsh.exe"));
+  }
+  const systemRoot = input.env.SystemRoot || "C:\\Windows";
+  candidates.push(win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
+
+  for (const candidate of candidates) {
+    try {
+      if (input.exists(candidate)) return candidate;
+    } catch {
+      // 单个候选不可访问时继续尝试下一个；环境探测不得阻断子进程启动。
+    }
+  }
+  return null;
+}
+
+// PowerShell 回退诊断每个监工进程只写一次：worker 与判定通道会反复构造环境，避免重复刷同一条记录。
+let powerShellFallbackNoted = false;
 
 export class WorkerCommand {
   private static instance: WorkerCommand | null = null;
@@ -125,7 +168,43 @@ export class WorkerCommand {
     for (const [k, v] of Object.entries(extra ?? {})) {
       if (typeof v === "string" && v !== "") env[k] = v;
     }
+    this.applyWindowsPowerShellEnv(env);
     return env;
+  }
+
+  /**
+   * Windows 下为腾讯系 CLI 补齐可用的 PowerShell 路径：优先 PowerShell 7，缺失时回退系统自带 5.1。
+   * 只补空缺，不覆盖 process.env、extra 或调用方显式给出的 `CODEBUDDY_POWERSHELL_PATH`；
+   * 探测与诊断写盘的任何异常都静默降级为不注入，绝不向调度层抛出。
+   */
+  private applyWindowsPowerShellEnv(env: Record<string, string>): void {
+    let selected: string | null = null;
+    try {
+      selected = resolveWindowsPowerShellPath({
+        platform: process.platform,
+        env,
+        exists: (p) => WorkerFilesModel.of().exists(p),
+      });
+    } catch {
+      return;
+    }
+    if (!selected || env.CODEBUDDY_POWERSHELL_PATH) return;
+    env.CODEBUDDY_POWERSHELL_PATH = selected;
+
+    // 回退到 5.1（即未安装 PS7 的目标用户环境）时留一条诊断：ENOENT 探测本身无害，但解释器版本差异需可追溯。
+    if (!powerShellFallbackNoted && /WindowsPowerShell/i.test(selected)) {
+      powerShellFallbackNoted = true;
+      try {
+        ChatDiagFileModel.of().writeChatDiagFile({
+          at: new Date().toISOString(),
+          kind: "windows_powershell_fallback",
+          selected,
+          note: "未发现 PowerShell 7，已为工作进程与判定通道指定系统自带的 Windows PowerShell 5.1；CLI 对 pwsh 的 ENOENT 仅为探测噪音，不影响执行。",
+        });
+      } catch {
+        // 诊断写盘失败不影响子进程环境。
+      }
+    }
   }
 
   // 已剔除的宿主变量名，写入工作进程日志供追溯（不含值）。

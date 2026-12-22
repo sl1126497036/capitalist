@@ -172,6 +172,12 @@ export class HookDispatchGateway {
     ports: HookPorts,
     offline: boolean,
   ): HookDecision {
+    // 宿主内置 Glob/Grep 的搜索范围先于单路径归属判定：无 path 时 pattern 也可能自带根前缀，命中即终裁。
+    if (event.tool === "Glob" || event.tool === "Grep") {
+      const searchDecision = GuardGateGateway.of().fileSearchGate(this.guardBase(ctx, event, hook, offline));
+      if (searchDecision) return searchDecision;
+    }
+
     const p = String(event.toolInput.file_path ?? event.toolInput.path ?? "");
     if (!p.trim()) return hook.passthrough();
     const act: ActionKind = ["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(event.tool) ? "write" : "read";
@@ -359,6 +365,10 @@ export class HookDispatchGateway {
     }
     const needUser = this.needUserDeny(hook, event, ctx, cmd, gate);
     if (needUser) return needUser;
+
+    // 搜索兜底闸补路径提取盲区（裸根、裸主目录、变量起点、索引工具）；批准时不短路，继续写锁流程。
+    const searchDecision = GuardGateGateway.of().shellSearchGate(this.guardBase(ctx, event, hook, offline), cmd);
+    if (searchDecision && !this.allowedBy(searchDecision)) return searchDecision;
 
     const writeTargets = act === "write" ? this.shellWriteTargets(cmd, ctx.root) : [];
     if (writeTargets.length > 0) return this.guardFileLock(hook, event, ctx, writeTargets, "write") as HookDecision;

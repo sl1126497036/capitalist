@@ -168,6 +168,12 @@ export interface Dispatch {
   // 工作进程报完成时写的说明，确认后转成正式结束 note。
   review_note?: string;
   /**
+   * 监工打回结论（`review_rejected_inline` / `review_rejected_reopened` 时写入）。
+   * 与 `review_note` 分开：后者是工作进程的申报正文，每次上报都会覆盖；
+   * 重派验收段只认本字段，避免把申报正文误标成“上次打回的结论”。
+   */
+  reject_note?: string;
+  /**
    * 上报等裁决期间监工答复的内容：等待裁决期间进程阻塞在 `capitalist report` 的等待循环里，
    * 不领取指令，写入插话队列的答复结案后判定层会视为无处投递。答复记录在此处，随裁决理由交回，用完即清除。
    */

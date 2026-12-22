@@ -42,6 +42,8 @@ export interface TriageVerdict {
 export interface TriageInput {
   root: string;
   msg: MqMessage;
+  // 本次申报所属派单 id，用于把判定过程进度挂到对应工作进程气泡；缺失时只显示在监工状态行。
+  dispatchId?: string;
   // 本派单的原始任务（派单 action），供判断执行偏差。
   action: string;
   // 同一分片/同一派单最近的失败次数。
@@ -89,6 +91,11 @@ interface PendingAsk {
   facts: string[];
 }
 
+// 用户答复判定的预算：答复落地在 AnswerService 中串行执行，需要快速收敛。
+// 总时长刻意略短于 AnswerService 的 120s 外层兜底，使判定通道先超时返回并在 finally 清理过程进度，避免气泡残留。
+const ANSWER_JUDGE_IDLE_MS = 90_000;
+const ANSWER_JUDGE_MAX_MS = 110_000;
+
 export class TriageService {
   private static instance: TriageService | null = null;
 
@@ -104,11 +111,12 @@ export class TriageService {
 
   // 生成一条问句与选项。供代码识别三处卡点使用：上述卡点无判定上下文，问句不能替用户拟定。
   // 通道不可用或输出不含问句时 `fallback` 为 true，调用方以事由摘要按自由作答登记：模型通道不可用也要让用户看到卡点。
-  async composeAsk(input: { root: string; question: string; facts: string[] }): Promise<AskDraft> {
+  async composeAsk(input: { root: string; question: string; facts: string[]; dispatchId?: string }): Promise<AskDraft> {
     const r = await BrainService.of().decide({
       root: input.root,
       question: input.question,
       facts: input.facts,
+      ...(input.dispatchId ? {dispatchId: input.dispatchId} : {}),
       actions: [
         {
           name: "ask",
@@ -164,6 +172,7 @@ export class TriageService {
       root,
       question: item.summary,
       facts: item.facts,
+      dispatchId: item.dispatch,
     });
     const question = draft.question || item.summary;
     const options = draft.question ? draft.options : [];
@@ -322,6 +331,9 @@ export class TriageService {
         },
       ],
       session: "capitalist-brain-triage",
+      dispatchId: input.dispatchId ?? "",
+      // 申报裁决的动作互斥，一轮只允许给出一个结论，避免多动作之间的理由与动作错配。
+      singleAction: true,
     });
 
     if (r.fallback) {
@@ -401,6 +413,9 @@ export class TriageService {
         },
       ],
       session: "capitalist-brain-answer",
+      dispatchId: input.dispatch,
+      timeoutMs: ANSWER_JUDGE_IDLE_MS,
+      maxMs: ANSWER_JUDGE_MAX_MS,
     });
 
     if (r.fallback) {
