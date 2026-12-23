@@ -43,7 +43,7 @@ export interface CompiledScriptRule extends ScriptRule {
 }
 
 /**
- * 解析后的守卫，判定层只依赖该结构。`failedRedlines` 非空表示有红线未生效，调用方须上报，不能当作规则齐备。
+ * 解析后的守卫策略，守卫裁决只依赖该结构。`failedRedlines` 非空表示有红线未生效，调用方须上报，不能当作规则齐备。
  */
 export interface Policy {
   data: PolicyData;

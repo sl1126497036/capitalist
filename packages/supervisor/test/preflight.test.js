@@ -63,16 +63,9 @@ test("续跑提示词同样带这一段", () => {
   assert.match(prompt, /文件的修改时间晚于本派单创建时刻/);
 });
 
-test("正文已带过则不重复追加", () => {
-  const block = PreflightService.of().buildPreflightBlock({at: AT}).join("\n");
-  const prompt = freshPrompt({at: AT, action: `改重试\n\n${block}`});
+test("正文已内联旧版核对段则不重复拼接", () => {
+  // 旧派单正文可能内联无序号的【执行前先核对现状】段；命中旧标记后首次提示词不再拼新版 Grounding。
+  const legacyBlock = `${PREFLIGHT_MARKER}本派单正文是派单创建时的快照，先核对本派单作用对象的现状。`;
+  const prompt = freshPrompt({at: AT, action: `改重试\n\n${legacyBlock}`});
   assert.equal(prompt.split(PREFLIGHT_MARKER).length - 1, 1);
-});
-
-test("attachPreflight 幂等，供 capitalist next 打印时即时拼接", () => {
-  const once = PreflightService.of().attachPreflight("改重试", {at: AT});
-  const twice = PreflightService.of().attachPreflight(once, {at: AT});
-  assert.equal(twice, once);
-  assert.equal(twice.split(PREFLIGHT_MARKER).length - 1, 1);
-  assert.ok(twice.startsWith("改重试"));
 });

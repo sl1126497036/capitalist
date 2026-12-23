@@ -86,7 +86,7 @@ export interface SupervisorDirective {
   /**
    * 本派单验收判据（`ACCEPTANCE:` 行），仅 `dispatch` 消费，建单时写入记录 `acceptance` 字段。
    *
-   * 随派单下发给工作进程，也是判定层判断报告能否结束的依据。未写时按通用规则审。
+   * 随派单下发给工作进程，也是调度层判断报告能否结束的依据。未写时按通用规则审。
    */
   acceptance?: string;
   // 后续动作（`NEXT:` 行）：派单通过后先做的事，目前只认 `review`。
@@ -385,7 +385,7 @@ export class DirectService {
     // 标题只存原文，长度与可用性由建单逻辑 `declaredTitle` 统一判定。
     const declared = String(input.title ?? "").trim();
     if (declared) rec.title = declared;
-    // 验收判据只存原文：怎么写、够不够清楚由判定层判定，解析层不做语义裁剪。
+    // 验收判据只存原文：怎么写、够不够清楚由调度层判定，解析层不做语义裁剪。
     const acc = String(input.acceptance ?? "").trim();
     if (acc && !/^(none|no|无|-|—)$/i.test(acc)) rec.acceptance = acc;
     // 后续动作只认已实现的值；写错的值不留字段，避免建单后按未知动作执行。

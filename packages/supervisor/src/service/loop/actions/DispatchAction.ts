@@ -343,7 +343,7 @@ export class DispatchAction {
     id: string,
     claim: { ownAtts: string[]; srcMsgs: string[]; actionText: string },
   ): { adhoc: ReturnType<NewDispatchModel["composeDispatch"]>; adhocModel: string | undefined } {
-    // 验收判据随派单落盘：判定层按本派单规则判定报告，工作进程据此自检。
+    // 验收判据随派单落盘：调度层按本派单规则判定报告，工作进程据此自检。
     const accDecl = String((d as SupervisorDirective).acceptance ?? "").trim();
     // 后续动作随派单落盘：派单通过后据此决定是否先复核，不落盘则重启后丢失。
     const nextDecl = String((d as SupervisorDirective).next ?? "").trim();

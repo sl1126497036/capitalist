@@ -5,11 +5,11 @@ export class JudgeCloseOutService {
     return (JudgeCloseOutService.instance ??= new JudgeCloseOutService());
   }
 
-  /** 结束与验收规则，工作进程提示词与监工判定层共用。判据以“本派单要求的产出物”为准：
+  /** 结束与验收规则，工作进程提示词与监工调度层共用。判据以“本派单要求的产出物”为准：
    *  不预设产出形态（文件、数据、页面、记录、命令输出、结论均算），也不预设任务类型；两边各写一套必然逐渐不一致。 */
 
   /**
-   * 结束规则正文，各派单入口与判定层共用。
+   * 结束规则正文，各派单入口与调度层共用。
    * @param heading 区块标题；各入口块序不同，序号由调用方传入。
    */
   closeOutRules(heading = "【四、怎么算做完】"): string[] {
@@ -35,7 +35,7 @@ export class JudgeCloseOutService {
     ];
   }
 
-  // 判定层的验收规则：明确“未做本派单未要求的额外核对”不构成打回理由。
+  // 调度层的验收规则：明确“未做本派单未要求的额外核对”不构成打回理由。
   acceptanceFacts(): string[] {
     return [
       "【验收规则】",

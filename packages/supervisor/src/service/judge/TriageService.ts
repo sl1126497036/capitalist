@@ -1,4 +1,4 @@
-// 监工判定层：按申报与证据产出 `TriageVerdict`，动作由 `TickService` 执行。模型通道不可用或输出无法解析时返回 `continue`。
+// 监工调度层：按申报与证据产出 `TriageVerdict`，动作由 `TickService` 执行。模型通道不可用或输出无法解析时返回 `continue`。
 // 需要用户裁决时，问句与选项由模型在同一次输出里给出；代码自身识别卡住的三处（重做超限、上报无人裁决、子树级联失败）
 // 先写一条 `ask_pending` 事件，由 {@link composePendingAsks} 补生成问题。
 
@@ -51,7 +51,7 @@ export interface TriageInput {
   // 当前运行的进程数 / 并行度上限。
   live: number;
   capacity: number;
-  // 本派单的验收判据（随派单下发），判定层据此判断报告是否足以结束；空串表示未声明，按通用规则审查。
+  // 本派单的验收判据（随派单下发），调度层据此判断报告是否足以结束；空串表示未声明，按通用规则审查。
   acceptance?: string;
   // 最近的失败原因（截断）。
   recent: string[];
@@ -299,7 +299,7 @@ export class TriageService {
       "不合格分两种：报告不足但工作可继续（缺证据、仅完成表面工作、与新要求不符）-> reject，退回后同一派单继续执行；",
       "任务本身无法继续（缺权限或凭据、需求自相矛盾、外部依赖不可用、代价不可逆）-> escalate，派单转为等待用户决策。",
     );
-    // 验收标准随判定下发，规则与 closeOut.ts 共用，使工作进程与判定层一致。
+    // 验收标准随判定下发，规则与 closeOut.ts 共用，使工作进程与调度层一致。
     facts.push("", ...JudgeCloseOutService.of().acceptanceFacts());
 
     const r = await BrainService.of().decide({
@@ -334,6 +334,8 @@ export class TriageService {
       dispatchId: input.dispatchId ?? "",
       // 申报裁决的动作互斥，一轮只允许给出一个结论，避免多动作之间的理由与动作错配。
       singleAction: true,
+      // continue 是本 lane 的“不干预、继续推进”动作，作为主动弃权与旧版 DO wait 惯性输出的归一落点。
+      noopAction: "continue",
     });
 
     if (r.fallback) {
@@ -416,6 +418,8 @@ export class TriageService {
       dispatchId: input.dispatch,
       timeoutMs: ANSWER_JUDGE_IDLE_MS,
       maxMs: ANSWER_JUDGE_MAX_MS,
+      // wait 是本 lane 自带的“信息不足、再问一次”动作，作为弃权归一落点；问句与选项仍以模型当轮输出为准。
+      noopAction: "wait",
     });
 
     if (r.fallback) {
@@ -436,7 +440,7 @@ export class TriageService {
 /**
  * 判定一条答复的输入。
  *
- * 与 {@link TriageService.judgeAnswer} 分开声明：判定层不读收件箱与派单记录，本结构只描述事实。
+ * 与 {@link TriageService.judgeAnswer} 分开声明：调度层不读收件箱与派单记录，本结构只描述事实。
  */
 export interface AnswerJudgementInput {
   root: string;

@@ -108,13 +108,15 @@ export class AskIntakeService {
       AskIntakeService.of().escalate(root, ask, `监工答复未送达：${res?.why ?? "答复为空"}`, out);
       return;
     }
-    // 未给出答复即转用户：判定通道不可用时同样如此，问题停在监工处只会让派单持续停滞。
+    // 未给出答复即转用户：主动弃权、通道不可用或模型未给结论都如此，问题停在监工处只会让派单持续停滞。
     const why =
       first?.name === "escalate"
         ? String(first.arg ?? "").trim() || String(first.why ?? "")
-        : r.fallback
-          ? `判定通道未给出结论：${String(r.error ?? "").slice(0, 160)}`
-          : String(first?.why ?? "监工未给出结论");
+        : r.abstained
+          ? `调度层证据不足，转用户裁决：${String(r.abstainWhy ?? "").slice(0, 140)}`
+          : r.fallback
+            ? `判定通道未给出结论：${String(r.error ?? "").slice(0, 160)}`
+            : String(first?.why ?? "监工未给出结论");
     AskIntakeService.of().escalate(root, ask, why, out);
   }
 

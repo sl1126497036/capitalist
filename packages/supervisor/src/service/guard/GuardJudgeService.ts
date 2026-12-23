@@ -87,7 +87,7 @@ export class GuardJudgeService {
     ];
   }
 
-  // 提示词。判断规则写在前面，输出格式与判定层其他调用一致。
+  // 提示词。判断规则写在前面，输出格式与调度层其他模型调用一致。
   private buildPrompt(facts: string[]): string {
     return [
       "你是 capitalist 的权限裁决者。一个工作进程请求在任务根外操作、删除文件或发起大范围搜索，需要你判断是否批准。",

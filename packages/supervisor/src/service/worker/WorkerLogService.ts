@@ -153,7 +153,7 @@ export class WorkerLogService {
     return LOG_NOISE.some((re) => re.test(line));
   }
 
-  // 判定整条事件是否只含思考片段；带正文或工具调用的事件不属于此类。判定层读取日志尾部前需剥离此类行。
+  // 判定整条事件是否只含思考片段；带正文或工具调用的事件不属于此类。调度层读取日志尾部前需剥离此类行。
   isThinkingOnlyLine(line: string): boolean {
     const s = String(line ?? "").trim();
     if (!s) return false;

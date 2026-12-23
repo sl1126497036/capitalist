@@ -1,5 +1,5 @@
 /**
- * 待生成的提问：代码自己发现卡住的地方只登记事由，问句与选项由判定层补出。
+ * 待生成的提问：代码自己发现卡住的地方只登记事由，问句与选项由调度层补出。
  *
  * 判据：`ask_pending` 事件为队列，补出问题后写 `ask_composed`；同一事由只生成一条；
  * 判定通道不可用时按事由摘要登记自由作答，不让卡住的事在界面上消失。
@@ -49,7 +49,7 @@ async function settle() {
   await new Promise((r) => setTimeout(r, 10));
 }
 
-test("补生成提问：问句与选项来自判定层，事件记录已生成", async () => {
+test("补生成提问：问句与选项来自调度层，事件记录已生成", async () => {
   const root = sandbox();
   seedPending(root);
   const restore = stubCompose(async () => ({

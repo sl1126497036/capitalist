@@ -50,7 +50,7 @@ export class WorkersPhase {
         sweeps: rd.stale_sweeps ?? 0,
       });
       /*
-       * 问句与选项交由判定层拟定：人工环节该做什么，取决于为什么一直无人裁决，代码无法预设。
+       * 问句与选项交由调度层拟定：人工环节该做什么，取决于为什么一直无人裁决，代码无法预设。
        * 触发点在同步段、无法等待模型，只登记事由，由下一轮补出问句。
        */
       TriageService.of().recordAskPending(rt.root, {
@@ -122,7 +122,7 @@ export class WorkersPhase {
     }
 
     /*
-     * 提问生成放在最后：前面的步骤只登记“待生成”状态，具体问句由判定层结合事由生成。
+     * 提问生成放在最后：前面的步骤只登记“待生成”状态，具体问句由调度层结合事由生成。
      * 答复落地不在本阶段执行，统一放在待命阶段之前的 `LandingPhase`。
      */
     void TriageService.of().composePendingAsks(rt.root, rt.detail);

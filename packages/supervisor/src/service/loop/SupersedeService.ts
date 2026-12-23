@@ -1,5 +1,5 @@
 /** 接替校验：补派声明 `SUPERSEDE:` 时确认补派可顶替某一件事。写入口只有本模块——将原话换算为记录 id，并拒绝不可能成立的组合；
- *  判定层只读落盘字段（`groupItemsOf`），不重新解析原话。只允许组内接替：补派必须与原成员同组同父，否则组成员数与位置不一致。 */
+ *  调度层只读落盘字段（`groupItemsOf`），不重新解析原话。只允许组内接替：补派必须与原成员同组同父，否则组成员数与位置不一致。 */
 
 import {IdMapModel} from "../../model/record/IdMapModel";
 import {IdFormatUtils} from "../../kernel/util/IdFormatUtils";

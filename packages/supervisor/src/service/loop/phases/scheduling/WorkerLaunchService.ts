@@ -396,7 +396,7 @@ export class WorkerLaunchService {
     const why = FailureCascadeService.of().workerExitReason(root, id, code);
     if (FaultService.of().isQuotaText(why)) QuotaService.of().markQuotaExhausted(root, why);
     FailureCascadeService.of().failDispatchAndJudge(root, claimed, why, ActionLogService.of().detail);
-    // 结局由判定层写完：回收消息按裁决词区分“等待重派”与“不再重派”，不依据退出码猜测。
+    // 结局由调度层写完：回收消息按裁决词区分“等待重派”与“不再重派”，不依据退出码猜测。
     const ended = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === claimed.id);
     LedgerModel.of().recordEvent(root, "dispatch_reaped", {
       dispatch: claimed.id,

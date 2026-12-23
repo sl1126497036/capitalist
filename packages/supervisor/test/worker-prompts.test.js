@@ -91,7 +91,7 @@ test("buildDispatchAcceptBlock：未声明判据不占位", () => {
   assert.equal(lines[1], "偶数行有底色");
 });
 
-test("buildCloseOutRules：与判定层同一份正文", () => {
+test("buildCloseOutRules：与调度层同一份正文", () => {
   assert.deepEqual(CloseOutPromptService.of().buildCloseOutRules(), JudgeCloseOutService.of().closeOutRules());
   assert.deepEqual(CloseOutPromptService.of().buildCloseOutRules("【四、收尾】"), JudgeCloseOutService.of().closeOutRules("【四、收尾】"));
 });

@@ -116,7 +116,7 @@ function alive(pid) {
 const quiet = () => {
 };
 
-/* ask 异步化后，级联转人工在同步段只写 ask_pending；端到端用例用桩替代判定层补问句。 */
+/* ask 异步化后，级联转人工在同步段只写 ask_pending；端到端用例用桩替代调度层补问句。 */
 function stubComposeAsk(impl) {
   const svc = TriageService.of();
   const prev = svc.composeAsk;
@@ -267,7 +267,7 @@ test("诊断未能定位原因：登记待裁决并标记阻塞，等待人工�
   assert.equal(events(root, "dispatch_cascade_escalated").length, 1);
   assert.equal(row(root, "P2").retry_verdict, "give_up", "父节点不许被自动重试");
 
-  // 后台补生成后，待裁决事由要真正进入 inbox；判定层不可用时按事由摘要兜底成自由作答。
+  // 后台补生成后，待裁决事由要真正进入 inbox；调度层不可用时按事由摘要兜底成自由作答。
   const restore = stubComposeAsk(async () => ({question: "", options: [], why: "", fallback: true, error: "test"}));
   try {
     await TriageService.of().composePendingAsks(root, quiet);

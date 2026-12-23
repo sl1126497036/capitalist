@@ -24,7 +24,7 @@ export const LIMITS = Object.freeze({
   triageDedupeMs: 5 * 60_000,
   // id 记录上限：只用于挡住短时间内的重读。
   triagedIdsMax: 500,
-  // 判定层重做预算：同一派生链上 requeue/reject 最多 2 次，与调度层的失败次数分开计数。
+  // 申报裁决的重做预算：同一派生链上 requeue/reject 最多 2 次，与失败级联的重试次数分开计数。
   triageRedoLimit: 2,
   // 判定池并发上限 2；判定在调度轮次外异步执行，池只决定后台判定速度。
   triagePoolMax: 2,
@@ -242,7 +242,7 @@ export class MqService {
     same: Dispatch[],
     workspace: string[],
   ): Promise<Parameters<TriageService["triage"]>[0]> {
-    // 判定层同时接收 added_reqs 与定向到目标派单（或所属链）的插话，避免按旧规则审新增要求。
+    // 调度层同时接收 added_reqs 与定向到目标派单（或所属链）的插话，避免按旧规则审新增要求。
     const addedReqs = d && Array.isArray(d.added_reqs) ? d.added_reqs.map(String) : [];
     return {
       root,

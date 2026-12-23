@@ -412,6 +412,16 @@ export class WrapUpService {
       out(`[监工] 收尾复核未完成（${r.error ?? "判定通道不可用"}），按已结束处理`);
       return {verdict: "complete", target: ""};
     }
+    if (r.abstained) {
+      // 主动弃权表示证据不足以确认“全部完成”，不能像通道故障那样直接按结束处理：
+      // 转 ask 请用户确认是否收尾；问题正文用弃权理由或固定兜底，保证 ask 有可展示内容。
+      const question = TextUtils.clipText(
+        String(r.abstainWhy ?? "").trim() || "收尾复核证据不足，无法确认是否已全部完成，请确认是否结束本批任务。",
+        240,
+      );
+      out(`[监工] 收尾复核证据不足，已转为请用户确认是否结束`);
+      return WrapUpService.of().applyVerdict(root, "ask", question, question);
+    }
     // 一轮可以补多条派单；缺口的理由取自 gap 动作，标题各自给出。
     const gapItems = WrapUpService.of().gapItemsOf(r.actions);
     if (gapItems.length > 0) {

@@ -515,7 +515,7 @@ export class FailureCascadeService {
 
     const marker = `级联失败 ${failed.id}`;
     /*
-     * 问句与选项交由判定层拟定：重新运行还是放弃，取决于诊断出的原因，代码无法预设。
+     * 问句与选项交由调度层拟定：重新运行还是放弃，取决于诊断出的原因，代码无法预设。
      * 触发点在失败处理链里、无法等待模型，只登记事由；`key` 带失败次数，同一节点再次级联失败是新的事件。
      */
     TriageService.of().recordAskPending(root, {
@@ -624,7 +624,7 @@ export class FailureCascadeService {
           why: verdict.why,
           fallback: verdict.fallback === true,
         });
-        // 放弃是终态，但用户可能还想再试：答复交判定层解析，说放弃就结掉派单，说要再试就重开。
+        // 放弃是终态，但用户可能还想再试：答复交调度层解析，说放弃就结掉派单，说要再试就重开。
         const giveAsk = verdict.ask;
         const giveQuestion = String(giveAsk?.question ?? "").trim();
         const giveOptions = (giveAsk?.options ?? []).map((x) => String(x).trim()).filter(Boolean).slice(0, 4);
@@ -639,7 +639,7 @@ export class FailureCascadeService {
             by: "supervisor",
           });
         } else {
-          // 判定未产出问句：先登记事由，下一轮由判定层补出问句与选项。
+          // 判定未产出问句：先登记事由，下一轮由调度层补出问句与选项。
           TriageService.of().recordAskPending(root, {
             key: `retry:${d.id}`,
             cause: "give-up",
@@ -809,6 +809,7 @@ export class FailureCascadeService {
       actions: FailureCascadeService.RETRY_ACTIONS,
       session: "capitalist-brain-retry",
       dispatchId: d.id,
+      noopAction: "hold",
     });
 
     if (r.fallback) {

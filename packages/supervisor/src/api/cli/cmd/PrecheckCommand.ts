@@ -1,5 +1,5 @@
 /** 预检类命令：红线预检（gate）、本机边界预检（local-check）、越界理由登记（justify）。
- *  三者共用判定层（`model/guard/localGuard`、`model/policy`），均不改任务树与记录。 */
+ *  三者共用同一套守卫判定（`model/guard/localGuard`、`model/policy`），均不改任务树与记录。 */
 
 import {GuardLedgerModel} from "../../../model/guard/GuardLedgerModel";
 import {readFileSync} from "node:fs";

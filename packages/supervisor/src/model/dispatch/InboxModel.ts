@@ -52,7 +52,7 @@ export interface InboxRecord extends Record<string, unknown> {
   gate?: "pending" | "passed";
   // 复核时间。
   gate_at?: string;
-  // 供判定层使用的提问背景：复核时生成并落库，后续直接读取，不重复生成。
+  // 供调度层使用的提问背景：复核时生成并落库，后续直接读取，不重复生成。
   background?: string;
   /**
    * 提问方式：自由作答、单选、确认。默认按自由作答处理（兼容旧记录）。

@@ -28,7 +28,7 @@ export class HelpPromptService {
       `  完成：capitalist report ${dispatchId} done --note "<完成内容>" --evidence "<产出物路径、验证方式与结果>"`,
       `  无法完成：capitalist report ${dispatchId} failed --note "<受阻原因>"`,
       `  执行期间收到用户追加消息、经判断属于本派单的：在报告中附加 --added "<新增/更正了什么>"。`,
-      `  这只是回报；要求是否成立由判定层确认，报告不改变本派单要求。`,
+      `  这只是回报；要求是否成立由调度层确认，报告不改变本派单要求。`,
     ];
   }
 }

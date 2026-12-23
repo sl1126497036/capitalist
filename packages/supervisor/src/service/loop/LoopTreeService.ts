@@ -198,7 +198,7 @@ export class LoopTreeService {
   ): TreeChangeResult {
     /*
      * 落盘一律写入归一形态：调用方可能写 `#G01`、`G01` 或 `g1`，记录里只应有 `G1`。
-     * 判定层虽会统一两种形态，但二者并存会让按 parent 字段的检索结果不完整，
+     * 调度层虽会统一两种形态，但二者并存会让按 parent 字段的检索结果不完整，
      * 也让导出与人工核对多一层换算。
      */
     const rawParent = String(parentId ?? "").trim();

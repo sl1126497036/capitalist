@@ -78,7 +78,7 @@ test("追加越界：正文编号不是当前派单时被拒，且不保存", as
     msg_id: "17-U2S-1795194741636",
     via: "capitalist",
   });
-  assert.ok(w.ok, "指令本身应写入调度通道，由判定层裁决");
+  assert.ok(w.ok, "指令本身应写入调度通道，由调度层裁决");
 
   await runDirectives(root);
 

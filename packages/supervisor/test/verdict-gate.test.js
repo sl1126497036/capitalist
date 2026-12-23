@@ -4,7 +4,7 @@
  * 防死循环的两道闸只能约束各自针对的结论。
  *
  * 曾经第二道闸无条件 `return true`，把 `applyVerdict` 所有结论都拦在分派之前：
- * 判定层给出的 accept 落不到派单上，派单永远停在 `reported`，看板一直显示“待裁决”；
+ * 调度层给出的 accept 落不到派单上，派单永远停在 `reported`，看板一直显示“待裁决”；
  * 第一道闸又对每条结论计数，同一条链上多来两条消息便耗尽重做预算，连 accept 也被降级为人工裁决。
  * 此处用例固定以下三项：accept 能结单、转人工标记不拦结局、重做预算仅计 requeue/reject。
  */
@@ -57,7 +57,7 @@ function msgOf(id, kind = "done") {
   return {id: `${id}-msg`, from: "W", dispatch: id, shard: id, lineage: id, kind, needs: "none", text: "做完了"};
 }
 
-// 转人工的问句与选项由监工给出（判定层只解析、不代拟），调用方按需传入。
+// 转人工的问句与选项由监工给出（调度层只解析、不代拟），调用方按需传入。
 const ASK = {question: "这条按哪种方式收尾？", options: ["保留现有实现并结单", "按新的验收标准重做"]};
 
 function apply(root, id, decision, kind, ask) {

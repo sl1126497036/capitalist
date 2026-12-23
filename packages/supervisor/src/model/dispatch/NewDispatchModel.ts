@@ -71,7 +71,7 @@ export interface ComposeInput {
   // 派单 id（落盘形式 `2-3`），由取号入口发行后传入。
   id: string;
   action: string;
-  // 验收判据：完成的判定标准。随派单下发，也是判定层的打回依据。
+  // 验收判据：完成的判定标准。随派单下发，也是调度层的打回依据。
   acceptance?: string | undefined;
   at?: string | undefined;
   shard?: string | undefined;

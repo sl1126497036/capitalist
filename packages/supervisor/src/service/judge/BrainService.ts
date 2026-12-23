@@ -9,11 +9,17 @@ import {BrainLaneService} from "./BrainLaneService";
 import {SupervisorModelService} from "./SupervisorModelService";
 import {ActivityService} from "../worker/ActivityService";
 import {TaskStateModel} from "../../model/record/TaskStateModel";
+import {LedgerModel} from "../../model/record/LedgerModel";
 
 // 判定通道预算：流式输出下工具调用与思考事件都会持续重置空闲计时，空闲阈值可比一次性文本通道更宽容；
 // 另设总时长上限，避免模型在一次判定内陷入反复只读核查（实测单会话数十次工具调用）而迟迟不产出动作。
 const JUDGE_IDLE_TIMEOUT_MS = 180_000;
 const JUDGE_MAX_MS = 6 * 60_000;
+
+// 跨 lane 通用的显式弃权动作：模型按协议判断“证据不足、本轮不形成业务结论”时输出。
+// 它不是任何 lane 的业务动作，不要求在 actions 中声明；解析后统一归一到该 lane 的 noopAction 或保守兜底，
+// 与通道不可用、输出无法解析的 fallback 区分开，避免把正常弃权误记为判定通道失败。
+const ABSTAIN_ACTION = "abstain";
 
 // 本次进程内判定调用序号，与 session 组合成进度条目的唯一键：同一 lane 可能并发判定，不能只用 lane 当键。
 let judgeCallSeq = 0;
@@ -68,6 +74,10 @@ export interface BrainResult {
   fallback: boolean;
   // fallback 原因，由调用方写入事件。
   error?: string;
+  // 模型按协议主动弃权（证据不足、不形成业务结论）时为 true；与 fallback 互斥，落地可走保守等待，但不计为通道故障。
+  abstained?: boolean;
+  // 主动弃权时模型给出的理由（已截断），供调用方写入事件或兜底文案。
+  abstainWhy?: string;
 }
 
 
@@ -90,6 +100,9 @@ export interface DecideOptions {
   effort?: string;
   // 单动作裁决：提示词要求本轮只输出一个 DO，decide 结果也只保留第一个动作（用于互斥结论场景）；底层解析器仍兼容多 DO 文本。
   singleAction?: boolean;
+  // 本 lane 的“等待 / 不推进”动作名，必须包含在 actions 中（如申报裁决 continue、失败级联 hold、答复裁决 wait）。
+  // 用于按 lane 动态渲染“无须动作”的范例，并把通用弃权 DO abstain 归一到该动作，沿用各 lane 既有落地分支。
+  noopAction?: string;
 }
 
 export class BrainService {
@@ -107,7 +120,7 @@ export class BrainService {
     // 多动作格式在示例后用“无参数动作示例”引出第二个 DO 骨架；单动作格式在下方单独组装，避免并列多个 DO 示范。
     const whyRule = "WHY 是每个动作的必填行：即使该动作没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY，不得把理由直接写成没有 WHY 标记的正文行。无参数动作示例：";
     return [
-      "你是 capitalist 的判定层。根据事实，从可用动作中选择下一步。",
+      "你是 capitalist 的调度层。根据事实，从可用动作中选择下一步。",
       ...BrainService.of().goalLines(opts.root),
       "",
       "【待判定事项】",
@@ -133,7 +146,7 @@ export class BrainService {
           "1. 以完整事实为依据，不根据日志末行单独下结论。",
           "2. 区分暂时未成功与客观不可行：前者可调整条件重试，后者重试无效。",
           "3. 已送达的用户要求优先于规则和统计，不得以数据推翻明确要求。",
-          "4. 证据不足或无法确定时不执行操作：若可用动作中包含 wait，则选择 wait；否则不输出 DO 动作。",
+          ...BrainService.of().abstainRuleLines(opts),
           "5. 派单类动作的参数将直接作为工作进程的任务说明，须符合以下规范：",
           "   - 先阅读用户提供的材料（skill、任务描述及相关上下文）；无法理解时选择澄清类动作，不得转发未理解的原文。",
           "   - 参数必须自包含：明确任务对象、现状、目标、修改边界及验收标准。工作进程无法访问对话上下文，禁止使用“如上所述”“继续上一派单”等跨上下文指代。",
@@ -158,9 +171,7 @@ export class BrainService {
           "  WHY <选择该动作的具体理由，必填，单独成行并带 WHY 标记>",
           "WHY 不得写成没有标记的正文行；即使没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY。",
           ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
-          "无须执行动作时，只输出下面这一个 wait 动作块：",
-          "  DO wait",
-          "  WHY <一句话>",
+          ...BrainService.of().abstainFormatLines(opts, true),
         ]
         : [
           "【输出格式：每个动作以 DO 行开头，参数可续写多行，最后一行给出理由】",
@@ -172,11 +183,88 @@ export class BrainService {
           "  DO <动作名>",
           "  WHY <选择该动作的具体理由>",
           ...(opts.actions.some((a) => a.askable) ? BrainService.of().askPromptLines() : []),
-          "无须执行动作时，仅输出：",
-          "  DO wait",
-          "  WHY <一句话>",
+          ...BrainService.of().abstainFormatLines(opts, false),
         ]),
     ].join("\n");
+  }
+
+  // 取本 lane 声明且确实在动作列表中的等待动作；未声明或声明了不存在的动作名时返回空串，退化为通用弃权出口。
+  private noopActionOf(opts: DecideOptions): string {
+    const name = String(opts.noopAction ?? "").trim();
+    return name && opts.actions.some((a) => a.name === name) ? name : "";
+  }
+
+  // 判定要求第 4 条：按 lane 是否存在等待动作动态生成，避免在没有 wait 的 lane 写死 DO wait，诱导模型输出非法动作名。
+  private abstainRuleLines(opts: DecideOptions): string[] {
+    const noop = BrainService.of().noopActionOf(opts);
+    if (noop) {
+      return [
+        `4. 证据不足或无法确定时不要猜测，也不要输出未列出的动作名：本 lane 用 DO ${noop} 表示暂不推进，按该动作的既有含义落地；`,
+        `   若要明确表达“无法形成结论”，可输出 DO ${ABSTAIN_ACTION} 并在 WHY 写明缺少的证据，系统同样按 ${noop} 处理。`,
+      ];
+    }
+    return [
+      `4. 证据不足或无法确定时不要猜测，也不要输出未列出的动作名（例如 wait）：输出 DO ${ABSTAIN_ACTION}，并在 WHY 写明缺少什么证据；`,
+      "   系统按本 lane 的保守兜底处理。这是模型按协议主动弃权，属于正常结论，不是判定通道故障。",
+    ];
+  }
+
+  // 输出格式段末尾的“无须动作”范例：该段每轮都发送，必须自包含，并使用本 lane 真实存在的动作名。
+  private abstainFormatLines(opts: DecideOptions, single: boolean): string[] {
+    const head = single
+      ? "无须执行动作时，只输出下面这一个动作块："
+      : "无须执行动作时，仅输出：";
+    const noop = BrainService.of().noopActionOf(opts);
+    if (noop) {
+      return [
+        head,
+        `  DO ${noop}`,
+        "  WHY <一句话说明为何暂不动作>",
+        `若只是证据不足、无法形成结论，也可输出 DO ${ABSTAIN_ACTION} 加一行 WHY，系统按 ${noop} 处理。`,
+      ];
+    }
+    return [
+      head,
+      `  DO ${ABSTAIN_ACTION}`,
+      "  WHY <一句话说明缺少的证据或无法判定的原因>",
+    ];
+  }
+
+  // 从原始输出提取第一条 WHY 文本，供旧版 DO wait 惯性输出复用其理由。
+  private whyOfRaw(raw: string): string {
+    const m = /^\s*WHY[:：]?\s*(.+)$/im.exec(String(raw ?? ""));
+    return String(m?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
+  }
+
+  // 构造主动弃权结果：lane 声明等待动作时归一为该动作，沿用既有落地分支（continue/hold/wait 等），
+  // 并用 abstained 与普通裁决区分；未声明等待动作时返回空动作，由调用方走本 lane 的保守兜底。
+  private abstainResult(
+    opts: DecideOptions,
+    allowed: readonly string[],
+    input: {why: string; raw: string; source: "abstain" | "legacy_wait"},
+  ): BrainResult {
+    const {why, raw, source} = input;
+    const abstainWhy = String(why ?? "").trim() || "证据不足，调度层本轮不形成结论";
+    const noop = BrainService.of().noopActionOf(opts);
+    const result: BrainResult =
+      noop && allowed.includes(noop)
+        ? {
+            actions: [{name: noop, arg: "", why: abstainWhy}],
+            raw,
+            fallback: false,
+            abstained: true,
+            abstainWhy,
+          }
+        : {actions: [], raw, fallback: false, abstained: true, abstainWhy};
+    // 统一弃权事件：各 lane 的主动弃权都在此留痕，与通道/解析失败的 fallback 分开，便于统计失败率与事后排查。
+    LedgerModel.of().recordEvent(opts.root, "brain_abstain", {
+      lane: opts.session,
+      ...(opts.dispatchId ? {dispatch: opts.dispatchId} : {}),
+      ...(noop ? {noop} : {}),
+      source,
+      why: abstainWhy.slice(0, 200),
+    });
+    return result;
   }
 
   // 任务总目标每轮恒定注入：各判定 lane 的事实只覆盖当前事项，总目标是所有裁决共用的全局锚点，
@@ -364,21 +452,48 @@ export class BrainService {
         // 调用失败时，r.text 保存失败原因。
         return {actions: [], raw: r.text ?? "", fallback: true, error: r.text || "模型调用失败，未给出原因"};
       }
-      const parsed = BrainService.of().parseActions(r.text, allowed, askable);
-      if (!parsed) {
-        // 输出不符合 DO <动作> 格式时，保留原文供排查。
-        return {
-          actions: [],
-          raw: r.text,
-          fallback: true,
-          error: `模型未给出可执行的动作。`,
-        };
-      }
-      // 互斥裁决在结果层也只保留第一个动作：模型未遵守单动作提示词时，不会带出多个并列结论。
-      const actions = opts.singleAction ? parsed.actions.slice(0, 1) : parsed.actions;
-      return {actions, raw: r.text, fallback: false};
+      return BrainService.of().parseDecisionResult(opts, allowed, askable, r.text);
     } finally {
       ActivityService.of().endJudge(opts.root, progressKey);
     }
+  }
+
+  // 解析一次成功的模型输出并归类：正常动作、主动弃权（abstain 或旧版 DO wait 惯性）、无法解析的 fallback。
+  private parseDecisionResult(
+    opts: DecideOptions,
+    allowed: readonly string[],
+    askable: readonly string[],
+    text: string,
+  ): BrainResult {
+    // abstain 是跨 lane 保留弃权动作，不要求 lane 声明，解析时临时加入白名单；业务动作仍以 allowed 为准。
+    const parseAllowed = [...new Set([...allowed, ABSTAIN_ACTION])];
+    const parsed = BrainService.of().parseActions(text, parseAllowed, askable);
+    if (!parsed) {
+      // 旧提示词长期把 DO wait 作为通用弃权范例；没有 wait 动作的 lane 仍可能沿用该惯性输出 DO wait，
+      // 这类“有 DO 行但动作名不被本 lane 接受”的输出按主动弃权归一，避免误记为解析/通道失败。
+      if (/^\s*DO\s+wait\b/im.test(String(text ?? ""))) {
+        return BrainService.of().abstainResult(opts, allowed, {
+          why: BrainService.of().whyOfRaw(text),
+          raw: text,
+          source: "legacy_wait",
+        });
+      }
+      // 输出不符合 DO <动作> 格式时，保留原文供排查。
+      return {actions: [], raw: text, fallback: true, error: "模型未给出可执行的动作。"};
+    }
+    const abstainAct = parsed.actions.find((a) => a.name === ABSTAIN_ACTION);
+    // 互斥裁决只保留第一个实质动作：模型未遵守单动作提示词时不带出多个并列结论，弃权动作不占业务名额。
+    let actions = parsed.actions.filter((a) => a.name !== ABSTAIN_ACTION);
+    if (opts.singleAction) actions = actions.slice(0, 1);
+    if (actions.length > 0) return {actions, raw: text, fallback: false};
+    // 没有实质业务动作：显式 abstain 按主动弃权处理（归一到 lane 等待动作或返回 abstained 空结果）。
+    if (abstainAct) {
+      return BrainService.of().abstainResult(opts, allowed, {
+        why: String(abstainAct.why ?? ""),
+        raw: text,
+        source: "abstain",
+      });
+    }
+    return {actions: [], raw: text, fallback: true, error: "模型未给出可执行的动作。"};
   }
 }

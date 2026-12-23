@@ -82,7 +82,7 @@ export class ThreadBucketService {
     if (s === DISPATCH_STATUS.failed) {
       /*
        * 失败之后只有三种实际去向：判定为重试（等待重派）、放弃（失败收尾）、卡点未消除（hold）。
-       * `pending` 是判定层尚未给出结论，确实在等待裁决；`hold` 是结论已经给了、不会自动重派，
+       * `pending` 是调度层尚未给出结论，确实在等待裁决；`hold` 是结论已经给了、不会自动重派，
        * 再报“待裁决”会让人误以为仍会有裁决。hold 按失败收尾，卡点写在理由里。
        */
       const v = String(d?.retry_verdict ?? "");

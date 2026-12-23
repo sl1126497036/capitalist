@@ -15,7 +15,7 @@ import {ActionLogService} from "./actions/shared/ActionLogService";
 
 // 复核通道的单条超时时间。单次判定可能耗时数十秒，同一时刻只处理一条，积压后分轮执行。
 const GATE_TIMEOUT_MS = 90_000;
-// 传给判定层的背景长度上限：上下文过长会挤占关键判断信息。
+// 传给调度层的背景长度上限：上下文过长会挤占关键判断信息。
 const GATE_BACKGROUND_MAX = 300;
 
 
@@ -55,7 +55,7 @@ export class InboxService {
   }
 
   /**
-   * 提问前复核：逐条将挂起问题交给判定层，确认是否仍需向用户提问。
+   * 提问前复核：逐条将挂起问题交给调度层，确认是否仍需向用户提问。
    *
    * 复核通过后放开问题并落库背景，后续直接读取；判定过期则关闭问题，不再展示。
    * 模型不可用或结论无法解析时放行，避免问题停留在待复核状态，导致用户无法处理。
@@ -104,6 +104,16 @@ export class InboxService {
     });
     const first = r.actions[0];
     const say = InboxService.of().clip(String(first?.arg ?? ""), 80);
+    if (r.abstained) {
+      // 主动弃权：不关闭问题，保守放行到用户侧；note 与通道失败区分，便于事后核对弃权原因。
+      InboxService.of().passGate(
+        root,
+        ask,
+        "",
+        `调度层证据不足，暂保留提问：${String(r.abstainWhy ?? "").slice(0, 120)}`,
+      );
+      return;
+    }
     if (!first || r.fallback) {
       InboxService.of().passGate(root, ask, "", `复核通道未给出结论：${String(r.error ?? "")}`);
       return;
