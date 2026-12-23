@@ -18,7 +18,7 @@ const state = {
 };
 
 /**
- * 判定脑实时进度的进程内最新态：root ->（本次判定键 -> 条目）。
+ * 调度层实时进度的进程内最新态：root ->（本次判定键 -> 条目）。
  * 落盘由 {@link JudgeProgressModel} 负责，独立看板进程只读盘；写盘按时间节流，避免逐 token 刷文件。
  */
 const judgeMemory = new Map<string, Map<string, JudgeProgressItem>>();

@@ -34,6 +34,8 @@ export interface ChatPromptInput {
   threadTotal: number;
   doneTotal: number;
   policy: string;
+  // 任务根总目标（TaskState.target）：每轮恒定注入，不依赖宿主会话历史或 reload 快照；空串不渲染。
+  goal: string;
 }
 
 
@@ -228,10 +230,21 @@ export class ChatPromptService {
     ];
   }
 
-  // 监工回复提示词：角色、状态、技能、回答规则、格式硬要求、策略与用户消息。
+  // 监工回复提示词：角色、总目标、状态、技能、回答规则、格式硬要求、策略与用户消息。
   supervisorChatPrompt(i: ChatPromptInput, blocks: ChatPromptBlocks): string {
+    // 旧测试夹具可能不传 goal，统一按空串处理，避免 undefined.trim。
+    const goal = String(i.goal ?? "").trim();
     return [
       "你是 capitalist 监工的对话层，直接回复用户提问。",
+      ...(goal
+        ? [
+          "",
+          "【任务总目标】任务根创建时由用户确定，会话换代与重载后保持不变；派单、任务树协调与验收都围绕它：",
+          goal.length > 2000
+            ? `${goal.slice(0, 2000)}…（总目标超长，已截断）`
+            : goal,
+        ]
+        : []),
       "",
       "【当前真实状态】",
       blocks.contextLines,

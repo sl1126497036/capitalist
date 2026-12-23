@@ -249,7 +249,7 @@ export class StallService {
 
     const r = await ChatAskService.of().askModel({
       prompt,
-      // sessionId 走判定脑的会话，同一进程复用同一条，换代判据与其他判定一致。
+      // sessionId 走调度层的会话，同一进程复用同一条，换代判据与其他判定一致。
       sessionId: BrainLaneService.of().brainSessionOf(args.root, `capitalist-loopcheck-${args.worker}`).id,
       cwd: args.root,
       timeoutMs: 60_000,

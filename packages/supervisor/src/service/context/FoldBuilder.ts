@@ -108,7 +108,7 @@ export class FoldBuilder {
     };
   }
 
-  // 获取本 lane 的派单与条目。申报与插话仅归属工作进程 lane：二者按派单过滤，监工与判定脑
+  // 获取本 lane 的派单与条目。申报与插话仅归属工作进程 lane：二者按派单过滤，监工与调度层
   // 不持有任何派单的正文，否则同一条申报将同时出现在多个 lane 的摘要中。
   private collectLane(env: SourceEnv, lane: string): LaneSlice {
     const dispatchIds = new Set<string>();

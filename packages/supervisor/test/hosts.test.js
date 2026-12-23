@@ -85,6 +85,32 @@ test("worker 参数快照：argv 与 stdin 两种路径都在 impl 里定死", (
   assert.equal(seen.workbuddy.autoDetect, false, "没有可靠非交互入口的宿主不得参与自动探测");
 });
 
+test("Claude Code worker 会话参数：新开用 --session-id，续接用 --resume，stdin 路径一致", () => {
+  const claude = AgentRegistry.of().workerHosts().find((h) => h.worker.key === "claude-code");
+  assert.ok(claude, "应注册 claude-code worker 宿主");
+  const w = claude.worker;
+  const uuid = "11111111-2222-4333-8444-555555555555";
+
+  const freshArgv = w.argv({prompt: "DO", model: "m", session: {id: uuid, resume: false}});
+  assert.ok(freshArgv.includes("--session-id"), "新会话应传 --session-id");
+  assert.equal(freshArgv[freshArgv.indexOf("--session-id") + 1], uuid);
+  assert.ok(!freshArgv.includes("--resume"), "新会话不得带 --resume");
+
+  const resumeArgv = w.argv({prompt: "DO", session: {id: uuid, resume: true}});
+  assert.ok(resumeArgv.includes("--resume"), "续接应传 --resume");
+  assert.equal(resumeArgv[resumeArgv.indexOf("--resume") + 1], uuid);
+  assert.ok(!resumeArgv.includes("--session-id"), "续接不得带 --session-id");
+
+  // Claude 声明 preferStdin，实际启动走 argvStdin；两条路径的会话参数必须一致，避免只改一半。
+  const freshStdin = w.argvStdin({model: "m", session: {id: uuid, resume: false}});
+  assert.ok(freshStdin.includes("--session-id") && !freshStdin.includes("--resume"));
+  const resumeStdin = w.argvStdin({session: {id: uuid, resume: true}});
+  assert.ok(resumeStdin.includes("--resume") && !resumeStdin.includes("--session-id"));
+
+  // 无 session（直调/测试替身）时不注入任何会话开关。
+  assert.ok(!w.argv({prompt: "DO"}).some((a) => a === "--session-id" || a === "--resume"));
+});
+
 test("探测顺序：自动探测仍是 codebuddy -> claude（外部行为，保持不变）", () => {
   const auto = AgentRegistry.of()
     .workerHosts()

@@ -14,7 +14,7 @@ export class LaneUtils {
   }
 
 
-// 会话基名决定 kind：监工对话、判定脑，其余为工作进程 lane。
+// 会话基名决定 kind：监工对话、调度层，其余为工作进程 lane。
   static foldKindOf(lane: string): FoldKind {
     if (/^capitalist-chat-w[a-z0-9]+$/.test(lane)) return "supervisor_chat";
     if (/^capitalist-brain/.test(lane)) return "brain_lane";

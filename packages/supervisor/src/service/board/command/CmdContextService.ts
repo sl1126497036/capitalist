@@ -51,15 +51,26 @@ export class CmdContextService {
     const lines = picked.map((t) => {
       const who = t.worker ? "执行中" : "排队中";
       const title = t.title ? ` - ${t.title}` : "";
-      return `  ${IdFormatUtils.of().taskNoLabel(Number(t.no))} [${t.shard || "不分片"}] ${t.status}${title} - ${who}`;
+      return `  ${IdFormatUtils.of().taskNoLabel(Number(t.no))} [${t.shard || "不分片"}] ${t.status}${title} - ${who}${CmdContextService.of().waitMarkOf(t)}`;
     });
     if (lines.length === 0 && GroupsModel.of().readGroups(root).length === 0) return [];
     return [
       "",
       "【任务编号表】用户给出的#号即表中的编号，回答时直接引用，不要自行编号：",
+      "  本表只给当前态与直接等待标记；完整父子、前后依赖、分组与阻塞链用 `capitalist tree [--all]` 查看，协调派单前先核对。",
       ...lines,
       ...CmdContextService.of().groupNoLines(root),
     ];
+  }
+
+  // 任务行尾的等待标记：只渲染已换算成展示编号的阻塞字段。具名前置给任务号，组卡点给 #G 标签，
+  // 屏障无具名卡点，只给未终态任务计数；非组 stuck_on 可能是内部派单引用，不在此行渲染，完整依赖边走 capitalist tree。
+  private waitMarkOf(t: ThreadSummary): string {
+    if (t.stuck_on_no) return ` - 等待 #${t.stuck_on_no}`;
+    if (t.stuck_on && /^#G/i.test(t.stuck_on)) return ` - 等待 ${t.stuck_on}`;
+    const barrier = t.stuck_barrier;
+    if (barrier && barrier.alive > 0) return ` - 等待屏障（${barrier.alive} 个任务未终态）`;
+    return "";
   }
 
   /**

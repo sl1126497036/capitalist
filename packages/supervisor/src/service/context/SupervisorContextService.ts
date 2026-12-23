@@ -483,10 +483,12 @@ export class SupervisorContextService {
     };
   }
 
-  // 生效上限：`.capitalist/ctx-window.json` 指定的窗口 × 0.8，余下两成留给模型输出。
+  // 轻量换代线（token）：supervisor 窗口 × GUARD_LIMITS.turnCapRatio，未配置时回退 default 与内置 600k（默认 480k）。
+  // 调度层 brain_cap 共用同一窗口与比例（见 BrainLaneService.capOf）；本线低于完整自动重载线（0.85 且占用 ≥ 60k）：
+  // 轻量换代只换会话 id 并折叠旧代，不写快照、不动派单队列。
   private supervisorChatCapOf(root: string): number {
     const want = Limits.of().readCtxWindow(root, "supervisor");
-    return Math.floor(want * 0.8);
+    return Math.floor(want * GUARD_LIMITS.turnCapRatio);
   }
 
   /**

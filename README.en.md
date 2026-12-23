@@ -165,7 +165,36 @@ task tree:
 | `workers/`                                      | Work process records and logs                                          |
 | `reload/`                                       | Snapshots, compacted context and resume plans                          |
 
-The directory is ignored by the repository `.gitignore`, so task data never enters version control.
+The directory is ignored by the repository `.gitignore`, so task data never enters version control. Beyond the table
+above, session- and history-related paths also include `sessions/` (work-process session generations, whose session
+ids are UUIDs), `brain/` (lane state of the scheduling layer), `history/` (summaries folded deterministically when a
+generation is rotated) and `config/ctx-window.json` (window configuration); `reload/session.json` records the current
+session identity of the supervisor conversation layer.
+
+### Context and session management
+
+capitalist does not replace the host's own context compaction; the two split the work between "inside a session" and
+"across sessions":
+
+- **In-session compaction is handled by the host CLI**: Claude Code and CodeBuddy autocompact history within the same
+  host session, and capitalist only infers and records the event from the token drop after compaction.
+- **Cross-session continuity is handled by capitalist**: work processes, the supervisor conversation layer and the
+  scheduling layer each keep independent sessions and generations. Once usage reaches the threshold, the old host
+  session is dropped and the generation is rotated; deterministic folded summaries and task state rebuilt from the
+  ledger on every round are injected into the new session. Folding does not call a model to generate summaries.
+- **Default rotation thresholds**: 0.6 of the effective window for work processes (about 360k under the default 600k
+  window); the lightweight rotation of the supervisor conversation layer and the rotation of the scheduling layer
+  both use 0.8 of the supervisor window (about 480k by default). Manual `capitalist reload` uses the same pipeline.
+  The window can be configured on the board or in `config/ctx-window.json` for the default, the supervisor and
+  individual tasks, with presets of 300k / 600k / 1M (subject to the model's maximum usable length).
+- **Goals and coordination state survive rotation**: the task goal `target` is injected verbatim every round into the
+  prompts of the supervisor conversation and scheduling layers; the end of each row in the task numbering table shows
+  the task numbers, task groups or barrier counts currently awaited, and the full parent-child and dependency
+  relations can be reviewed with `capitalist tree [--all]`. Free-form discussion details in a conversation are folded
+  within budget, while the original text remains available under `history/` and `ledger/` for later review.
+- **Session isolation and host parameters**: for the same task, redo, amendment and pause-resume continue the same
+  work-process session; different task numbers do not share a session. Claude Code receives `--session-id <uuid>` for
+  a new session and `--resume <uuid>` for continuation.
 
 ### Common commands
 

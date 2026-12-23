@@ -234,6 +234,24 @@ test("talkObjectLines：执行进度、暂停段与监工介入段都按开关�
   assert.ok(full.includes("用户说“立即执行 / 马上运行 / 别等”：DO: promote #12：抢占并发名额，运行中的派单退回队首，结束后继续执行。"));
 });
 
+test("supervisorChatPrompt：总目标非空时恒定注入且位于当前状态之前，缺失时不渲染", () => {
+  const i = {...inputOff(), goal: "交付监工多会话上下文设计与改造"};
+  const text = ChatPromptService.of().supervisorChatPrompt(i, blocksOff(i));
+  assert.ok(text.includes("【任务总目标】"), "有总目标时应渲染目标块");
+  assert.ok(text.includes("交付监工多会话上下文设计与改造"), "目标原文应进入提示词");
+  assert.ok(
+    text.indexOf("【任务总目标】") < text.indexOf("【当前真实状态】"),
+    "总目标应排在当前状态块之前，先交代 why",
+  );
+
+  const blank = ChatPromptService.of().supervisorChatPrompt({...inputOff(), goal: "   "}, blocksOff(inputOff()));
+  assert.ok(!blank.includes("【任务总目标】"), "纯空白目标不渲染标题");
+
+  // 旧夹具不带 goal 字段时按空串处理、不抛错；chat-prompt.golden 逐字快照也依赖这一点。
+  const legacy = ChatPromptService.of().supervisorChatPrompt(inputOff(), blocksOff(inputOff()));
+  assert.ok(!legacy.includes("【任务总目标】"));
+});
+
 test("endedDispatchPrompt：结束态不带暂停段与引用段，settled 时状态行带标记", () => {
   const i = {...inputOn(), paused: false, quote: "", quoteText: "", settled: false, viaSupervisor: false};
   const text = ChatPromptService.of().endedDispatchPrompt(i);

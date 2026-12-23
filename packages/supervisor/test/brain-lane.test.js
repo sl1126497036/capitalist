@@ -108,7 +108,7 @@ test("节流按 key 分开：不同 key 各自记一条", () => {
   assert.equal(rows.length, 2);
 });
 
-test("判定脑会话：首轮 fresh，之后同一条会话，轮次累加", () => {
+test("调度层会话：首轮 fresh，之后同一条会话，轮次累加", () => {
   const root = tmpRoot("brainlane");
   /*
    * 会话名带随机后缀：占用估算按会话 id 去宿主的 projects 目录找记录，
@@ -129,11 +129,59 @@ test("判定脑会话：首轮 fresh，之后同一条会话，轮次累加", ()
   assert.equal(lane.turns, 2, "每调用一次记一轮，占用无法估算时据此决定是否更换会话");
 });
 
-test("判定脑会话：不同会话互不影响", () => {
+test("调度层会话：不同会话互不影响", () => {
   const root = tmpRoot("brainlane2");
   const tag = Date.now().toString(36);
   BrainLaneService.of().brainSessionOf(root, `capitalist-brain-triage-${tag}`);
   const retry = BrainLaneService.of().brainSessionOf(root, `capitalist-brain-retry-${tag}`);
   assert.equal(retry.id, `capitalist-brain-retry-${tag}`);
   assert.equal(retry.fresh, true);
+});
+
+test("调度层换代线：默认复用 supervisor 窗口 0.8（480k），env 覆盖优先且非法值回退", () => {
+  const {SupervisorContextService} = require("../dist/service/context/SupervisorContextService.js");
+  const svc = SupervisorContextService.of();
+  // estimateSessionContextTokens 是原型方法，测试用实例 own 属性临时替换，结束后 delete 恢复原型链。
+  const prevEnv = process.env.CAPITALIST_BRAIN_CTX_CAP;
+  const root = tmpRoot("braincap");
+  const base = `capitalist-brain-cap-${Date.now().toString(36)}`;
+  try {
+    BrainLaneService.of().brainSessionOf(root, base);
+
+    // 默认窗口 600k -> 480k：470k 不换代。
+    svc.estimateSessionContextTokens = () => 470_000;
+    const keep = BrainLaneService.of().brainSessionOf(root, base);
+    assert.equal(keep.gen, 0, "低于 480k 不换代");
+
+    // 490k 达到换代线：换代事件的 limit 必须是共用入口算出的 480000。
+    svc.estimateSessionContextTokens = () => 490_000;
+    const rotated = BrainLaneService.of().brainSessionOf(root, base);
+    assert.equal(rotated.gen, 1, "达到 480k 应换代");
+    const events = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
+    const compact = events.filter((e) => e.event === "context_compacted" && e.scope === "brain");
+    assert.equal(compact.length, 1);
+    assert.equal(compact[0].limit, 480_000, "默认换代线应为 supervisor 600k×0.8");
+    assert.equal(compact[0].source, "turn_cap");
+
+    // env 覆盖优先级最高（≥50k 才采用）。
+    process.env.CAPITALIST_BRAIN_CTX_CAP = "400000";
+    const base2 = `${base}-env`;
+    BrainLaneService.of().brainSessionOf(root, base2);
+    svc.estimateSessionContextTokens = () => 410_000;
+    assert.equal(BrainLaneService.of().brainSessionOf(root, base2).gen, 1);
+    const envEvents = JsonFileUtils.of().readJsonl(LedgerModel.of().eventsPath(root));
+    const envEvent = envEvents.filter((e) => e.event === "context_compacted" && e.scope === "brain").pop();
+    assert.equal(envEvent.limit, 400_000, "env 覆盖应作为换代线");
+
+    // 非法 env（低于 50k）忽略，回退窗口线：470k 仍低于 480k，不换代。
+    process.env.CAPITALIST_BRAIN_CTX_CAP = "1000";
+    const base3 = `${base}-bad`;
+    BrainLaneService.of().brainSessionOf(root, base3);
+    svc.estimateSessionContextTokens = () => 470_000;
+    assert.equal(BrainLaneService.of().brainSessionOf(root, base3).gen, 0, "非法 env 不应生效");
+  } finally {
+    delete svc.estimateSessionContextTokens;
+    if (prevEnv === undefined) delete process.env.CAPITALIST_BRAIN_CTX_CAP;
+    else process.env.CAPITALIST_BRAIN_CTX_CAP = prevEnv;
+  }
 });

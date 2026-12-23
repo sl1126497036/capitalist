@@ -230,7 +230,8 @@ export class ChatTurnService {
         ? CmdContextService.of().workerDigest(WorkersModel.of().loadWorker(root, String(me.worker)) ?? {})
         : "",
       paused: PauseModel.of().readPause(root) !== null,
-      brief: "", policy: "", parallel: capitalist.parallel, runningCount: running.length,
+      brief: "", policy: "", goal: String(state?.target ?? "").trim(),
+      parallel: capitalist.parallel, runningCount: running.length,
       queued, failed, idleQueue: false, nextAction: String(state?.next_action ?? ""),
       threadTotal: threads.length,
       doneTotal: threads.filter((t) => t.status === WORKER_STATUS.done || t.status === WORKER_STATUS.exited).length,

@@ -15,8 +15,10 @@ export class CodebuddyArgvRules {
   /**
    * 会话续载参数。
    *
-   * `--resume <id>` 续接上一次会话，会话已存在时沿用上次的上下文。
-   * `--session-id <id>` 用在要求变过的场合：同 id 新开会话，旧上下文不带过来。
+   * 续接已存在会话用 `--resume <id>`，沿用该会话历史；首次或换代用 `--session-id <id>` 为新会话指定 id。
+   * 宿主对“已存在的同 id 再次传 `--session-id`”的处理随版本变化（2026-12 干净对照实测：当前版本会加载该 id 的历史），
+   * 因此 capitalist 换代一律生成尚未使用的新 UUID，只有真正续接（同任务重派、暂停恢复、未换代）才走 `--resume`，
+   * 不依赖重复 `--session-id` 的宿主侧语义。
    */
   sessionArgs(session?: WorkerSession): string[] {
     if (!session) return [];

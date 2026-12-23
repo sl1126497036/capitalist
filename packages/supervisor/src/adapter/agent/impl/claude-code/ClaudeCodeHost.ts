@@ -35,7 +35,9 @@ const impl: HostImpl = {
     envDropPrefixes: ["CLAUDE"],
     detectPriority: 20,
     binNames: (platform) => WorkerCommonGateway.of().winBinNames(platform, "claude"),
-    argv: ({prompt, model}) => [
+    // 会话参数与 CodeBuddy 同一二分：首次与换代用 --session-id，续接用 --resume。
+    // 换代总用宿主侧尚不存在的新 UUID，不依赖重复 --session-id 的宿主行为；argv 与 stdin 两条路径保持一致。
+    argv: ({prompt, model, session}) => [
       "-p",
       prompt,
       "--permission-mode",
@@ -43,8 +45,15 @@ const impl: HostImpl = {
       "--output-format",
       "text",
       ...(model ? ["--model", model] : []),
+      ...(session ? (session.resume ? ["--resume", session.id] : ["--session-id", session.id]) : []),
     ],
-    argvStdin: ({model}) => ["-p", "--output-format", "text", ...(model ? ["--model", model] : [])],
+    argvStdin: ({model, session}) => [
+      "-p",
+      "--output-format",
+      "text",
+      ...(model ? ["--model", model] : []),
+      ...(session ? (session.resume ? ["--resume", session.id] : ["--session-id", session.id]) : []),
+    ],
     // `-p` 不与目录信任确认共用 stdin，管道写法可用。
     preferStdin: true,
     needsShell: WorkerCommonGateway.of().winShellForShim,

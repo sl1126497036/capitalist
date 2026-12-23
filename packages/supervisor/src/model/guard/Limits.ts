@@ -18,6 +18,8 @@ export const LIMITS = Object.freeze({
   defaultSupervisorContextLimit: 600_000,
   // 未设置时的默认上下文窗口：监工与各工作进程各自独立取值，默认值相同。
   defaultCtxWindow: 600_000,
+  // 轻量换代线占生效窗口的比例：监工对话 turn_cap 与调度层 brain_cap 共用，余下两成留给模型输出。
+  turnCapRatio: 0.8,
 });
 
 

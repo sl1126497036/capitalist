@@ -46,7 +46,7 @@ function makeRoot() {
     }),
     "utf8",
   );
-  /* 判定脑一条：turns 已达上限，下一次调用即换代。 */
+  /* 调度层一条：turns 已达上限，下一次调用即换代。 */
   mkdirSync(join(cap, "brain"), {recursive: true});
   writeFileSync(
     join(cap, "brain", "capitalist-brain-triage.json"),
@@ -179,7 +179,7 @@ test("监工换代：reload 后在监工 lane 的索引加一行", () => {
   }
 });
 
-test("判定脑换代：brain_cap 后索引加一行", () => {
+test("调度层换代：brain_cap 后索引加一行", () => {
   const root = makeRoot();
   try {
     const lane = BrainLaneService.of().brainSessionOf(root, "capitalist-brain-triage");
@@ -215,7 +215,7 @@ test("折叠阶段：第一个 tick 补扫，收尾时归档当前代", () => {
     historyPhase.run({rt});
     assert.equal(indexRows(root).length, 2);
 
-    /* 收尾：判定脑当前代 gen 1 尚未折叠，应写 next_gen=-1。 */
+    /* 收尾：调度层当前代 gen 1 尚未折叠，应写 next_gen=-1。 */
     BrainLaneService.of().brainSessionOf(root, "capitalist-brain-triage");
     rt.stopping = true;
     historyPhase.run({rt});

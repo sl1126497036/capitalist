@@ -30,7 +30,7 @@ const runtime = {
   channel: (root: string) => join(PathsModel.of().supervisorDir(root), "runtime", "channel.json"),
   // 收尾补派的节流与待确认状态：哪一批已补过一轮，哪一轮正等待用户确认。
   wrapup: (root: string) => join(PathsModel.of().supervisorDir(root), "runtime", "wrapup.json"),
-  // 判定脑实时进度：监工进程写、独立看板进程读，判定模型长时间核查时界面仍能看到“还在工作”。
+  // 调度层实时进度：监工进程写、独立看板进程读，判定模型长时间核查时界面仍能看到“还在工作”。
   judgeProgress: (root: string) => join(PathsModel.of().supervisorDir(root), "runtime", "judge-progress.json"),
 };
 const ledger = {
@@ -135,7 +135,7 @@ const guard = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "guard"),
   requests: (root: string) => join(PathsModel.of().supervisorDir(root), "guard", "requests.jsonl"),
 };
-// 判定脑会话代次。
+// 调度层会话代次。
 const brain = {
   dir: (root: string) => join(PathsModel.of().supervisorDir(root), "brain"),
   lane: (root: string, base: string) => join(PathsModel.of().supervisorDir(root), "brain", `${base}.json`),

@@ -91,7 +91,7 @@ export class LanesModel {
       // 无 sessions 目录：无工作进程 lane
     }
 
-    // 判定脑 lane：brain/<base>.json。
+    // 调度层 lane：brain/<base>.json。
     try {
       for (const name of readdirSync(brainLoc.dir(root))) {
         if (!name.endsWith(".json")) continue;
@@ -177,7 +177,7 @@ export class LanesModel {
    *
    * 1. `sessions/<base>.json` 的 `current` 等于该 id（工作进程 lane）；
    * 2. `capitalist-chat-w<ws>-c|r<gen>` 前缀（监工对话）；
-   * 3. `brain/<base>.json` 的 `current` 等于该 id（判定脑）。
+   * 3. `brain/<base>.json` 的 `current` 等于该 id（调度层）。
    *
    * 三步均匹配不到时返回空串：调用方跳过折叠并记录事件，不猜测归属。
    */

@@ -8,6 +8,7 @@ import {HistoryBriefService} from "../context/HistoryBriefService";
 import {BrainLaneService} from "./BrainLaneService";
 import {SupervisorModelService} from "./SupervisorModelService";
 import {ActivityService} from "../worker/ActivityService";
+import {TaskStateModel} from "../../model/record/TaskStateModel";
 
 // 判定通道预算：流式输出下工具调用与思考事件都会持续重置空闲计时，空闲阈值可比一次性文本通道更宽容；
 // 另设总时长上限，避免模型在一次判定内陷入反复只读核查（实测单会话数十次工具调用）而迟迟不产出动作。
@@ -107,6 +108,7 @@ export class BrainService {
     const whyRule = "WHY 是每个动作的必填行：即使该动作没有参数和 TITLE，也要在 DO 行之后另起一行写 WHY，不得把理由直接写成没有 WHY 标记的正文行。无参数动作示例：";
     return [
       "你是 capitalist 的判定层。根据事实，从可用动作中选择下一步。",
+      ...BrainService.of().goalLines(opts.root),
       "",
       "【待判定事项】",
       opts.question,
@@ -175,6 +177,19 @@ export class BrainService {
           "  WHY <一句话>",
         ]),
     ].join("\n");
+  }
+
+  // 任务总目标每轮恒定注入：各判定 lane 的事实只覆盖当前事项，总目标是所有裁决共用的全局锚点，
+  // 不依赖会话历史与换代折叠摘要，避免换代后偏离创建任务根时的目标；空目标不渲染，超长截断。
+  private goalLines(root: string): string[] {
+    const goal = String(TaskStateModel.of().load(root)?.target ?? "").trim();
+    if (!goal) return [];
+    const body = goal.length > 2000 ? `${goal.slice(0, 2000)}…（总目标超长，已截断）` : goal;
+    return [
+      "",
+      "【任务总目标】任务根创建时由用户确定，会话换代后保持不变；裁决、重试与派单都围绕它：",
+      body,
+    ];
   }
 
   // 需要用户裁决时的输出约定：问句与选项都由模型产出，代码不预设任何选项。
@@ -297,7 +312,7 @@ export class BrainService {
   }
 
   /**
-   * 判定脑首轮的继承段：折叠摘要优先，剩余预算分配给最近判定结论。
+   * 调度层首轮的继承段：折叠摘要优先，剩余预算分配给最近判定结论。
    *
    * 合计不超过 `budget`（默认 800 字），仅读本 lane 与事件尾部。
    */

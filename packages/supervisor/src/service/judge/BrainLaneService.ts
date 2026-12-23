@@ -9,18 +9,17 @@ import {join} from "node:path";
 
 import {ClockUtils} from "../../kernel/util/ClockUtils";
 import {FoldService} from "../context/FoldService";
+import {Limits, LIMITS as GUARD_LIMITS} from "../../model/guard/Limits";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {brain as brainLoc, ledger as ledgerLoc} from "../../model/record/PathLayoutModel";
 import {TailUtils} from "../../kernel/util/TailUtils";
 import {SupervisorContextService} from "../context/SupervisorContextService";
 
 
-// 一条会话（判定脑）。
+// 一条会话（调度层）。
 
-// 本文件的阈值。调参仅在此处修改。
+// 本文件的阈值。窗口与换代比例统一在 model/guard/Limits 维护，此处只留调度层专属兜底与取样参数。
 const LIMITS = Object.freeze({
-  // 换代阈值（token），可由 `CAPITALIST_BRAIN_CTX_CAP` 覆盖。
-  defaultCap: 200_000,
   // 宿主不提供占用估算时，按已判轮数强制换代的上限。
   maxTurnsUnknown: 15,
   // 记录尾部窗口（字节）：仅查找最近的判定结论，不全量解析。
@@ -63,9 +62,13 @@ export class BrainLaneService {
     return (BrainLaneService.instance ??= new BrainLaneService());
   }
 
-  private capOf(): number {
+  // 换代线（token）：CAPITALIST_BRAIN_CTX_CAP 是临时调试覆盖，仅接受不低于 50k 的有限值，避免误填 0 导致每轮换代；
+  // 未设置或非法时与监工对话 turn_cap 共用 supervisor 窗口 × 统一比例（默认 480k），看板不单独为调度层配置窗口。
+  private capOf(root: string): number {
     const n = Number(process.env.CAPITALIST_BRAIN_CTX_CAP ?? "");
-    return Number.isFinite(n) && n >= 50_000 ? Math.round(n) : LIMITS.defaultCap;
+    if (Number.isFinite(n) && n >= 50_000) return Math.round(n);
+    const ctxWindow = Limits.of().readCtxWindow(root, "supervisor");
+    return Math.floor(ctxWindow * GUARD_LIMITS.turnCapRatio);
   }
 
   private laneDir(root: string): string {
@@ -123,7 +126,7 @@ export class BrainLaneService {
     }
 
     const used = SupervisorContextService.of().estimateSessionContextTokens(st.current);
-    const cap = BrainLaneService.of().capOf();
+    const cap = BrainLaneService.of().capOf(root);
     const tooFull = used !== null ? used >= cap : st.turns >= LIMITS.maxTurnsUnknown;
     // 规范改过之后，旧会话也要按首轮重发一次，否则新规则仅在换代时才生效。
     const specStale = Number(st.spec ?? 1) !== SPEC_VERSION;
