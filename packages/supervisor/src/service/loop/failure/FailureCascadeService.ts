@@ -810,6 +810,8 @@ export class FailureCascadeService {
       session: "capitalist-brain-retry",
       dispatchId: d.id,
       noopAction: "hold",
+      // respawn 的参数是新派单的任务说明，需要任务说明规范。
+      taskBrief: true,
     });
 
     if (r.fallback) {

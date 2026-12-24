@@ -6,6 +6,7 @@ import {WorkersModel} from "../../../model/record/WorkersModel";
 import {DispatchReadsModel} from "../../../model/record/DispatchReadsModel";
 import {MessageLogsService} from "../message/MessageLogsService";
 import {MessageStreamService} from "../message/MessageStreamService";
+import {MessageIncrementRules} from "../message/MessageIncrementRules";
 import {DELIVERED} from "../message/IdentityService";
 import {MessageRenderService} from "../message/MessageRenderService";
 import {MsgViewService} from "../message/MsgViewService";
@@ -103,10 +104,17 @@ export class ThreadFlowService {
     role: ThreadRole,
     baseMessages: readonly ThreadMessage[],
     threadId: string,
+    touched?: Map<string, number>,
   ): ThreadMessage | null {
     const replyText = String(e.reply ?? "");
     const body = String((e as { dispatch_text?: unknown }).dispatch_text ?? e.want ?? "");
-    const leftover = MsgViewService.of().stripDispatchEcho(replyText, body);
+    // 派单正文可能带任务编号前缀（如 `#03 ...`），而转告气泡只落正文本身；比对与去重统一用两种形态。
+    const bodyClean = body.replace(/^\s*#\s*\d{1,4}\s*/, "");
+    const bodyVariants = [body, bodyClean].filter(Boolean);
+    const leftovers = (bodyVariants.length ? bodyVariants : [body]).map((b) =>
+      MsgViewService.of().stripDispatchEcho(replyText, b),
+    );
+    const leftover = leftovers.reduce((best, cur) => (cur.length < best.length ? cur : best), replyText);
     const atN = Date.parse(String(e.at ?? "")) || 0;
     // 同一时间窗内才算同一条。
     const near = (m: ThreadMessage): boolean => Math.abs((Date.parse(String(m.at ?? "")) || 0) - atN) < SAME_ACTED_MS;
@@ -119,19 +127,28 @@ export class ThreadFlowService {
            * `amend <正文>` 格式；三种形态对应同一次追加，补充说明据此并入气泡。
            */
           const said = TextUtils.bodyKey(m.text);
-          return said === TextUtils.bodyKey(body) || said === TextUtils.bodyKey(`${RELAY_PREFIX}${body}`) || said === TextUtils.bodyKey(`amend ${body}`);
+          return bodyVariants.some((b) =>
+            said === TextUtils.bodyKey(b) || said === TextUtils.bodyKey(`${RELAY_PREFIX}${b}`) || said === TextUtils.bodyKey(`amend ${b}`),
+          );
         }
         if (m.kind === "verdict") {
           const vt = String(m.text ?? "");
-          const bodyClean = TextUtils.bodyKey(body.replace(/^\s*#\s*\d{1,4}\s*/, ""));
-          return vt.startsWith("派单 ") && vt.includes("追加内容") && TextUtils.bodyKey(vt).includes(bodyClean);
+          return vt.startsWith("派单 ") && vt.includes("追加内容") && TextUtils.bodyKey(vt).includes(TextUtils.bodyKey(bodyClean));
         }
-        if (m.kind === "dispatch") return TextUtils.bodyKey(String(m.text ?? "")).includes(TextUtils.bodyKey(body));
+        if (m.kind === "dispatch") {
+          const textKey = TextUtils.bodyKey(String(m.text ?? ""));
+          return bodyVariants.some((b) => textKey.includes(TextUtils.bodyKey(b)));
+        }
         return false;
       })
       : undefined;
     if (hit) {
-      if (leftover) hit.text = `${hit.text}\n${leftover}`;
+      if (leftover) {
+        hit.text = `${hit.text}\n${leftover}`;
+        // 记录被补充说明改写的目标气泡及其答复时刻，增量取数据此把改写后的气泡重新下发。
+        const replyAt = SourcesService.of().atTs(e.at);
+        touched?.set(hit.id, Math.max(touched?.get(hit.id) ?? 0, replyAt));
+      }
       return null;
     }
     if (!leftover) return null;
@@ -173,13 +190,21 @@ export class ThreadFlowService {
     shard: string,
     opts: { limit: number; since: number },
   ): ThreadDetail {
-    const base = MessageStreamService.of().messages(root, id, shard, opts);
+    const sinceSec = Number.isFinite(opts.since) && opts.since > 0 ? opts.since : 0;
+    /*
+     * 合并与去重以完整窗口为依据，增量游标只负责裁剪最终返回的消息。
+     * 若以经 since 裁剪后的消息做匹配，目标气泡落在游标之前时，已并入的答复会被误判为新消息，
+     * 每轮增量都重新下发，界面上表现为气泡短暂出现后消失。
+     */
+    const base = MessageStreamService.of().messages(root, id, shard, {limit: opts.limit});
     const talkIds = ThreadFlowService.of().talkIdsOf(root, id, shard);
     const talkRows = MessageLogsService.of().readJsonlFromTail(SourcesService.of().eventsFile(root), EVENTS_TAIL_BYTES).filter((e) => {
       const n = String(e.event ?? e.kind ?? "");
       return (n === "supervisor_chat_ask" || n === "supervisor_reply") && talkIds.has(String(e.thread ?? ""));
     });
 
+    // 并入补充说明后正文被改写的消息编号及其答复时刻，供下方的增量裁剪判断是否重新下发。
+    const touched = new Map<string, number>();
     const saidRows = base.messages.filter((m) => m.role === "user" && m.kind === "say");
     const said = new Set(saidRows.map((m) => TextUtils.bodyKey(m.text)));
 
@@ -203,7 +228,7 @@ export class ThreadFlowService {
           from === "user" || from === "supervisor" || from === "worker" ? (from as ThreadRole) : ((isAsk ? "user" : "supervisor") as ThreadRole);
         if (!isAsk && (e as {
           acted?: unknown
-        }).acted === true) return ThreadFlowService.of().mergeActedEcho(e, role, base.messages, id);
+        }).acted === true) return ThreadFlowService.of().mergeActedEcho(e, role, base.messages, id, touched);
         const chMsgId = String((e as { msg_id?: unknown }).msg_id ?? "").trim();
         return {
           id: chMsgId || String(MessageRenderService.of().fingerprint(e)),
@@ -238,12 +263,31 @@ export class ThreadFlowService {
       .filter((m) => m.text.trim() !== "");
 
     const baseKept = base.messages.filter((m) => !talk.some((t0) => ThreadFlowService.of().sameSaid(m, t0)));
-    const messages = [...baseKept, ...talk]
+    const combined = [...baseKept, ...talk]
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
       .map((m) => MessageRenderService.of().maskThreadMessage(m, ThreadNoService.of().dispatchNoTable(root)));
 
-    ThreadStateService.of().markThreadSeen(root, id);
+    // 增量裁剪与消息投影共用同一套规则：工具结果晚到、答复补充说明的改写、运行中进程尾部片段都要补发。
+    const fresh = MessageIncrementRules.of().visibleOf(combined, {
+      since: sinceSec,
+      live: base.live,
+      touched,
+    });
+    const limit = Math.min(Math.max(Number(opts.limit) || 400, 1), 2000);
+    const messages = fresh.length > limit ? fresh.slice(fresh.length - limit) : fresh;
+
+    // 游标只前进不后退；无新增时停在调用方传入的位置，避免前端反复触发全量取数。
+    const nextSince = MessageIncrementRules.of().cursorOf(messages, sinceSec, touched);
     const total = base.total + talk.length;
-    return {since: opts.since, total, truncated: total > messages.length, next_since: base.next_since, messages};
+    /*
+     * 全量取数时窗口装不下全部消息，或增量重放的新消息/被窗口裁掉的旧消息超过上限，才标记截断。
+     * 增量起点早于窗口最早一条时，窗口前被裁掉的消息可能落在游标之后；此时必须标记，由前端转全量补齐。
+     */
+    const windowStart = base.messages.length > 0 ? SourcesService.of().atTs(base.messages[0]!.at) : 0;
+    const clippedWindow = base.total > base.messages.length && windowStart > sinceSec;
+    const truncated = sinceSec > 0 ? fresh.length > messages.length || clippedWindow : total > messages.length;
+
+    ThreadStateService.of().markThreadSeen(root, id);
+    return {since: opts.since, total, truncated, next_since: nextSince, messages};
   }
 }

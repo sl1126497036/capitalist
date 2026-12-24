@@ -167,12 +167,13 @@ export class AnswerService {
         paused_from: undefined,
         slot_held: undefined,
         silent_start: true,
+        resume_reason: "ask_answer",
       });
       return {resumed: String(d.id), refused: ""};
     }
     const fresh = ReopenDispatchService.of().reopenSettledDispatch(root, d.id, `用户答复 问${askId} 后继续执行`, grant);
     if (!fresh.ok) return {resumed: "", refused: fresh.reason};
-    DispatchPatchModel.of().patchDispatch(root, fresh.dispatch.id, {silent_start: true});
+    DispatchPatchModel.of().patchDispatch(root, fresh.dispatch.id, {silent_start: true, resume_reason: "ask_answer"});
     return {resumed: String(fresh.dispatch.id), refused: ""};
   }
 

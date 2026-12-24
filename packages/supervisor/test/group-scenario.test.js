@@ -3,7 +3,7 @@
 /**
  * 场景实测：将一段 LLM 风格的派单回复跑完整条链路。
  *
- * 链路是“解析 -> 建单 -> 树结构 -> 放行判定”四段，任何一段口径不一致，最终表现都是
+ * 链路是“解析 -> 建单 -> 树结构 -> 放行判定”四段，任何一段规则不一致，最终表现都是
  * 下游提前启动或永远不动，而这两件事都不会抛错。所以这里不测单个函数，而是喂文本、
  * 断言树和队列。
  *
@@ -61,7 +61,7 @@ function make(root, id, title, extra = {}) {
   return d;
 }
 
-/** 把一个引用换成台账 id，模拟 loop 里 resolveDispatchRef 的结果（去 `#`、去前导零）。 */
+/** 把一个引用换成记录 id，模拟 loop 里 resolveDispatchRef 的结果（去 `#`、去前导零）。 */
 const toId = (ref) => {
   const bare = String(ref).replace(/^#/, "");
   const m = /^(\d+)$/.exec(bare);

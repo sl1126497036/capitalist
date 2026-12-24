@@ -1,10 +1,10 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 /**
- * 插话送达档位：服务端出码，界面出词。
+ * 插话送达状态：服务端出码，界面出词。
  *
  * 守的是一个反复出现过的故障：前端解析 `status` 文案判断送没送到，服务端一改措辞
- * （分隔符由中点改为竖线、结论词更换），整片插话即判成待送达。档位改由 `delivery`
+ * （分隔符由中点改为竖线、结论词更换），整片插话即判成待送达。送达状态改由 `delivery`
  * 独立下发，文案随便改都不影响判定。
  */
 
@@ -32,7 +32,7 @@ const TID = "shard:a";
 const DISPATCH = "D-say1";
 const WORKER = "W-say1";
 
-/** 造任务根，按给定记录写进插话台账。 */
+/** 造任务根，按给定记录写进插话记录。 */
 function scenario(rows) {
   const root = mkdtempSync(join(tmpdir(), "capitalist-say-"));
   RootInitModel.of().createTaskRoot({target: "插话送达档位", policySpec: "minimal", root});
@@ -75,7 +75,7 @@ function scenario(rows) {
   return root;
 }
 
-/** 一条插话台账记录；`no` 拼成合法消息号，界面才按消息渲染而不是视图块。 */
+/** 一条插话记录记录；`no` 拼成合法消息号，界面才按消息渲染而不是视图块。 */
 function say(no, consumed, extra = {}) {
   return {
     id: `1-U2W-17954000000${no}`,
@@ -105,12 +105,12 @@ test("服务端三态：未领取为待送达，hook 投递为已送达，作废
   assert.equal(byText.get("第 1 条插话").delivery, "pending");
   assert.equal(byText.get("第 2 条插话").delivery, "ok");
   assert.equal(byText.get("第 3 条插话").delivery, "bad");
-  /* 档位与文案同源：已送达的记录不能带一句“待送达”的原因。 */
+  /* 送达状态与文案同源：已送达的记录不能带一句“待送达”的原因。 */
   assert.ok(String(byText.get("第 2 条插话").status).startsWith("已送达"));
 });
 
 test("监工对话层的用户指令同样显示送达状态：已领取的不能停在待送达", () => {
-  /* 看板按钮下发的指令走指令台账，气泡由 SupervisorLogService 单独拼装：
+  /* 看板按钮下发的指令走指令记录，气泡由 SupervisorLogService 单独拼装：
    * 只写 status 时前端按“缺字段即待送达”显示，已执行的指令会永远停在待送达。 */
   const root = scenario([]);
   writeFileSync(
@@ -176,7 +176,7 @@ test("气泡与派单卡：状态统一出词，文案不当协议解析", () =>
   /* 配色档绑到 statTone，不直接拿中文状态串当类名。 */
   assert.match(tplSrc, /:class="statTone\(v\)"/);
   assert.ok(!tplSrc.includes(':class="v.m.status"'));
-  /* 合并入口只有 mergeInterject，档位才不会被旧对象覆盖回去。 */
+  /* 合并入口只有 mergeInterject，送达状态才不会被旧对象覆盖回去。 */
   assert.match(mergeSrc, /mergeInterject\(out\[at\], m\)/);
   /* 监工派单卡按状态码整串比对。 */
   assert.match(chatSrc, /sayStatus\(v\.m\.status,\s*v\.m\.no,\s*v\.m\.reason,\s*v\.m\.detail\)/);

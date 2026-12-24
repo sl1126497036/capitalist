@@ -57,7 +57,7 @@ export interface HookFacet {
   inject(context: string, point: LifecyclePoint, sessionId: string): HookDecision;
 
   /**
-   * 未指定 `--agent` 时用于猜测宿主的优先级，越大越先。
+   * 未指定 `--agent` 时用于推断宿主的优先级，越大越先。
    *
    * 该表决定“用户当前在哪个宿主里”。`WorkerFacet.detectPriority` 决定“哪些 impl 可作为
    * 工作进程”，两者互不影响：桌面端能运行 hook，但不能当工作进程。宿主判定错误时，原生事件会套用
@@ -177,7 +177,7 @@ export interface WorkerFacet {
   /**
    * 将推理强度翻译成该宿主的启动参数。
    *
-   * 不声明的宿主表示没有这个能力：顶层不会为其写入任何推测参数。宿主之间的
+   * 不声明的宿主表示不具备该能力：顶层不会为其写入任何推测参数。宿主之间的
    * 写法不一样（`--effort` / 环境变量 / 根本不存在），将该差异留在 impl 中，顶层只传递推理强度。
    *
    * @returns 需要追加的参数；返回空数组表示该宿主不支持传入的推理强度。
@@ -187,7 +187,7 @@ export interface WorkerFacet {
   /**
    * 是否优先用 stdin 传 prompt。默认 false，即声明了 `argvStdin` 也只走 argv。
    *
-   * 有的宿主的 `-p` 会将 stdin 留给首次进入目录的信任确认。prompt 与确认共用一条管道时，
+   * 部分宿主的 `-p` 会将 stdin 留给首次进入目录的信任确认。prompt 与确认共用一条管道时，
    * prompt 会被误当作确认读取，进程随后读到 EOF 空转：内存监控照常输出、CPU 接近零、
    * 没有会话内容。这类宿主只声明 `argvStdin`，不设本开关。
    */
@@ -197,7 +197,7 @@ export interface WorkerFacet {
   needsShell?(bin: string, platform: NodeJS.Platform): boolean;
 
   /**
-   * 将 PATH 里的 shim 换成可以直接 spawn 的等价入口，返回 null 表示按原样启动。
+   * 将 PATH 里的 shim 换成可直接启动的等价入口，返回 null 表示按原样启动。
    *
    * Windows 上经 npm 安装的 CLI 是 .cmd 包装脚本，脚本主体形如
    * `goto #_undefined_# 2>NUL || title %COMSPEC% & node <entry> %*`。受限环境里这条

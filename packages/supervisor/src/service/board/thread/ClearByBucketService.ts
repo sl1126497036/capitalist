@@ -15,6 +15,7 @@ import {
 } from "../../../model/record/PathLayoutModel";
 import {TaskStateModel} from "../../../model/record/TaskStateModel";
 import {AskLifecycleService} from "../../loop/AskLifecycleService";
+import {GuardLifecycleService} from "../../guard/GuardLifecycleService";
 import {GroupsModel} from "../../../model/record/GroupsModel";
 import {LedgerModel} from "../../../model/record/LedgerModel";
 import {DispatchWriteModel} from "../../../model/dispatch/DispatchWriteModel";
@@ -108,7 +109,7 @@ export class ClearByBucketService {
     // 先停止进程再移动记录：记录一旦移走，监工将无法再定位这批进程，只能留成孤儿进程。
     const stopped = ClearByBucketService.of().stopScopeWorkers(root, scope.workers);
     const r = ArchiveService.of().archiveScope(root, {dispatchIds: scope.dispatches, workerIds: scope.workers});
-    const {closed, asks} = ClearByBucketService.of().settleScope(root, bucket, scope.dispatches);
+    const {closed, asks, guards} = ClearByBucketService.of().settleScope(root, bucket, scope.dispatches);
     const wiped = ClearByBucketService.of().wipeRuntime(root, bucket);
 
     const label = bucket === "all" ? "全部" : TASK_BUCKET_WORD[bucket];
@@ -119,6 +120,7 @@ export class ClearByBucketService {
     }
     if (closed > 0) bits.push(`无法移动的派单 ${closed} 张已就地结束，不再执行`);
     if (asks > 0) bits.push(`关闭待答问题 ${asks} 个`);
+    if (guards > 0) bits.push(`作废待裁决权限申请 ${guards} 条`);
     if (wiped && wiped.moved > 0) bits.push(`任务记录 ${wiped.moved} 份一并归档`);
 
     return {
@@ -130,6 +132,7 @@ export class ClearByBucketService {
       stopped,
       closed,
       asks,
+      guards,
       dir: r.dir,
       effective: bits.join("，"),
     };
@@ -182,12 +185,16 @@ export class ClearByBucketService {
   private settleScope(root: string, bucket: TaskBucket | "all", dispatchIds: readonly string[]): {
     closed: number;
     asks: number;
+    guards: number;
   } {
     const closed = ClearByBucketService.of().closeLeftovers(root, dispatchIds);
     const asks = bucket === "all"
       ? AskLifecycleService.of().closeAll(root, "看板清空：任务已清空")
       : AskLifecycleService.of().closeScope(root, dispatchIds, "看板清空：派单已移进归档");
-    return {closed, asks};
+    const guards = bucket === "all"
+      ? GuardLifecycleService.of().closeAll(root, "看板清空：任务已清空")
+      : GuardLifecycleService.of().closeEscalated(root, dispatchIds, "看板清空：派单已移进归档");
+    return {closed, asks, guards};
   }
 
   /**
@@ -207,7 +214,7 @@ export class ClearByBucketService {
    * 归档后仍在记录里的清空对象就地结束。
    *
    * 正常情况下相关派单已被移走，无须处理；目录被占用、锁竞争导致搬移失败时，余下的派单
-   * 仍是 open / claimed，会被下一轮调度重新拉起。取消它们（`by: supervisor`）是最后一道
+   * 仍是 open / claimed，会被下一轮调度重新拉起。取消相关工作进程（`by: supervisor`）是最后一道
    * 保障：终态派单不参与派发、不重派，也不被未读插话重新打开。
    */
   private closeLeftovers(root: string, dispatchIds: readonly string[]): number {

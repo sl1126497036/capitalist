@@ -4,6 +4,7 @@
 import type {RouteDef} from "../RouteDef";
 import {GUARD_STATUS, GuardRequestsModel, type GuardRequest} from "../../../model/guard/GuardRequestsModel";
 import {GuardDecisionService} from "../../../service/guard/GuardDecisionService";
+import {GuardLifecycleService} from "../../../service/guard/GuardLifecycleService";
 import {ThreadNoService} from "../../../service/usage/ThreadNoService";
 import {MessageRenderService} from "../../../service/board/message/MessageRenderService";
 import {type BoardCtx} from "../../../service/board/BoardTypes";
@@ -39,7 +40,6 @@ export class GuardApi {
       status: rec.status,
       why: text(rec.why),
       alternative: text(rec.alternative),
-      ask: text(rec.ask),
       directUser: rec.directUser,
       at: rec.at,
     };
@@ -51,8 +51,8 @@ export class GuardApi {
     BoardHttp.of().sendJson(ctx, {
       // 已补充理由、等待监工处理。无理由的申请不显示：用户缺少判断依据。
       pending: rows.filter((r) => r.status === GUARD_STATUS.open && r.reason.trim() !== "").map((r) => GuardApi.of().view(r, nos)),
-      // 监工无法判定，等待用户裁决。
-      escalated: rows.filter((r) => r.status === GUARD_STATUS.escalated).map((r) => GuardApi.of().view(r, nos)),
+      // 监工无法判定，等待用户裁决。只下发仍有对象的申请，已取消或清空任务的作废申请不再弹窗。
+      escalated: GuardLifecycleService.of().activeEscalated(ctx.opts.root).map((r) => GuardApi.of().view(r, nos)),
     });
   }
 

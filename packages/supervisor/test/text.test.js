@@ -1,7 +1,7 @@
 /**
  * kernel 文本与尾读入口的单元测试。
  *
- * 只打 `core/tail.ts` 与 `core/text.ts`，不依赖台账：每个用例自建临时文件。
+ * 只打 `core/tail.ts` 与 `core/text.ts`，不依赖记录：每个用例自建临时文件。
  */
 
 const test = require("node:test");

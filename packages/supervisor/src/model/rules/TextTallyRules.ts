@@ -15,13 +15,35 @@ export class TextTallyRules {
     return {cjk: 0, other: 0};
   }
 
-  // 将一段文本计入统计；非字符串忽略。
+  // 将一段文本计入统计；非字符串忽略。内嵌的 base64 数据地址（图片、音频等）不是模型上下文文本，跳过不计。
   tallyText(acc: TextTally, text: unknown): void {
     if (typeof text !== "string" || !text) return;
-    for (const ch of text) {
-      const c = ch.codePointAt(0) ?? 0;
+    let pos = 0;
+    for (;;) {
+      const marker = text.indexOf(";base64,", pos);
+      const end = marker >= 0 ? marker : text.length;
+      TextTallyRules.of().tallySpan(acc, text, pos, end);
+      if (marker < 0) break;
+      // 跳过 base64 载荷，直到不属于 base64 字符集的字符（引号、空白或中文等）。
+      let i = marker + 8;
+      while (i < text.length) {
+        const c = text.charCodeAt(i);
+        const b64 =
+          (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 43 || c === 47 || c === 61;
+        if (!b64) break;
+        i += 1;
+      }
+      pos = i;
+    }
+  }
+
+  // 统计一段子串中的中文与其他字符。
+  private tallySpan(acc: TextTally, text: string, start: number, end: number): void {
+    for (let i = start; i < end; ) {
+      const c = text.codePointAt(i) ?? 0;
       if (TextTallyRules.of().isCjkCode(c)) acc.cjk += 1;
       else acc.other += 1;
+      i += c > 0xffff ? 2 : 1;
     }
   }
 
@@ -38,6 +60,8 @@ export class TextTallyRules {
     if (!v || typeof v !== "object") return;
     const rec = v as Record<string, unknown>;
     const type = typeof rec.type === "string" ? rec.type : "";
+    // 图片块及其数据地址不计入文本字符统计。
+    if (type === "image" || type === "image_url") return;
     // 文本块只取正文，块类型名不计入。
     if (type === "text" || type === "input_text" || type === "output_text") {
       TextTallyRules.of().tallyText(acc, rec.text);

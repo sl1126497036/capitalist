@@ -232,8 +232,8 @@ export class CommandActionsService {
     const hasPendingIntent = mine.some((r) => rules.isPendingIntent(r));
     const tombstoned = direct.revokedMessageIds(root).has(thread);
 
-    // 门禁：没有活派单、也没有待消费的派单意图时，区分“在途对话”与各类不可撤终态。
-    // 在途对话（消息已落盘、本轮未结算且未超时效）允许落到统一撤回：此时可能还没有指令行，
+    // 门禁：没有活派单、也没有待消费的派单意图时，区分“进行中对话”与各类不可撤终态。
+    // 进行中对话（消息已落盘、本轮未结算且未超时效）允许落到统一撤回：此时可能还没有指令行，
     // revokeSupervisorDirectives 会先写墓碑，拦住随后由模型回复派生的指令。
     if (!hasLiveDispatch && !hasPendingIntent) {
       if (tombstoned) {

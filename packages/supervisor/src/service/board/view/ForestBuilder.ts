@@ -194,7 +194,7 @@ export interface ForestNodeView {
   waitBarrier?: { alive: number; running: number; queued: number } | undefined;
   // 处于环上或环的下游，按脏数据展示。
   inCycle: boolean;
-  // 记录里的先后序号：前端只在同一层内按它排，保证兄弟顺序与记录一致。
+  // 记录里的先后序号：前端只在同一层内按该序号排，保证兄弟顺序与记录一致。
   seq: number;
 }
 
@@ -228,7 +228,7 @@ export class ForestBuilder {
    * 从派单行里摘掉被清除的任务。
    *
    * 同一派生链的尝试一并移除：清除的是“这条任务”，不是某一次重派。被移除节点的子节点改判为根，
-   * 否则 `dispatchForest` 会将它们记成孤立前置，树上看不出它们只是父节点被隐藏了。
+   * 否则 `dispatchForest` 会将相关节点记成孤立前置，树上看不出相关节点只是父节点被隐藏了。
    */
 
   private dropCleared(rows: Dispatch[], cleared: Set<string>): Dispatch[] {
@@ -310,7 +310,7 @@ export class ForestBuilder {
   }
 
   /*
-   * 一个节点与它向下传递的断链来源。
+   * 一个节点及其向下传递的断链来源。
    * 断链来源为祖先失败或自身在环上；仅未启动的节点标 blocked，运行中或待验收的节点按自身状态显示。
    */
   private stepOf(ctx: WalkContext, d: Dispatch, depth: number, breakAt: string): {
@@ -556,7 +556,7 @@ export class ForestBuilder {
     const parts: string[] = [];
     if (forest.cycles.length > 0) {
       const groupText = forest.cycles.map((g) => g.map((id) => id).join(" - ")).join("；");
-      parts.push(`任务记录存在成环的父子关系（${groupText}）。这些节点归入异常树，调度不会处理这些节点。`);
+      parts.push(`任务记录存在成环的父子关系（${groupText}）。相关节点归入异常树，调度不会处理。`);
     }
     if (forest.orphans.length > 0) parts.push(`${forest.orphans.length} 个节点的父节点不在记录里，按独立树处理。`);
     return parts.join("");

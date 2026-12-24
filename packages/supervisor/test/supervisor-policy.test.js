@@ -14,7 +14,7 @@ const PKG = resolve(__dirname, "..");
 const {SupervisorPolicyService} = require("../dist/service/board/chat/SupervisorPolicyService.js");
 const GOLDEN = JSON.parse(readFileSync(join(__dirname, "fixtures", "supervisor-policy.golden.json"), "utf8"));
 
-/** 两条截图：一条属于本条消息，一条属于更早的消息，用来同时命中两种取材口径。 */
+/** 两条截图：一条属于本条消息，一条属于更早的消息，用来同时命中两种取材规则。 */
 const SHOTS = [
   {
     index: 1,

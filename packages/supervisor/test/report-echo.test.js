@@ -5,7 +5,7 @@
  *
  * 守的故障：`MqService.recordMqMessage` 落盘时把申报正文截到 400 字，而 `reportEchoed`
  * 只判「申报以回报为前缀」这一个方向。回报正文归一后超过 400 字时，截断侧才是前缀，
- * 判据必然落空，同一份报告以「回报」和「回执」两条上屏；被判未送达的插话还写着
+ * 判据必然落空，同一份报告以「回报」和「回执」两条显示；被判未送达的插话还写着
  * 「已转告工作进程」，读者以为工作进程收到了答复。
  */
 
@@ -76,7 +76,7 @@ function reportRecords(r, note, mqKind = "done") {
 const ofEvent = (messages, event) => messages.filter((m) => m.event === event);
 
 /*
- * 带申报编号的回报：上报时先入队拿到消息号，台账中的 `dispatch_reported` 携带该编号。
+ * 带申报编号的回报：上报时先入队拿到消息号，记录中的 `dispatch_reported` 携带该编号。
  * 投影按身份对账，不比对正文。
  */
 test("回报带申报编号：正文与申报不同也按身份去重", () => {

@@ -108,7 +108,7 @@ export class WorkerProcessService {
     const args = [spec.cli, "supervise"];
     if (spec.rebuild) {
       // 重建后的根已由 rebuild-root 按全新默认值建好（目标为空、通用守卫、默认并发），
-      // 这里不能再透传旧启动参数：它们只在首次建根时生效，透传旧目标还会写进新的运行记录。
+      // 这里不能再透传旧启动参数：相关参数只在首次建根时生效，透传旧目标还会写进新的运行记录。
       args.push("--root", spec.cwd);
     } else {
       args.push(spec.target, "--root", spec.cwd);

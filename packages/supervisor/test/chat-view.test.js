@@ -111,7 +111,7 @@ test("⑤ SC- 指令卡的“调度指令：”前缀被剥掉且不改原对象
 });
 
 test("⑥ 两条以上重派通知合成一个 redispatch 项，挂在首条位置", () => {
-  /* dispatch_retry 属心跳事件、已先被剔除；能上屏的重派记录是 kind=verdict 的裁决。 */
+  /* dispatch_retry 属心跳事件、已先被剔除；能显示的重派记录是 kind=verdict 的裁决。 */
   const a = msg({id: "19-U2S-2001", kind: "verdict", text: "启动进程失败：端口占用"});
   const mid = msg({id: "19-U2S-2002", text: "中间这条"});
   const b = msg({id: "19-U2S-2003", kind: "verdict", text: "中断进程后重派"});

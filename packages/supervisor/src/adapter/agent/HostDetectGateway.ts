@@ -25,7 +25,7 @@ export class HostDetectGateway {
   }
 
   /**
-   * 猜宿主：按各 impl 的 `hook.guessPriority` 降序，命中第一个存在的配置目录。
+   * 推断宿主：按各 impl 的 `hook.guessPriority` 降序，命中第一个存在的配置目录。
    *
    * 排序由 impl 声明。只在 `--agent` 缺失时使用，不抛出异常。均未命中时返回回退 impl 的 id；
    * 清单里没有回退项时返回 null，由调用方决定如何报错。

@@ -96,7 +96,7 @@ type LogCtx = {
   triagedMsgs: Set<string>;
   unhandledIds: Set<string>;
   nextMsgId: ReturnType<MsgIdModel["msgIdScope"]>;
-  // 过程号发号器：一轮重建共用一个，同一记录每轮必须拿到同一个号。
+  // 过程号发号器：一轮重建共用一个，同一记录每轮必须取得同一个号。
   nextProcNo: ProcNoScope;
 };
 // 同一类过程事件在窗口内合并成一条，count 记次数；窗口按绝对时间分桶。
@@ -370,7 +370,7 @@ export class SupervisorLogService {
   }
 
   /**
-   * 对话层已经交代过的派单及其重派链，后续不再为它们生成派单卡：
+   * 对话层已经交代过的派单及其重派链，后续不再为相关派单生成派单卡：
    * 回复与指令卡已给出内容，重派又沿用原派生链，再出卡只是重复同一信息。
    */
   private directedChainsOf(
@@ -580,8 +580,10 @@ export class SupervisorLogService {
       const atts = SourcesService.of().attachmentsOf({atts: d.atts, text});
       const no = ctx.nos.get(d.id) ?? "";
       // 派单卡的身份是派单 id，不是消息编号；无消息号就不提供引用，见前端 isMsgNo 判定。
+      const dispatchTurn = String(d.src_msg ?? "").trim();
       msgs.push({
         id: String(d.id),
+        ...(dispatchTurn ? {turn: dispatchTurn} : {}),
         at: String(d.at ?? ""),
         role: "supervisor",
         kind: "dispatch",
@@ -659,8 +661,11 @@ export class SupervisorLogService {
       // 指令身份必须是消息编号：用户下发的是 `U2S`，监工自己生成的是 `S`。老记录不合形态时按过程块处理。
       const scMsgId = String(r.id ?? "").trim();
       const scHasMsg = MsgIdModel.of().isMsgNo(scMsgId);
+      // 触发这条指令的用户消息号：实时回复气泡按本轮身份等待指令卡落成，卡片带此字段即可让位。
+      const scTurn = String(r.msg_id ?? "").trim();
       msgs.push({
         id: scHasMsg ? scMsgId : this.sayBlockIdOf(r, scTarget, ctx),
+        ...(scTurn ? {turn: scTurn} : {}),
         ...(scHasMsg ? {} : {view: true}),
         at: r.at,
         role: fromSupervisor ? "supervisor" : "user",
@@ -672,7 +677,7 @@ export class SupervisorLogService {
         // 用户气泡的尾标只读 delivery（见 web/lib/statusParts.js，缺字段按待送达）：
         // 只写 status 会让一条已执行的指令永远停在“待送达”。
         delivery: IdentityService.of().directiveDelivery(r),
-        // 撤回是终态标记：气泡尾标按它显示“已撤回”，同时不再提供撤回按钮。
+        // 撤回是终态标记：气泡尾标据此显示“已撤回”，同时不再提供撤回按钮。
         ...(r.revoked_at ? {revoked: true} : {}),
         thread: CAPITALIST_THREAD_ID,
         tier: "main",
@@ -754,6 +759,8 @@ export class SupervisorLogService {
         ...(m.detail ? {detail: m.detail} : {}),
         ...(m.link ? {link: m.link} : {}),
         ...(m.revoked ? {revoked: true} : {}),
+        // 轮次身份以带记录的指令卡为准：首条对话气泡不带 turn，合并时不能被吞掉。
+        ...(m.turn ? {turn: m.turn} : {}),
       });
       // 撤回投影按消息编号写在合并前的各自身上，合并时以最后一条记录的判定为准，
       // 否则后到的指令卡收尾后，首条对话气泡仍可能保留旧的可撤回标记。

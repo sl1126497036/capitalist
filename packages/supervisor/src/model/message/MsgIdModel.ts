@@ -58,7 +58,7 @@ export const ASK_SEG = "Q";
 
 // 守卫申请段位：越界、删除等申请记 `G`，脚本审核记 `S`。
 // `S` 与旧消息段同形（`185-S-1797…` 会命中 `isMsgNo` 的旧段分支）；申请号不参与消息判定，
-// 不用于消息引用或复制，只在守卫台账和授权弹窗中展示。
+// 不用于消息引用或复制，只在守卫记录和授权弹窗中展示。
 export const GUARD_SEG = "G";
 
 export const REVIEW_SEG = "S";
@@ -214,7 +214,7 @@ export class MsgIdModel {
   /**
    * 消息编号显示形式：合法形态才补 `#`，并将任务号段补零到两位。
    *
-   * 非消息形态（派单号、进程号、视图块 id、内容指纹）返回空串：调用方取得空串时不显示编号，不得为这些串补 `#` 后按消息号展示。该判据与前端 `web/src/lib/no.js` 的 `msgNo` 一致。
+   * 非消息形态（派单号、进程号、视图块 id、内容指纹）返回空串：调用方取得空串时不显示编号，不得为上述字符串补 `#` 后按消息号展示。该判据与前端 `web/src/lib/no.js` 的 `msgNo` 一致。
    */
   msgNoLabel(no: string): string {
     const s = String(no ?? "").trim();

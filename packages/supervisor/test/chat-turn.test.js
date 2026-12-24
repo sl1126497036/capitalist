@@ -119,7 +119,7 @@ function projectEvent(e) {
   }
 }
 
-/** 指令台账记录只守动作与去向，剔除编号、时间戳与消息号等运行期值。 */
+/** 指令记录记录只守动作与去向，剔除编号、时间戳与消息号等运行期值。 */
 function projectDirective(d) {
   return {
     action: d.action,
@@ -147,7 +147,7 @@ function projectWorkerDirective(d) {
   };
 }
 
-/** 造一张在途派单；带 worker 时同时登记运行中的工作进程，构成“执行中”线程。 */
+/** 造一张进行中派单；带 worker 时同时登记运行中的工作进程，构成“执行中”线程。 */
 function seedInFlight(root, opts) {
   const now = new Date().toISOString();
   DispatchWriteModel.of().appendDispatch(root, {
@@ -390,7 +390,7 @@ test("额度耗尽：通道失败按 error 帧收尾，帧序列与结算与 gol
 });
 
 /**
- * 在途登记切片：派单在跑或排队时，消息只进插话队列，不调模型。
+ * 进行中登记切片：派单在跑或排队时，消息只进插话队列，不调模型。
  * 三个入口共用一条断言骨架：帧序列、落盘记录、插话记录的正文与去向。
  */
 async function assertInFlightSay(goldenKey, seedOpts, body) {

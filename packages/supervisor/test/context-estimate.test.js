@@ -236,3 +236,79 @@ test("监工与 worker 共用估算函数：会话记录按同一规则折算", 
     else process.env.USERPROFILE = prevProfile;
   }
 });
+
+test("内嵌 base64 图片数据不计入上下文估算", () => {
+  const b64 = "A".repeat(40000);
+  const imageResult = JSON.stringify([
+    {type: "image_url", image_url: {url: `data:image/png;base64,${b64}`}},
+  ]);
+  const toolLine = JSON.stringify({
+    type: "user",
+    message: {content: [{type: "tool_result", content: [{type: "text", text: imageResult}]}]},
+  });
+  UsageService.of().__resetUsageCache();
+  const root = withWorker(emptyRoot(), [assistantText("a".repeat(400)), toolLine].join("\n"));
+  const row = UsageService.of().collectWorkerUsage(root)[0];
+  assert.equal(row.context_over, false, "图片数据不得把估算撑到上限");
+  assert.ok(row.context_used < 1000, `估算只含正文与少量前缀，实际：${row.context_used}`);
+
+  const acc = TextTallyRules.of().newTextTally();
+  TextTallyRules.of().tallyText(acc, `data:image/png;base64,${b64}尾巴`);
+  assert.ok(TextTallyRules.of().estimateContextTokens(acc) < 50, "数据地址本身不折算 token");
+});
+
+test("最后一条 assistant 请求的 input_tokens 作为上下文已用，不用消息估算覆盖", () => {
+  UsageService.of().__resetUsageCache();
+  const usageLine = (id, input, read, out) =>
+    JSON.stringify({
+      type: "assistant",
+      __timestamp: "2026-11-01T00:00:01.000Z",
+      message: {
+        id,
+        role: "assistant",
+        model: MODEL,
+        content: [{type: "text", text: "收到"}],
+        usage: {
+          input_tokens: input,
+          output_tokens: out,
+          cache_read_input_tokens: read,
+          cache_creation_input_tokens: 0,
+        },
+      },
+    });
+  const root = withWorker(
+    emptyRoot(),
+    [
+      usageLine("m-1", 29_865, 512, 222),
+      usageLine("m-2", 234_651, 234_240, 186),
+      // 流式收尾分片里的 0 值不得覆盖前一条真实请求的数值。
+      usageLine("m-2", 0, 0, 0),
+      resultNoCtx(300_000),
+    ].join("\n"),
+  );
+  const row = UsageService.of().collectWorkerUsage(root)[0];
+  assert.equal(row.context_used, 234_651, "取最后一次请求的输入 token 总量（已含缓存命中）");
+  assert.equal(row.context_estimate, false, "请求真实值不是估算");
+  assert.equal(row.context_over, false);
+  assert.equal(row.context_window, 1_000_000);
+});
+
+test("最后一条 assistant 请求超过上限时同样封顶并标记超限", () => {
+  UsageService.of().__resetUsageCache();
+  const line = JSON.stringify({
+    type: "assistant",
+    __timestamp: "2026-11-01T00:00:01.000Z",
+    message: {
+      id: "m-over",
+      role: "assistant",
+      model: MODEL,
+      content: [{type: "text", text: "ok"}],
+      usage: {input_tokens: 1_200_000, output_tokens: 10, cache_read_input_tokens: 1_190_000, cache_creation_input_tokens: 0},
+    },
+  });
+  const root = withWorker(emptyRoot(), [line, resultNoCtx(300_000)].join("\n"));
+  const row = UsageService.of().collectWorkerUsage(root)[0];
+  assert.equal(row.context_used, 1_000_000);
+  assert.equal(row.context_over, true);
+  assert.equal(row.context_estimate, false);
+});

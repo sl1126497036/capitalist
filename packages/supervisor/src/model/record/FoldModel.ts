@@ -417,7 +417,7 @@ export class FoldModel {
     return `.capitalist/archive/cleared-${stamp}/history/${lane}`;
   }
 
-  // 归档目录内的索引：指定 lane 的行按已淘汰状态写入，`moved_to` 指回归档位置。
+  // 归档目录内的索引：指定 lane 的行按已淘汰状态写入，`moved_to` 指移入归档后的位置。
   appendArchiveIndex(root: string, stamp: string, rows: readonly FoldIndexRow[], movedTo: string): void {
     const file = join(historyLoc.dir(root), "..", "archive", `cleared-${stamp}`, "history", "index.jsonl");
     mkdirSync(join(file, ".."), {recursive: true});

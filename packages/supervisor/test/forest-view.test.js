@@ -31,7 +31,7 @@ function put(root, id, extra = {}) {
   });
 }
 
-/** 直接改台账行：模拟进程退出后判定失败、手工修改结构等外部事实。 */
+/** 直接改记录行：模拟进程退出后判定失败、手工修改结构等外部事实。 */
 function patch(root, id, fields) {
   const rows = DispatchReadsModel.of().readDispatches(root).map((x) => (x.id === id ? {...x, ...fields} : x));
   JsonFileUtils.of().writeJsonl(DispatchReadsModel.of().dispatchPath(root), rows);

@@ -103,7 +103,7 @@ export class VerdictService {
       );
       if (MqService.of().markTriageEscalated(chainKey)) {
         /*
-         * 问句与选项交由调度层拟定：代码写死的选项答不准（“放弃”归入哪一种结论由监工再解析），
+         * 问句与选项交由调度层拟定：代码固定的选项答不准（“放弃”归入哪一种结论由监工再解析），
          * 而触发点在同步段、无法等待模型，只登记事由，由下一轮补出问句。
          */
         TriageService.of().recordAskPending(root, {

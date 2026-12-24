@@ -43,7 +43,7 @@ const state = {
 export interface Invocation {
   host: WorkerHost;
   entry: { bin: string; preArgs: string[]; shell: boolean };
-  // 未转义的参数，诊断日志按它留档，便于比对实际下发的开关。
+  // 未转义的参数，诊断日志按原文留档，便于比对实际下发的开关。
   args: string[];
   argv: string[];
   env: NodeJS.ProcessEnv;

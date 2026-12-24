@@ -152,7 +152,7 @@ export class PreemptModel {
    * 记录里所有仍带让位标记的派单。
    *
    * 租约文件是唯一权威；该函数只服务一种情况：租约文件被外部删除或损坏，而标记
-   * 仍留在记录上。此时按“无租约”收尾，清除标记，避免这些派单一直显示“已让位”。
+   * 仍留在记录上。此时按“无租约”收尾，清除标记，避免相关派单一直显示“已让位”。
    */
   yieldedDispatches(root: string): Dispatch[] {
     return DispatchReadsModel.of().readDispatches(root).filter((d) => Boolean(String(d.yielded_by ?? "").trim()));

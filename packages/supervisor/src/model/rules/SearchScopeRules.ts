@@ -1,6 +1,6 @@
 // 搜索范围规则：识别工作进程从文件系统根、盘符根、用户主目录或不可静态确认的变量起点发起的递归搜索，
 // 以及 locate、mdfind 一类没有范围概念的全盘索引工具。
-// 本模块只做静态文本判定，不访问文件系统、不写申请；是否批准由 guard 台账与裁决层决定。
+// 本模块只做静态文本判定，不访问文件系统、不写申请；是否批准由守卫记录与守卫裁决决定。
 // 任务根与 allow_roots 内的起点放行；根外具体目录按超范围搜索处理，敏感路径由 LocalGuardRules 兜底硬拒。
 // 规则按“宁严勿漏”设计：命中后转入申请流程而非直接拒绝，误拦可由监工或用户批准，
 // 漏拦则可能再次出现整盘搜索长时间卡死工作进程。
@@ -30,7 +30,7 @@ export interface SearchScopeHit {
   evidence: string;
   // 起点含变量、位置参数等无法静态确认范围的成分。
   unresolved: boolean;
-  // 来自宿主内置 Glob/Grep：按既定口径跳过监工模型裁决，直接转用户裁决。
+  // 来自宿主内置 Glob/Grep：按既定规则跳过监工模型裁决，直接转用户裁决。
   hostTool: boolean;
 }
 
@@ -272,7 +272,7 @@ export class SearchScopeRules {
     return null;
   }
 
-  // 这些工具的第一个位置参数是匹配模式而非搜索起点，搜索起点从其后一个参数开始。
+  // 此类工具的第一个位置参数是匹配模式而非搜索起点，搜索起点从其后一个参数开始。
   private patternComesFirst(name: string): boolean {
     return (
       GREP_FAMILY_TOOLS.has(name) ||

@@ -69,7 +69,7 @@ test("bucketOf：只读服务端 bucket，缺失与空入参按异常桶", async
 
 test("bucketOf：6 个桶与服务端两个分桶入口逐桶核对", async () => {
   const {bucketOf} = await libs();
-  /* 未结束看进程与派单状态，已结束看结束码：两者合起来覆盖全部档位。 */
+  /* 未结束看进程与派单状态，已结束看结束码：两者合起来覆盖全部状态。 */
   const statusSamples = ["running", "starting", "claimed", "queued", "open", "suspended", "paused", "done", "finished", "canceled", "weird"];
   const endSamples = ["done", "canceled", "failed", "judging", "retry"];
   const seen = new Set();
@@ -158,7 +158,7 @@ test("numOr：未给兜底时默认为 null，显式兜底为 0 时取 0，0 与
   const {numOr} = await libs();
   /*
    * 三份原实现都用 Number.isFinite(Number(v))：undefined、"abc" 落默认值；
-   * null 与 "" 经 Number() 归零，是有效读数 0（三份原实现同样如此），合并时不改判据。
+   * null 与 "" 经 Number() 归零，是有效数值 0（三份原实现同样如此），合并时不改判据。
    */
   assert.strictEqual(numOr(undefined), null);
   assert.strictEqual(numOr("abc"), null);
@@ -166,7 +166,7 @@ test("numOr：未给兜底时默认为 null，显式兜底为 0 时取 0，0 与
   assert.strictEqual(numOr(""), 0);
   assert.strictEqual(numOr("abc", 0), 0);
   assert.strictEqual(numOr(null, 0), 0);
-  /* 0 与数字串是有效读数，不能落默认值。 */
+  /* 0 与数字串是有效数值，不能落默认值。 */
   assert.strictEqual(numOr(0), 0);
   assert.strictEqual(numOr("3"), 3);
   assert.strictEqual(numOr(0, "—"), 0);
@@ -185,7 +185,7 @@ test("spendOf：积分优先于 reported 与现金，四字段齐备", async () 
   assert.ok(r.unit);
   assert.ok(r.tip);
   assert.deepStrictEqual(Object.keys(r).sort(), ["num", "text", "tip", "unit"]);
-  /* 数字串与 0 积分也按积分档取值（原 usage.js 口径）。 */
+  /* 数字串与 0 积分也按积分档取值（原 usage.js 规则）。 */
   assert.strictEqual(spendOf({credit: "7"}).num, "7");
 });
 

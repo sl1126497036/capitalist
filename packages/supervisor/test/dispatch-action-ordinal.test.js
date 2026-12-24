@@ -34,7 +34,7 @@ test("以数字开头的正文不是序号：年份、小数、倍数都保留",
 });
 
 test("首个非空行之前的空行不移除，序号从第二行开始也不剥离", () => {
-  /* 除序号外一个字节都不改：正文前导空行是原文格式，去掉会改动落库内容。 */
+  /* 除序号外一个字节都不改：正文前导空行是原文格式，去掉会改动保存内容。 */
   assert.strictEqual(TextUtils.stripLeadOrdinal("\n\n2. 盘点文件"), "\n\n盘点文件");
   assert.strictEqual(TextUtils.stripLeadOrdinal("盘点文件\n1. 先看目录"), "盘点文件\n1. 先看目录");
 });

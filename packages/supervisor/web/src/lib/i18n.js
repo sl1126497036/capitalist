@@ -140,7 +140,7 @@ const EN = {
   "补派轮次须为 1–{max} 的整数": "Rounds must be a whole number from 1 to {max}",
   "自动补派已保存": "Auto redispatch mode saved",
   "自动补派设置失败": "Failed to save the auto redispatch mode",
-  "已派出、尚未领取的派单数（统计口径同左栏“排队”）":
+  "已派出、尚未领取的派单数（统计规则同左栏“排队”）":
     "Dispatched but not yet claimed (same count as “Queued” in the left column)",
   "异常任务数":
     "Failed tasks",
@@ -173,14 +173,14 @@ const EN = {
   "当前任务总数（全部监工合计，等于各状态之和）":
     "Total tasks (all supervisors combined; equals the sum of every state)",
   "运行": "Running",
-  "当前运行中的任务数（统计口径同左栏“运行”）":
+  "当前运行中的任务数（统计规则同左栏“运行”）":
     "Tasks currently running (same count as “Running” in the left column)",
-  "当前排队中的任务数（统计口径同左栏“排队”）":
+  "当前排队中的任务数（统计规则同左栏“排队”）":
     "Tasks currently queued (same count as “Queued” in the left column)",
-  "当前异常任务数（统计口径同左栏“异常”）":
+  "当前异常任务数（统计规则同左栏“异常”）":
     "Tasks currently failed (same count as “Failed” in the left column)",
   "完成": "Done",
-  "当前已完成的任务数（统计口径同左栏“已完成”）":
+  "当前已完成的任务数（统计规则同左栏“已完成”）":
     "Tasks finished (same count as “Done” in the left column)",
   "处理器": "CPU",
   "已用": "Used",
@@ -596,7 +596,7 @@ const EN = {
     "Screenshots can be pasted or dropped into the input and are sent with the message once uploaded",
   "在工作进程会话中开启“监工介入”，消息将转由监工处理，工作进程不会收到":
     "With Supervisor involvement on in a worker session, the supervisor handles the message and the worker does not receive it",
-  "“派单模型”选定后对之后的新单持续生效，更换或清除后失效":
+  "“派单模型”选定后对之后的新派单持续生效，更换或清除后失效":
     "Once chosen, Dispatch model applies to every later dispatch until changed or cleared",
   "顶部的并行度与上下文数据可点击切换":
     "Click the concurrency and context data at the top to switch them",
@@ -733,12 +733,12 @@ const EN = {
   "读取失败": "Failed to load",
   "已登记": "Logged",
 
-  // ---- 词条补登（2026-12 核查：组件在用而此前缺条目，英文界面回落中文原文） ----
+  // ---- 词条补登（2026-12 核查：组件在用而当时缺条目，英文界面回落中文原文） ----
   // 顶栏与看板外壳
   "界面风格": "Theme",
   "看板操作": "Board actions",
   "在 GitHub 上查看源码": "View source on GitHub",
-  "全局读数": "Overview",
+  "全局统计": "Overview",
   "无监工实例": "No supervisor instances",
   "会话历史": "Session history",
   "列表 / 详情 / 检索": "List / detail / search",
@@ -890,7 +890,7 @@ const EN = {
   "失败节点标“断链”，其下游任务变暗并标出受影响的单号":
     "Failed nodes are marked Broken chain; tasks downstream dim and list the affected dispatch numbers",
   "数据异常：节点成环": "Data error: cycle in the tree",
-  "无在途": "Nothing in flight",
+  "无进行中": "None in progress",
   "取消原因：{why}": "Cancel reason: {why}",
   "关闭任务树看板": "Close the task tree",
 

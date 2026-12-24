@@ -281,7 +281,7 @@ export class RebuildTreeRules {
     });
     const forest = DispatchTreeRules.of().dispatchForest(fake);
     for (const cyc of forest.cycles) {
-      warnings.push(`重建会产生环（${cyc.join(" - ")}）：已放弃这些边，保持为根`);
+      warnings.push(`重建会产生环（${cyc.join(" - ")}）：已放弃上述边，保持为根`);
       for (const id of cyc) {
         const it = items.find((x) => x.id === id);
         if (it) {

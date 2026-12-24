@@ -20,6 +20,7 @@ import {AUTH_REQUIRED_TEXT, FaultService} from "../../../channel/FaultService";
 import {DirectivesModel} from "../../../../model/dispatch/DirectivesModel";
 import {DirectivesService} from "../../DirectivesService";
 import {AskHoldService} from "../../AskHoldService";
+import {GuardHoldService} from "../../../guard/GuardHoldService";
 import {canHibernateAfterAskExit} from "../../../../domain/ask/AskExitRules";
 import {TakeoverModel} from "../../../../model/dispatch/TakeoverModel";
 import {StuckService, LIMITS as STUCK_LIMITS} from "../../../worker/StuckService";
@@ -163,7 +164,7 @@ export class WorkerLaunchService {
 
   /**
    * 进程号与领单在同一临界区内完成：进程号一经算出便先写入派单的 worker 字段，
-   * 后来者读取到的已占用号集合必然包含刚写入的号，不会有两个进程同时拿到 `2-P1`。
+   * 后来者读取到的已占用号集合必然包含刚写入的号，不会有两个进程同时取得 `2-P1`。
    * 锁键带任务号（`worker-2`），不同任务的启动互不排队。
    */
   allocateWorker(
@@ -175,7 +176,7 @@ export class WorkerLaunchService {
     const alloc = (): { id: string; claimed: Dispatch | null } => {
       const wid = WorkerRegistryService.of().newWorkerId(root, d.id);
       /*
-       * 领号即占位；只有“领走了这条派单”才算真正用掉这个号。领不到或中途抛错时均立即释放，
+       * 取号即占位；只有“取得了这条派单”才算真正用掉这个号。取不到或中途抛错时均立即释放，
        * 保证启动失败占用的号下次仍可使用（进程号不因失败而 +1）。
        */
       try {
@@ -327,11 +328,11 @@ export class WorkerLaunchService {
       shard: claimed.shard ?? "",
       model: model ?? "",
       mode: record.mode ?? "background",
-      // 提问答复后的续接仍会启动新的 OS 进程，但看板不展示“启动进程”事件，避免把原地等待显示成重新唤起。
-      ...(claimed.silent_start === true ? {silent: true, resume_reason: "ask_answer"} : {}),
+      // 提问答复与权限裁决后的续接仍会启动新的 OS 进程，但看板不展示“启动进程”事件；来源由 resume_reason 区分。
+      ...(claimed.silent_start === true ? {silent: true, resume_reason: claimed.resume_reason === "guard_release" ? "guard_release" : "ask_answer"} : {}),
     });
     if (claimed.silent_start === true) {
-      DispatchPatchModel.of().patchDispatch(root, claimed.id, {silent_start: false});
+      DispatchPatchModel.of().patchDispatch(root, claimed.id, {silent_start: false, resume_reason: undefined});
     }
     ActionLogService.of().detail(
       `[监工] 启动工作进程 ${record.id}（pid ${record.pid}，${host}${
@@ -360,12 +361,24 @@ export class WorkerLaunchService {
       awaitingUser: AskHoldService.of().isUserRoutedAsk(latestAsk),
     });
     const hibernateAskId = askExit ? latestAskId : "";
+    // 权限申请转用户裁决期间，工作进程结束回合同样视为等待用户裁决：不按异常退出处理，派单由权限通道挂起。
+    const pendingGuard =
+      exitingDispatch && String(exitingDispatch.status ?? "") === DISPATCH_STATUS.claimed
+        ? GuardHoldService.of().escalatedForDispatch(root, claimed.id)
+        : undefined;
+    const guardExit =
+      !hibernateAskId &&
+      code === 0 &&
+      rec?.status === WORKER_STATUS.running &&
+      !String(rec?.stop_reason ?? "") &&
+      Boolean(pendingGuard);
+    const guardId = guardExit ? String(pendingGuard?.id ?? "") : "";
     if (rec) {
-      // 提问后结束回合属于等待答复，不写成异常退出；suspended 同样表示进程已结束但会话保留。
+      // 提问或等待权限裁决后结束回合属于等待，不写成异常退出；suspended 同样表示进程已结束但会话保留。
       if (rec.status !== WORKER_STATUS.suspended) {
         WorkersModel.of().saveWorker(root, {
           ...rec,
-          status: hibernateAskId
+          status: hibernateAskId || guardId
             ? WORKER_STATUS.suspended
             : code === 0
               ? WORKER_STATUS.exited
@@ -391,6 +404,10 @@ export class WorkerLaunchService {
     if (cur?.status !== DISPATCH_STATUS.claimed) return;
     if (hibernateAskId && AskHoldService.of().hibernateAfterAskExit(root, claimed.id, hibernateAskId) === hibernateAskId) {
       ActionLogService.of().detail(`[监工] 工作进程 ${id} 已在提问后停下，派单 ${claimed.id} 等待答复，答复后沿用原会话继续`);
+      return;
+    }
+    if (guardId && GuardHoldService.of().holdWaitingDispatch(root, claimed.id, guardId)) {
+      ActionLogService.of().detail(`[监工] 工作进程 ${id} 已停下，权限申请 ${guardId} 等待用户裁决；派单 ${claimed.id} 裁决后沿用原会话继续`);
       return;
     }
     const why = FailureCascadeService.of().workerExitReason(root, id, code);

@@ -1,6 +1,6 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
-/** 台账与状态写入的回归测试。 */
+/** 记录与状态写入的回归测试。 */
 
 const test = require("node:test");
 const assert = require("node:assert");

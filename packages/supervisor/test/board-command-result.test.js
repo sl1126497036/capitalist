@@ -4,7 +4,7 @@
  * 看板命令的返回形态：成功只有业务体，失败只有 `{ code, message }`。
  *
  * 覆盖命令结果的返回约定：`runCommand` 不返回 `status`，状态码映射只在 `board/http.ts`；
- * 同时钉住 `confirm-dispatch` 已使用同一出口，路由不再自行读取台账。
+ * 同时钉住 `confirm-dispatch` 已使用同一出口，路由不再自行读取记录。
  */
 
 const test = require("node:test");

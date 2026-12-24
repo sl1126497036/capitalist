@@ -36,8 +36,41 @@ export function mergeMessages(prev, next) {
       out[at] = mergeInterject(out[at], m);
     }
   }
-  // 稳定归位：有时间按时间升序，同一时间或两边均缺时间时用原下标保证次序稳定。
-  const keyed = out.map((m, i) => ({m, i, t: msOf(m?.at)}));
+  // 已读过的消息不因为滑出服务端窗口而消失；上限只防无限增长。
+  return sortAndCap(out);
+}
+
+/*
+ * 全量取数落地：以服务端返回为准重建缓冲。
+ *
+ * 服务端投影会合并、去重或改写已有消息（例如把重复的对话层回复并进追加气泡），这类变化不产生新编号，
+ * 按编号合并会让旧消息一直留在页面里，直到手动刷新。全量响应覆盖当前窗口内全部消息，窗口内一律以服务端为准；
+ * 响应被截断时只保留早于窗口起点的已加载历史。
+ */
+export function rebuildMessages(prev, next, truncated) {
+  const keyOf = (m) => `${msgRef(m)}|${String(m?.role || "")}`;
+  const oldByKey = new Map(prev.map((m) => [keyOf(m), m]));
+  const kept = [];
+  if (truncated && next.length) {
+    const start = msOf(next[0]?.at);
+    if (start !== null) {
+      for (const m of prev) {
+        const t = msOf(m?.at);
+        if (t !== null && t < start) kept.push(m);
+      }
+    }
+  }
+  const out = kept.slice();
+  for (const m of next) {
+    const old = oldByKey.get(keyOf(m));
+    out.push(old ? mergeInterject(old, m) : m);
+  }
+  return sortAndCap(out);
+}
+
+// 稳定归位：有时间按时间升序，同一时间或两边均缺时间时用原下标保证次序稳定；上限只防无限增长。
+function sortAndCap(list) {
+  const keyed = list.map((m, i) => ({m, i, t: msOf(m?.at)}));
   keyed.sort((a, b) => {
     if (a.t === null && b.t === null) return a.i - b.i;
     if (a.t === null) return 1;
@@ -45,7 +78,6 @@ export function mergeMessages(prev, next) {
     return a.t - b.t || a.i - b.i;
   });
   const sorted = keyed.map((x) => x.m);
-  // 已读过的消息不因为滑出服务端窗口而消失；上限只防无限增长。
   return sorted.length > 1200 ? sorted.slice(sorted.length - 1200) : sorted;
 }
 

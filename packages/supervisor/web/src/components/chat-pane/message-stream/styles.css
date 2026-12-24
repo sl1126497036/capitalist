@@ -390,7 +390,7 @@
   overflow-x: hidden;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  /* 滚动区自成一个整体：消息流按消息锚定位置，内部滚动不该带动它。 */
+  /* 滚动区自成一个整体：消息流按消息锚定位置，内部滚动不应带动滚动区。 */
   overflow-anchor: none;
   margin: var(--s6) 0 0;
   padding-right: 4px;
@@ -537,7 +537,7 @@
   flex-direction: column;
   gap: var(--s12);
 
-  /* 尾部留白：收尾行按它算出上间距，上下对称（见 .runfoot）。 */
+  /* 尾部留白：收尾行据此算出上间距，上下对称（见 .runfoot）。 */
   --tail-reserve: 36px;
   padding-bottom: var(--tail-reserve);
   padding-right: 2px;
@@ -1184,7 +1184,7 @@
   border: 0;
   padding: 0;
   color: var(--t2);
-  /* 长段报告的正文比气泡正文大一档：13px 配满宽行，字色偏灰，连续阅读数行容易疲劳。 */
+  /* 长段报告的正文比气泡正文大一级：13px 配满宽行，字色偏灰，连续阅读数行容易疲劳。 */
   font-size: var(--f-prose);
   line-height: var(--lh-prose);
   /* 气泡默认为正文保留 46px 最小高度，一行正文会被撑成两行的高度。 */

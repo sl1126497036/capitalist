@@ -12,7 +12,7 @@ import {HostPaths} from "../../adapter/agent/HostPaths";
 import {Lang} from "../../kernel/Lang";
 
 
-// 建根入参；取自监工启动参数，仅保留这些项。
+// 建根入参；取自监工启动参数，仅保留上述项。
 export interface BootstrapOptions {
   root: string;
   target?: string | undefined;
@@ -97,7 +97,7 @@ export class RootService {
     });
   }
 
-  /** 任务根是否已建档；口径与 ensureRoot 内部一致，供写盘前的建根确认闸使用。 */
+  /** 任务根是否已建档；判定与 ensureRoot 内部一致，供写盘前的建根确认闸使用。 */
   rootExists(root: string): boolean {
     try {
       return TaskStateModel.of().load(root) !== null;

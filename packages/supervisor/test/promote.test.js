@@ -168,7 +168,7 @@ test("让位：运行中的派单退回排队，排队派单按原顺序编号�
   const ranks = Object.fromEntries(after.filter((d) => d.id !== "D-imm").map((d) => [d.id, d.yield_rank]));
   assert.deepStrictEqual(ranks, {"D-run": 0, "D-2": 1, "D-3": 2}, "恢复顺序写在记录上");
 
-  /* 台账行序不动：让位不移动行，历史时间线不能被一次插队抹掉。 */
+  /* 记录行序不动：让位不移动行，历史时间线不能被一次插队抹掉。 */
   assert.deepStrictEqual(after.map((d) => d.id), ["D-run", "D-2", "D-3", "D-imm"]);
 });
 

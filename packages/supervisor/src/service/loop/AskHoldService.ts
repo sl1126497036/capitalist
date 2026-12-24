@@ -187,7 +187,7 @@ export class AskHoldService {
    * 按问题暂停一组任务：保留并发名额，不停止进程。
    *
    * 被提问的派单在运行中不由此处添加标记，避免把存活进程的 claimed 状态提前改回 open；
-   * 它正常结束回合后由退出回收调用 holdWaitingDispatch 挂起。已上报待裁决的派单也不在这里拦截。
+   * 工作进程正常结束回合后由退出回收调用 holdWaitingDispatch 挂起。已上报待裁决的派单也不在这里拦截。
    *
    * @param except 不参与挂起的派单，通常是被提问的派单。
    */

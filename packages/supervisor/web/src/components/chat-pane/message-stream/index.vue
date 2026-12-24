@@ -331,9 +331,9 @@ function beginSection(v, sec) {
 
 function tickType() {
   const r = typeRun;
-  // 没有在打的段就收掉定时器，等新段到位再由 traceSig 唤起，不空转轮询。
+  // 没有在打的段即清理定时器，等新段到位再由 traceSig 唤起，不空转轮询。
   if (!r) return stopType();
-  // 跑完了还在等新段：最后一段保持展开，不空出一截。
+  // 执行结束后仍在等新段：最后一段保持展开，不空出一截。
   if (!traceLive(r.v)) {
     settleType();
     return stopType();
@@ -436,22 +436,16 @@ const foldedOf = (v) => foldOf(v, thinkOpen);
  * 实时正文：服务端还在推、还没落成消息的那一条，接在消息流末尾。
  *
  * 落成后的消息用同一个编号，出现即让位；动作轮的正文被并进指令卡，
- * 那张卡片到达时同样让位，界面表现为同一位置换成卡片，正文不先消失。
+ * 同一轮用户消息号（turn）的卡片到达时同样让位，界面表现为同一位置换成卡片，正文不先消失。
  */
 const liveRow = computed(() => {
   const live = props.liveOut?.[props.sel];
   if (!live || !live.id) return null;
   const id = String(live.id);
   if (props.messages.some((m) => String(m?.id ?? "") === id)) return null;
-  if (live.card && props.messages.some((m) => cardArrived(m, live.card))) return null;
+  if (live.turn && props.messages.some((m) => String(m?.turn ?? "") === String(live.turn))) return null;
   return liveRowOf(live);
 });
-
-// 动作轮落成的指令卡：`id` 是消息编号，`link` 与它同值，按两者之一认领。
-function cardArrived(m, card) {
-  const one = String(card);
-  return String(m?.id ?? "") === one || String(m?.link ?? "") === one;
-}
 
 // 一条消息一段；连续的思考与工具在渲染时合成一段执行轨迹。
 const seq = computed(() => {

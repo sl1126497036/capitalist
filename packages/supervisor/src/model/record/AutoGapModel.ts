@@ -44,7 +44,7 @@ export class AutoGapModel {
 
   /**
    * 取本批可用的补派上限：不补派为 0，无限制为 Infinity，指定轮次取设定值，超出上限时截断。
-   * 复核时用它与本批已补轮次比较，判断本轮能否直接补派。
+   * 复核时用该数值与本批已补轮次比较，判断本轮能否直接补派。
    */
   limitOf(setting: AutoGapSetting): number {
     if (setting.mode === "unlimited") return Number.POSITIVE_INFINITY;

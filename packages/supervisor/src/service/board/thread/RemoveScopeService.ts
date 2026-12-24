@@ -70,7 +70,7 @@ export class RemoveScopeService {
    * 按会话键补齐整条 lane 的派单与进程记录。
    *
    * 会话视图的 `dispatches` / `workers` 只带 20 条引用（界面用），长任务反复重派后
-   * 超出部分仍是这张卡的内容：只按引用搬移会将它们留在记录里，清空后又被调度重新拉起。
+   * 超出部分仍是这张卡的内容：只按引用搬移会将相关内容留在记录里，清空后又被调度重新拉起。
    * 会话键与调度层同源（{@link laneKeyOf}），按同一键回查，范围才与按桶清理一致。
    */
   private expandByLane(root: string, scope: RemoveScope): RemoveScope {

@@ -1,7 +1,7 @@
 /**
  * 用量记录：从工作进程日志读取 token / 成本 / 耗时 / 模型，按进程与派单两个维度汇总。
  *
- * 无数值的字段为 null，前端显示“未上报”。`contextUsed` 缺失时按会话消息文本估算并标 `context_estimate`，不按日志体积或时长折算。
+ * 无数值的字段为 null，前端显示“未上报”。上下文已用优先取宿主数值，其次取最后一次请求的 input_tokens，都缺时才按会话消息文本估算并标 `context_estimate`，不按日志体积或时长折算。
  */
 
 import {ModelUsageRules} from "../../model/rules/ModelUsageRules";
@@ -55,9 +55,9 @@ export interface UsageFigures {
   credit_unit: string;
   // 宿主是否按积分计费，属账号级事实；积分数值缺失时界面按“积分未上报”显示，不以 token 代替。
   credit_metered: boolean;
-  // 最后一次请求时上下文已用 token（`_meta` 里以 contextUsed 结尾的键）
+  // 最后一次请求时上下文已用 token（宿主 `_meta` 数值，或最后一次请求的 input_tokens）
   context_used: number | null;
-  // 已用是否为估算值：宿主无 `contextUsed` 时按本会话消息文本折算
+  // 已用是否为估算值：宿主未上报占用时按本会话消息文本折算
   context_estimate: boolean;
   // 已用是否超过生效上限；为 true 时 `context_used` 已夹到上限
   context_over: boolean;
@@ -289,8 +289,9 @@ export class UsageService {
     assist: AssistAcc | undefined,
     model: string,
   ): { used: number | null; estimate: boolean; over: boolean; window: number | null } {
-    // 上下文已用优先取 `_meta` 数值；`result` 的 usage 为整轮累计值，不作为占用。
-    const hostCtx = res?.contextUsed ?? assist?.contextUsed ?? null;
+    // 上下文已用优先取 `_meta` 数值，其次取最后一次 assistant 请求的 input_tokens；
+    // `result` 的 usage 为整轮累计值，不作为占用。
+    const hostCtx = res?.contextUsed ?? assist?.contextUsed ?? assist?.promptContext ?? null;
     const estimated = hostCtx === null && assist ? TextTallyRules.of().estimateContextTokens(assist.ctxChars) : 0;
     const rawCtx = hostCtx ?? (estimated > 0 ? estimated : null);
     const models = res?.models ?? {};
@@ -313,7 +314,7 @@ export class UsageService {
     const model = identity.model;
     const endedAt = res?.at || scan?.lastTs || doneAt || "";
     // 最后一轮模型回复：优先取整轮收尾的 result 行；缺少 result 时，取最后一条带占用信息的 assistant 行。
-    const repliedAt = res?.at || assist?.contextAt || "";
+    const repliedAt = res?.at || assist?.contextAt || assist?.promptAt || "";
     const {credit, unit: creditUnitStr} = UsageService.of().creditOf(root, w.id);
     if (UsageService.of().hasNoUsage(res, assist)) {
       const figs = UsageService.of().unreportedFigures(startedAt, endedAt || TextTallyRules.of().str(w.heartbeat_at), model, credit, creditUnitStr, repliedAt);
@@ -422,7 +423,7 @@ export class UsageService {
     const source = UsageService.of().combinedSourceOf(reported);
     const models = UsageService.of().mergeModelUsage(rows);
     const model = UsageService.of().dominant(rows.map((r) => r.model));
-    // 汇总行的请求模型与回报模型各取出现次数最多的值；一致性取最弱档位：任一行为跨身份替换即标记为替换，其次为拼写变体。
+    // 汇总行的请求模型与回报模型各取出现次数最多的值；一致性取最低级别：任一行为跨身份替换即标记为替换，其次为拼写变体。
     const modelRequested = UsageService.of().dominant(rows.map((r) => r.model_requested));
     const modelObserved = UsageService.of().dominant(rows.map((r) => r.model_observed));
     const modelResolution = UsageService.of().combineResolution(rows.map((r) => r.model_resolution));

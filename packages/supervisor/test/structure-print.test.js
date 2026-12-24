@@ -89,7 +89,7 @@ test("打印 .capitalist 目录结构，根级归零、子目录归类", () => {
   writeFileSync(workers.brief(root, wid), "# brief\n");
   writeFileSync(rootIndex.worker(root), JSON.stringify({id: wid}) + "\n");
 
-  // 创建一个台账文件（ledger/events.jsonl）。
+  // 创建一个记录文件（ledger/events.jsonl）。
   writeFileSync(ledger.events(root), JSON.stringify({event: "tick"}) + "\n");
 
   const printed = tree(join(root, ".capitalist")).join("\n");

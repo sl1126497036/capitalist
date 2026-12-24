@@ -49,7 +49,7 @@ export class DeliverGateway {
         lane: DirectiveRefRules.of().laneKeyOf(d as { shard?: string | null; lineage?: string; id?: string }),
         via: "hook",
         /*
-         * 一次只领一条：这条通道一次只向模型投递一条（下面 `taken[0]`）。一次领取多条会
+         * 一次只取一条：该通道一次只向模型投递一条（下述 `taken[0]`）。一次领取多条会
          * 导致后续消息被标记为已送达却未实际送达，队列中无法再找回。剩余消息在下次工具调用继续送达。
          */
         limit: 1,

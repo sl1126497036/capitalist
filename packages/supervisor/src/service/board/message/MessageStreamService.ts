@@ -49,7 +49,7 @@ export class MessageStreamService {
     threadId: string,
     shard: string,
     opts: ThreadMessageOptions = {},
-  ): { messages: ThreadMessage[]; total: number; next_since: number } {
+  ): { messages: ThreadMessage[]; total: number; next_since: number; live: boolean } {
     return this.threadMessages(this.context(root), threadId, shard, opts);
   }
 
@@ -59,7 +59,7 @@ export class MessageStreamService {
     threadId: string,
     shard: string,
     opts: ThreadMessageOptions = {},
-  ): { messages: ThreadMessage[]; total: number; next_since: number } {
+  ): { messages: ThreadMessage[]; total: number; next_since: number; live: boolean } {
     return new ThreadMessageProjection(ctx, threadId, shard, opts).build();
   }
 
@@ -80,7 +80,8 @@ export class MessageStreamService {
      * 按批次回查一遍，投影才能为这类插话标出“追加”等动作，而不用从正文反推。
      */
     const batchActions = new Map<string, string>();
-    for (const r of DirectService.of().listSupervisorDirectives(root)) {
+    const supervisorDirects = DirectService.of().listSupervisorDirectives(root);
+    for (const r of supervisorDirects) {
       const action = String(r.action ?? "").trim();
       const key = batchKeyOf(r);
       if (action && key && !batchActions.has(key)) batchActions.set(key, action);

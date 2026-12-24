@@ -1,7 +1,7 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 /**
- * 批量追加：解析、按单匹配、逐条投递与拒绝口径。
+ * 批量追加：解析、按单匹配、逐条投递与拒绝规则。
  *
  * 判据取批量追加的三类示例与无法判断的情形：
  *   1. 点名单张 / 点名多张 / 按范围表述，归入哪几张、不归入哪几张；
@@ -29,7 +29,7 @@ const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js
 const {DirectService} = require("../dist/service/channel/DirectService.js");
 const {BoardServer} = require("../dist/api/board/BoardServer.js");
 const {__testing} = require("../dist/service/loop/LoopTestHooks.js");
-/** 批量追加用的示例台账：三张在途、两张已结束。 */
+/** 批量追加用的示例记录：三张进行中、两张已结束。 */
 const ROWS = [
   {id: "1-1", status: "claimed", shard: "ui", title: "设计稿：顶栏布局", action: "按设计稿改顶栏布局"},
   {id: "2-1", status: "open", shard: "data", title: "设计稿：数据表字段", action: "按设计稿补数据表字段"},

@@ -130,7 +130,7 @@ export class OverviewService {
             at: String(w.started_at ?? ""),
             /*
              * 提示文案展示给用户：不显示进程号（`id` 字段保留原值供内部匹配），
-             * 派单号经统一规则补 `#`，与界面其它位置一致。
+             * 派单号经统一规则补 `#`，与界面其他位置一致。
              */
             why: `工作进程已 ${w.status}，进程仍在${w.dispatch ? `（派单 ${IdFormatUtils.of().dispatchNoLabel(String(w.dispatch))}）` : ""}`,
           });
@@ -157,7 +157,7 @@ export class OverviewService {
     };
   }
 
-  // 根的目标描述读不到时留空串，不影响这一行的其它字段。
+  // 根的目标描述读不到时留空串，不影响该行的其他字段。
   private targetOf(root: string): string {
     try {
       return String(TaskStateModel.of().load(root)?.target ?? "");

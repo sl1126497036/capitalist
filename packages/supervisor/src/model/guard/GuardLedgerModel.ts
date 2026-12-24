@@ -39,10 +39,10 @@ type Row =
   by: "supervisor" | "user";
   why: string;
   alternative: string;
-  ask?: string;
   scope?: GuardScope;
 }
-  | { type: "used"; id: string; at_ts: number };
+  | { type: "used"; id: string; at_ts: number }
+  | { type: "void"; id: string; at_ts: number; reason: string };
 
 export class GuardLedgerModel {
   private static instance: GuardLedgerModel | null = null;
@@ -60,7 +60,7 @@ export class GuardLedgerModel {
     return MsgIdModel.of().guardId(GuardLedgerModel.of().taskNoOf(dispatch));
   }
 
-  // 脚本审核使用独立段位 `S`，便于在队列与台账里与越界、删除申请区分。
+  // 脚本审核使用独立段位 `S`，便于在队列与记录里与越界、删除申请区分。
   newScriptId(dispatch: string): string {
     return MsgIdModel.of().reviewId(GuardLedgerModel.of().taskNoOf(dispatch));
   }
@@ -117,7 +117,7 @@ export class GuardLedgerModel {
     });
   }
 
-  // 追加裁决。`ask` 用于记录转用户裁决时的问题 id；`scope` 只对脚本审核有意义。
+  // 追加裁决。`scope` 只对脚本审核有意义；转用户裁决不登记提问，等待与唤醒由权限通道自行承担。
   appendDecision(
     root: string,
     id: string,
@@ -125,7 +125,6 @@ export class GuardLedgerModel {
     by: "supervisor" | "user",
     why: string,
     alternative = "",
-    ask = "",
     scope: GuardScope | "" = "",
   ): void {
     JsonFileUtils.of().appendJsonl(GuardRequestsModel.of().guardLedgerPath(root), {
@@ -136,7 +135,6 @@ export class GuardLedgerModel {
       by,
       why: why.trim(),
       alternative: alternative.trim(),
-      ...(ask ? {ask} : {}),
       ...(scope ? {scope: scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : GUARD_SCOPE.once} : {}),
     });
   }
@@ -147,6 +145,16 @@ export class GuardLedgerModel {
       type: "used",
       id,
       at_ts: Date.now() / 1000
+    });
+  }
+
+  // 作废一条不再有对象的申请：所属派单已取消、结束或已不在记录中，状态不再是等待裁决。
+  appendVoid(root: string, id: string, reason: string): void {
+    JsonFileUtils.of().appendJsonl(GuardRequestsModel.of().guardLedgerPath(root), {
+      type: "void",
+      id,
+      at_ts: Date.now() / 1000,
+      reason: String(reason ?? "").trim(),
     });
   }
 }

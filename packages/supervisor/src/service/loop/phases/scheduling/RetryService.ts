@@ -118,7 +118,7 @@ export class RetryService {
    * 重派验收规则取链上最近一次监工打回结论（`reject_note`）。
    *
    * 不能取 `review_note`：那是工作进程的申报正文，`markReported` 每次上报都会覆盖，
-   * 未经打回的失败单也可能带着它。链上没有打回记录时返回空串，不生成“上次打回的结论”段，
+   * 未经打回的失败单也可能带有 `review_note`。链上没有打回记录时返回空串，不生成“上次打回的结论”段，
    * 避免把申报正文张冠李戴成驳回意见。
    */
   retryAcceptOf(chain: Dispatch[]): string {
@@ -238,7 +238,7 @@ export class RetryService {
    * 汇总仍停在失败态的派单链。
    *
    * 链上有暂停、后续结果或存活派单时不参与失败恢复。裁决结论保留在 verdict 中，
-   * 由自动补派和待命判断分别筛选，避免两处各扫一遍派单而产生口径漂移。
+   * 由自动补派和待命判断分别筛选，避免两处各扫一遍派单而产生判定漂移。
    */
   private failureChains(root: string): RetryCandidate[] {
     // 复验派单由重载流程按批次回填，不参与自动重派。

@@ -20,7 +20,7 @@ const MAX_CALLS = 1000;
 
 /**
  * 赋值回溯的搜索窗口（字符）。回溯只覆盖常见写法：长函数里相隔几千字符的赋值按“无法确定”送审，
- * 既不必从调用处向前扫描完整份正文，也符合只接受同函数就近赋值的口径。
+ * 既不必从调用处向前扫描完整份正文，也符合只接受同函数就近赋值的规则。
  */
 const ASSIGN_WINDOW = 8 * 1024;
 
@@ -82,7 +82,7 @@ interface CallSite {
   // 接收者变量名；限定名调用与裸函数调用为空串。
   receiver: string;
   line: number;
-  // 调用起点，用于回溯同函数里此前的赋值。
+  // 调用起点，用于回溯同函数里较早的赋值。
   start: number;
   // 实参起点：带括号的调用是左括号位置，裸调用是名称之后的位置。
   open: number;
@@ -179,7 +179,7 @@ export class ScriptActionRules {
   }
 
   /**
-   * 行内注释起点。`#` 只在支持它作为注释的语言里是注释：Python、Ruby、Perl、shell、YAML 等；
+   * 行内注释起点。`#` 只在支持 `#` 作为注释的语言里是注释：Python、Ruby、Perl、shell、YAML 等；
    * Rust 的 `#` 是属性、JS 的 `#` 是私有字段，按注释清除会把后面的删除调用一并清除。
    */
   private commentAt(line: string, lang: string): number {

@@ -4,7 +4,7 @@
  * `capitalist tree group` 冒烟：命令行是用户实际入口，校验与写盘均须贯通。
  *
  * 此处直接调用 `cmdTreeGroup` 并抓取 stdout，不经过进程拉起：
- * 断言的是“命令给出的结论”与“台账里的事实”两件事是否一致。
+ * 断言的是“命令给出的结论”与“记录里的事实”两件事是否一致。
  */
 
 const test = require("node:test");
@@ -269,7 +269,7 @@ test("tree move：组内成员单点改挂被拒，并给出两条出路", () =>
     assert.match(r.out, /是 #G01 的成员/);
     assert.match(r.out, /tree group attach/);
     assert.match(r.out, /tree group rm/);
-    /* 台账不应被改动。 */
+    /* 记录不应被改动。 */
     assert.strictEqual(DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "1-1").parent, undefined);
   } finally {
     dropRoot(root);

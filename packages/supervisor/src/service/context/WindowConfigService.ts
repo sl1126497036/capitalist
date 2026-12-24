@@ -19,7 +19,7 @@ export class WindowConfigService {
    * 写某一作用域的窗口。仅接受 300k / 600k / 1M 三种取值，其他值原样拒绝。
    *
    * `scope` 为 `default` 时不清理监工与各任务的单设值。单设优先，改默认配置仅影响未单设的。
-   * 工作进程作用域应先经 {@link scopeNormalizer} 归一到任务会话基名，不直接以易失的进程 id 落库。
+   * 工作进程作用域应先经 {@link scopeNormalizer} 归一到任务会话基名，不直接以易失的进程 id 保存。
    */
   writeCtxWindow(root: string, w: number, scope: CtxScope = "default"): boolean {
     const n = Math.round(Number(w));

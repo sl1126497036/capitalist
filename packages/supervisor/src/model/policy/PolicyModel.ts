@@ -52,16 +52,16 @@ export interface Policy {
   domain: string;
   redlines: Redline[];
   localGuard: LocalGuardConfig;
-  // 搜索范围判定配置；未声明时按默认口径生效（开启、主目录纳入管控）。
+  // 搜索范围判定配置；未声明时按默认规则生效（开启、主目录纳入管控）。
   searchGuard: SearchGuardConfig;
-  // 执行脚本的正文判定配置；未声明时按默认口径生效（开启、512 KB 上限）。
+  // 执行脚本的正文判定配置；未声明时按默认规则生效（开启、512 KB 上限）。
   scriptGuard: ScriptGuardConfig;
   // 脚本正文的判定规则表；未声明时为空，脚本闸不判定任何调用。
   scriptRules: CompiledScriptRule[];
   // 编译好的正则，按红线 id 索引。
   compiled: Map<string, RegExp>;
   /**
-   * 编译失败的红线 id。这些红线不生效，记录在此供调用方上报，
+   * 编译失败的红线 id。上述红线不生效，记录在此供调用方上报，
    * 避免规则缺失而无从察觉。
    */
   failedRedlines: string[];

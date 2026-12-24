@@ -3,7 +3,7 @@
 /**
  * 任务树上“等待前置单”的显示。
  *
- * 守的是编号：节点等的是台账里的某张单，界面上要写任务编号（等待 #05），
+ * 守的是编号：节点等的是记录里的某张单，界面上要写任务编号（等待 #05），
  * 不得将 `D-…` 这类内部标识加上 `#` 作为任务号显示。
  */
 
@@ -19,7 +19,7 @@ const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
 const {ForestBuilder} = require("../dist/service/board/view/ForestBuilder.js");
 const {ThreadNoService} = require("../dist/service/usage/ThreadNoService.js");
 
-/** 一条前置单（执行中）与一条等待该派单的派单；编号按台账顺序分配。 */
+/** 一条前置单（执行中）与一条等待该派单的派单；编号按记录顺序分配。 */
 function scene() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-forest-"));
   RootInitModel.of().createTaskRoot({target: "等待编号测试", policySpec: "minimal", root});
@@ -30,7 +30,7 @@ function scene() {
     ...pre,
     at,
     action: "前置单",
-    /* 执行中的单在台账里是 claimed；stateOf 把该状态映射为 running。 */
+    /* 执行中的单在记录里是 claimed；stateOf 把该状态映射为 running。 */
     status: "claimed",
   });
   DispatchWriteModel.of().appendDispatch(root, {

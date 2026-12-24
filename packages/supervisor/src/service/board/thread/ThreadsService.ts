@@ -66,7 +66,7 @@ export const LIMITS = Object.freeze({
 /**
  * 取消判定的默认说明。
  *
- * 只作为保存时的默认 note，不再作为判定条件：用户在取消时填写的理由会覆盖它，
+ * 只作为保存时的默认 note，不再作为判定条件：用户在取消时填写的理由会覆盖默认说明，
  * 按 note 文案判定会让填了理由的取消被归为已完成。
  */
 export const CANCEL_NOTE = "用户手动结束";
@@ -331,7 +331,7 @@ export class ThreadsService {
       const waitCount = DependencyRules.of().waitCountOf(d, ctx.dispatches, ctx.gidx);
       /*
        * 屏障无具名卡点，数量单独给：队列行据此写“等待其余 N 个任务”，
-       * 用户点“立即执行”时也靠它说清该派单排在几个任务之后。
+       * 用户点“立即执行”时也据此说明该派单排在几个任务之后。
        */
       const barrier = PrerequisitesRules.of().barrierOf(d, ctx.dispatches);
       if (!stuck && barrier.alive > 0) {

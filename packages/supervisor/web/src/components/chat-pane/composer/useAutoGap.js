@@ -119,7 +119,7 @@ export function useAutoGap(props, {emit}) {
     // 轮次留空时按最小值提交：选中该模式即采用最小轮次。
     const draft = String(gapDraft.value).trim();
     let rounds = mode === "limited" ? (draft ? Number(draft) : GAP_MIN_ROUNDS) : 0;
-    // 超过上限的整数按上限落盘，输入框同步显示收口后的值，避免填了 177 却悄悄存成别的数。
+    // 超过上限的整数按上限落盘，输入框同步显示修正后的值，避免填了 177 却悄悄存成别的数。
     if (mode === "limited" && Number.isSafeInteger(rounds) && rounds > gapMax.value) {
       rounds = gapMax.value;
       gapDraft.value = String(rounds);

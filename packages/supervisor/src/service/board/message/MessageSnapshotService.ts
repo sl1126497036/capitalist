@@ -185,7 +185,7 @@ export interface ThreadMessage {
    */
   receipt?: string;
   /**
-   * 这条发言的收件人。方向段缺失的老记录靠它判断靠左还是靠右：
+   * 这条发言的收件人。方向段缺失的老记录据此判断靠左还是靠右：
    * 发给工作进程的发言是监工对话，发给用户的才是监工对用户说的话。
    */
   audience?: "worker" | "user";
@@ -207,6 +207,14 @@ export interface ThreadMessage {
   detail?: string;
   urgent?: boolean;
   link?: string;
+  /**
+   * 触发这条动作卡片的用户消息号（插话取记录 `msg_id`，派单取 `src_msg`）。
+   *
+   * 一轮监工对话的实时回复气泡按本轮用户消息号等待落成卡片，卡片带此字段即可让位；
+   * 所有带 `msg_id` 的指令记录（含未消费、被拒绝、用户下发的指令）与带 `src_msg` 的派单卡都会带上，
+   * 用户消息本身与监工纯对话回复不带。消息号是原值，前端按该字段精确匹配，不做编号替换。
+   */
+  turn?: string;
   /**
    * 该消息对应的派单。下发指令与裁决时携带，用于跳转到该派单的执行会话。
    * `no` 仅能定位到任务行：重派后编号不变、派单 id 变化，按编号找不到会话。
@@ -230,7 +238,7 @@ export interface ThreadMessage {
   delivery?: Delivery;
   // 用户已撤回这条指令：气泡尾标改为“已撤回”，撤回按钮隐藏。
   revoked?: boolean;
-  // 消息仍可撤回：对话轮次在途、指令尚未消费，或带出的派单未到终态。
+  // 消息仍可撤回：对话轮次进行中、指令尚未消费，或带出的派单未到终态。
   // 控制类指令、已结算的纯对话与已收尾的派单不提供入口。
   revocable?: boolean;
   // 消息已建出派单：撤回会作废对应派单，确认提示要写明。
@@ -295,7 +303,7 @@ export interface ThreadSummary {
   last: string;
   unread: number;
   held: boolean;
-  // 人工提问挂起期间保留并发槽；看板并行数需要把它与存活进程一并计入。
+  // 人工提问挂起期间保留并发槽；看板并行数需要将其与存活进程一并计入。
   slot_held?: boolean;
   // waiting：等待用户答复；answering：答复已提交，监工正在判定落地方式。
   ask_state?: "waiting" | "answering";
@@ -352,7 +360,7 @@ export interface ThreadSummary {
 
 /**
  * 显示后需要能引用的裁决类事件：对申报的正式答复与流程结论。进程启停、心跳这类
- * 状态播报不在其中，它们无可引用的内容。两条消息流共用这份清单。
+ * 状态播报不在其中，此类消息无可引用的内容。两条消息流共用这份清单。
  */
 export const REFUNDABLE_EVENTS = new Set([
   "mq_triage",
@@ -535,7 +543,7 @@ export class MessageSnapshotService {
       }
       case "supervisor_reload": {
         /*
-         * 重载会替换会话上下文，读者需要知道“此前的内容已被折叠”。
+         * 重载会替换会话上下文，需要提示“较早的内容已被折叠”。
          * 折叠前后字数是最直接的证据；三类去向分别有多少条也要写明，否则复盘时无法区分
          * 是“未执行”还是“已执行但被折叠”。
          */

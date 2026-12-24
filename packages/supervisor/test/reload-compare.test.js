@@ -1,5 +1,5 @@
 /**
- * 重载需求比对的单测：六档状态、复验单优先、重派计数口径、恢复顺序与简报裁剪。
+ * 重载需求比对的单测：六档状态、复验单优先、重派计数规则、恢复顺序与简报裁剪。
  *
  * 状态判定是重载“不重做已完成工作”的唯一依据，因此逐档钉住优先级；
  * 简报裁剪钉住“需求原文最多 30%、增量段落先保”，避免重载后监工只知道要求、不知道进度。
@@ -16,7 +16,7 @@ const {ReloadCompareService} = require("../dist/service/context/ReloadCompareSer
 const {ReloadPathsModel} = require("../dist/model/context/ReloadPathsModel.js");
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 
-/** 一张派单行；`at` 由分钟偏移生成，便于校验台账行序。 */
+/** 一张派单行；`at` 由分钟偏移生成，便于校验记录行序。 */
 function row(id, status, opts = {}) {
   return {
     id,

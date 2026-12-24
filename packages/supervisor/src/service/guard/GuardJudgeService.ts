@@ -7,7 +7,6 @@ import {TextUtils} from "../../kernel/util/TextUtils";
 
 
 import {DirectivesService} from "../loop/DirectivesService";
-import {InboxModel} from "../../model/dispatch/InboxModel";
 import {
   GUARD_KIND,
   GUARD_SCOPE,
@@ -17,6 +16,8 @@ import {
   type GuardRequest,
   type ScriptPayload
 } from "../../model/guard/GuardRequestsModel";
+import {GuardHoldService} from "./GuardHoldService";
+import {GuardLifecycleService} from "./GuardLifecycleService";
 import {LocalGuardRules} from "../../model/rules/LocalGuardRules";
 import {PathsModel} from "../../model/record/PathsModel";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
@@ -39,7 +40,7 @@ const ACTIONS = Object.values(GUARD_VERDICT);
 // 脚本审核的动作名。`allow-file` 是“本文件本形状”放行。
 const SCRIPT_ACTIONS: readonly string[] = ["allow", "allow-file", "deny", "escalate"];
 
-// 拒绝脚本审核时必须填写的理由，从固定枚举里选。理由写进台账，供事后审计与看板汇总。
+// 拒绝脚本审核时必须填写的理由，从固定枚举里选。理由写进记录，供事后审计与看板汇总。
 const SCRIPT_REASONS: readonly string[] = ["目标越界", "意图不明", "证据不足", "请改成字面量路径"];
 
 export class GuardJudgeService {
@@ -133,44 +134,29 @@ export class GuardJudgeService {
     });
   }
 
-  // 转用户裁决：写入待裁决队列，工作进程停止并等待答复。
-  private escalateToUser(root: string, rec: GuardRequest, question: string, why: string): string {
-    const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === rec.dispatch);
-    return InboxModel.of().appendAsk(root, {
-      question: question || `是否允许该操作：${rec.paths.join("、")}`,
-      detail: [
-        `申请：${rec.id}`,
-        `动作：${GuardJudgeService.of().kindLabel(rec)}（${rec.action}）`,
-        `目标：${rec.paths.join("、")}`,
-        rec.reason
-          ? `理由：${rec.reason}`
-          : rec.kind === GUARD_KIND.search && rec.directUser
-            ? "理由：宿主内置搜索工具触发，按守卫配置直接转用户裁决，无需工作进程补充"
-            : "理由：",
-        `命令：${rec.command}`,
-        why ? `监工判断：${why}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      kind: "confirm",
-      options: ["允许本次", "拒绝"],
-      allowNote: true,
-      shard: dispatch?.shard ?? "",
-      ...(rec.dispatch ? {dispatch: String(rec.dispatch)} : {}),
-      ...(rec.worker ? {worker: String(rec.worker)} : {}),
-      by: "supervisor",
-    });
+  /**
+   * 转用户裁决：属于权限通道，只写权限记录并挂起派单，不登记提问。
+   * `question` 是监工给出的待确认内容，并入监工说明，由授权确认窗口展示。
+   */
+  escalate(root: string, rec: GuardRequest, why: string, question = ""): void {
+    // 所属派单已结束、已取消或已不在记录中：申请没有等待对象，直接作废，不进入用户裁决队列。
+    if (GuardLifecycleService.of().closedDispatch(root, rec.dispatch)) {
+      GuardLedgerModel.of().appendVoid(root, rec.id, "所属派单已结束或已取消，申请作废");
+      return;
+    }
+    const note = [why, question].map((x) => String(x ?? "").trim()).filter(Boolean).join("；");
+    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", note);
+    GuardHoldService.of().holdEscalated(root, rec.dispatch, rec.id);
   }
 
   /**
-   * 宿主内置搜索工具的直裁通道：不调用监工模型，直接登记用户裁决问题。
+   * 宿主内置搜索工具的直裁通道：不调用监工模型，直接转用户裁决。
    * 幂等由候选查询保证：裁决后状态变为 escalated，不再进入待裁决候选。
    */
   private escalateSearchDirect(root: string, rec: GuardRequest, out: (line: string) => void): boolean {
     const why = "宿主内置搜索工具触发，按守卫配置直接转用户裁决";
     const question = `是否允许工作进程发起大范围搜索，起点：${rec.paths.join("、")}`;
-    const ask = GuardJudgeService.of().escalateToUser(root, rec, question, why);
-    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+    GuardJudgeService.of().escalate(root, rec, why, question);
     out(`[监工] 搜索申请 ${rec.id} 直接转用户裁决：${rec.paths.join("、")}`);
     return true;
   }
@@ -185,10 +171,10 @@ export class GuardJudgeService {
     rec: GuardRequest,
     out: (line: string) => void,
   ): Promise<boolean> {
-    // 脚本审核的载荷与判断口径不同，使用单独一条通道。
+    // 脚本审核的载荷与判断规则不同，使用单独一条通道。
     if (rec.kind === GUARD_KIND.script) return GuardJudgeService.of().judgeScript(root, rec, out);
 
-    // 宿主内置 Glob/Grep 触发的搜索申请按既定口径不经过监工模型，直接升级用户裁决。
+    // 宿主内置 Glob/Grep 触发的搜索申请按既定规则不经过监工模型，直接升级用户裁决。
     if (rec.kind === GUARD_KIND.search && rec.directUser) {
       return GuardJudgeService.of().escalateSearchDirect(root, rec, out);
     }
@@ -209,8 +195,7 @@ export class GuardJudgeService {
     if (!picked) {
       // 通道不可用或输出格式不合格：不作猜测，交由用户裁决。
       const why = r.ok ? "监工判定输出无法解析" : String(r.text ?? "判定通道不可用").slice(0, 200);
-      const ask = GuardJudgeService.of().escalateToUser(root, rec, "", why);
-      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+      GuardJudgeService.of().escalate(root, rec, why);
       out(`[监工] 权限申请 ${rec.id} 转用户裁决：${why}`);
       return true;
     }
@@ -246,8 +231,7 @@ export class GuardJudgeService {
     }
 
     const question = picked.arg.trim();
-    const ask = GuardJudgeService.of().escalateToUser(root, rec, question, why);
-    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+    GuardJudgeService.of().escalate(root, rec, why, question);
     out(`[监工] 权限申请 ${rec.id} 转用户裁决${question ? `：${question}` : ""}`);
     return true;
   }
@@ -299,29 +283,12 @@ export class GuardJudgeService {
     return lines.join("\n");
   }
 
-  // 转用户裁决：脚本审核的问题只带定位与判定对象。
-  private escalateScriptToUser(root: string, payload: ScriptPayload, ask: {
-    dispatchId: string;
-    question: string;
-    why: string;
-  }): string {
-    const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === ask.dispatchId);
-    return InboxModel.of().appendAsk(root, {
-      question: ask.question || `是否允许脚本 ${payload.file} 里的该删除或改写？`,
-      detail: [
-        `脚本：${payload.file}`,
-        ...payload.hits.map((h) => `第 ${h.line} 行 ${h.expr}（判定对象 ${h.target}：${h.why}）`),
-        ask.why ? `监工判断：${ask.why}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      kind: "confirm",
-      options: ["允许本次", "拒绝"],
-      allowNote: true,
-      shard: dispatch?.shard ?? "",
-      ...(ask.dispatchId ? {dispatch: ask.dispatchId} : {}),
-      by: "supervisor",
-    });
+  // 脚本审核转用户裁决时的说明：带上文件与命中位置，授权确认窗口的“监工说明”直接展示。
+  private scriptQuestion(payload: ScriptPayload, question: string): string {
+    const hits = payload.hits
+      .map((h) => `第 ${h.line} 行 ${h.expr}（判定对象 ${h.target}：${h.why}）`)
+      .join("；");
+    return [question, `脚本 ${payload.file}：${hits}`].filter(Boolean).join("；");
   }
 
   // 脚本审核的通知文案。批准与拒绝均须写明下一步，否则工作进程会重复触发同一条命令。
@@ -377,8 +344,7 @@ export class GuardJudgeService {
     if (!picked) {
       // 通道不可用或输出格式不合格：不作猜测，交由用户裁决。
       const why = r.ok ? "监工判定输出无法解析" : String(r.text ?? "判定通道不可用").slice(0, 200);
-      const ask = GuardJudgeService.of().escalateScriptToUser(root, payload, {dispatchId: rec.dispatch, question: "", why});
-      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+      GuardJudgeService.of().escalate(root, rec, why, GuardJudgeService.of().scriptQuestion(payload, ""));
       out(`[监工] 脚本审核 ${rec.id} 转用户裁决：${why}`);
       return true;
     }
@@ -387,7 +353,7 @@ export class GuardJudgeService {
     if (picked.name === "allow" || picked.name === "allow-file") {
       // 策略关闭长期批复时，“本文件本形状”按本次放行处理，不静默失效。
       const scope = picked.name === "allow-file" && payload.allow_file ? GUARD_SCOPE.file : GUARD_SCOPE.once;
-      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.allow, "supervisor", why, "", "", scope);
+      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.allow, "supervisor", why, "", scope);
       GuardJudgeService.of().notifyScript(root, payload, rec, {verdict: "allow", why, alternative: ""});
       const note = scope === GUARD_SCOPE.file ? "（本文件本形状，内容改动后失效）" : "";
       out(`[监工] 脚本审核 ${rec.id} 批准${note}：${payload.file}`);
@@ -404,8 +370,7 @@ export class GuardJudgeService {
     }
 
     const question = picked.arg.trim();
-    const ask = GuardJudgeService.of().escalateScriptToUser(root, payload, {dispatchId: rec.dispatch, question, why});
-    GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.escalate, "supervisor", why, "", ask);
+    GuardJudgeService.of().escalate(root, rec, why, GuardJudgeService.of().scriptQuestion(payload, question));
     out(`[监工] 脚本审核 ${rec.id} 转用户裁决${question ? `：${question}` : ""}`);
     return true;
   }

@@ -49,7 +49,7 @@ const NONE_ONLY = /^(?:none|无|-|—)$/i;
 
 
 /**
- * 树字段的集合。`ParsedReply`（单动作兼容）与 `ParsedAction`（每个动作）均满足它，
+ * 树字段的集合。`ParsedReply`（单动作兼容）与 `ParsedAction`（每个动作）均满足该集合，
  * 于是 `treeDirectiveFields` 只认这一份形状，不必区分调用方传的是整条还是单条。
  *
  * 字段只在此处列举一次，`ParsedAction` 直接继承。若在两处分别声明，新增树字段时容易只补其中一处，表现为字段已解析却未写入记录，且不会报错。
@@ -146,7 +146,7 @@ export interface ParsedReply {
   title?: string;
   /**
    * 模型写的依赖编号（`AFTER:` 行）。undefined 表示未写（无依赖）。
-   * 只有 `DO: dispatch` 使用它：建单时翻译成记录上的 `after` 字段。
+   * 只有 `DO: dispatch` 使用该字段：建单时翻译成记录上的 `after` 字段。
    */
   after?: string[];
   /**
@@ -156,7 +156,7 @@ export interface ParsedReply {
   parent?: string;
   // 本派单验收判据（`ACCEPTANCE:` 行）。未写时审查退回通用规则。
   acceptance?: string;
-  // 挂父节点的理由（`PARENT_REASON:` 行）。写了 `parent` 却未写它，建单会被拒。
+  // 挂父节点的理由（`PARENT_REASON:` 行）。写了 `parent` 却未填写该理由，建单会被拒。
   parentReason?: string;
   // 分组声明（`GROUP:` 行）原话：`new <标题>` / `#G1`。由调用方解析并落成结构。
   group?: string;

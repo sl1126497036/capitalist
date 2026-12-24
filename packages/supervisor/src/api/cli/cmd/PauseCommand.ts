@@ -38,7 +38,7 @@ export class PauseCommand {
         ? Lang.of().t("Paused: no unfinished dispatch now; dispatches created from now on queue as paused.\n",
           "调度暂停中：当前无未结派单，之后新建的派单以暂停状态入列。\n")
         : Lang.of().t(`Already paused since ${ClockUtils.dateTimeOf(rec.at)} (reason: ${rec.reason}).\n`,
-          `调度此前已暂停（自 ${ClockUtils.dateTimeOf(rec.at)} 起，原因：${rec.reason}）。\n`);
+          `调度已暂停（自 ${ClockUtils.dateTimeOf(rec.at)} 起，原因：${rec.reason}）。\n`);
     OutputUtils.write(head + Lang.of().t(
       `No worker starts from the next round; running workers stop and unfinished dispatches show paused.\n` +
       `Directives, replies and the task tree keep working; new dispatches queue as paused. Resume: capitalist resume\n`,

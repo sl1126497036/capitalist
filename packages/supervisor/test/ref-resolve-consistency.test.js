@@ -2,7 +2,7 @@
  * “编号 → 派单 id”的唯一入口。
  *
  * 三处调用方（调度挂依赖、命令行排结构、看板按号操作）曾各自解析：调度侧采用
- * “at 最新 → 线程键 → 台账最后一行”，另外两处按“派单序最大”。落盘顺序被并发
+ * “at 最新 → 线程键 → 记录最后一行”，另外两处按“派单序最大”。落盘顺序被并发
  * 打乱、或派生链与任务号脱钩时，同一个 `#NN` 会指向不同的单，且不报错。
  *
  * 这里守住三件事：
@@ -54,7 +54,7 @@ function seed(root, id, over = {}) {
   });
 }
 
-/** 将两张派单在台账里的落盘顺序对调，模拟并发建单时先取号者后落盘。 */
+/** 将两张派单在记录里的落盘顺序对调，模拟并发建单时先取号者后落盘。 */
 function swapRows(root, a, b) {
   const rows = DispatchReadsModel.of().readDispatches(root);
   const i = rows.findIndex((x) => String(x.id) === a);
@@ -70,7 +70,7 @@ test("落盘顺序与派单序不一致：按编号仍取派单序最大的派�
     seed(root, "1-1", {status: "done", lineage: "1-1"});
     seed(root, "1-2", {status: "done", lineage: "1-1"});
     seed(root, "1-3", {status: "open", lineage: "1-1"});
-    /* 顺序变成 1-1, 1-3, 1-2：此时“台账最后一行”是 1-2，“派单序最大”是 1-3。 */
+    /* 顺序变成 1-1, 1-3, 1-2：此时“记录最后一行”是 1-2，“派单序最大”是 1-3。 */
     swapRows(root, "1-2", "1-3");
 
     const hit = ThreadNoService.of().dispatchOfRef(root, "#1", {anyStatus: true});
@@ -121,7 +121,7 @@ test("状态范围由调用方决定：默认仅识别进行中派单，排结�
   const root = sandbox();
   try {
     seed(root, "2-1", {status: "done", lineage: "2-1"});
-    /* 看板按号重试仅识别在途派单，已结束的不能视为“当前在途的派单”。 */
+    /* 看板按号重试仅识别进行中派单，已结束的不能视为“当前进行中的派单”。 */
     assert.equal(ThreadNoService.of().dispatchOfThreadNo(root, 2), undefined);
     /* 挂依赖、排结构要能指向已结束的单。 */
     assert.equal(String(ThreadNoService.of().dispatchOfRef(root, "#2", {anyStatus: true})?.id ?? ""), "2-1");

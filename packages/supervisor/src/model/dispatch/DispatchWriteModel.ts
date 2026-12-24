@@ -89,6 +89,8 @@ export class DispatchWriteModel {
       delete next.paused_scope;
       delete next.paused_from;
       delete next.slot_held;
+      // 暂停前为运行中的派单：暂停时写入的说明只描述等待原因，唤醒后清掉，避免界面继续显示旧的挂起提示。
+      if (String(cur.paused_from ?? "") === "running") delete next.note;
       if (from === DISPATCH_STATUS.failed) {
         next.status = DISPATCH_STATUS.open;
         delete next.done_at;

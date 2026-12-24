@@ -28,7 +28,7 @@ test("数值解析：result 行里的 contextUsed 与 contextWindow 能读出来
 test("数值解析：没有数值时一律 null，不用 0 代替", () => {
   assert.deepEqual(ChatObserveService.of().contextUsageOfResult({type: "result"}), {used: null, window: null});
   assert.deepEqual(ChatObserveService.of().contextUsageOfResult(null), {used: null, window: null});
-  // 空串 / 负数 / 非数字都算“没有读数”
+  // 空串 / 负数 / 非数字都算“没有数值”
   assert.equal(ChatObserveService.of().contextUsageOfResult({_meta: {"x.ai/contextUsed": 0}}).used, null);
   assert.equal(ChatObserveService.of().contextUsageOfResult({_meta: {"x.ai/contextUsed": -5}}).used, null);
   assert.equal(ChatObserveService.of().contextUsageOfResult({_meta: {"x.ai/contextUsed": "abc"}}).used, null);
@@ -46,10 +46,10 @@ test("超限判定：有真实数值、占比达标、已达下限，三者齐�
     "utf8",
   );
 
-  // 没有任何读数：不触发
+  // 没有任何数值：不触发
   assert.equal(SupervisorContextService.of().shouldAutoReload(root).hit, false);
 
-  // 有读数但已用量低于下限：不触发（避免小会话误报）
+  // 有数值但已用量低于下限：不触发（避免小会话误报）
   SupervisorContextService.of().recordSupervisorContext(root, {used: 10_000, window: 200_000});
   assert.equal(SupervisorContextService.of().shouldAutoReload(root).hit, false);
 
@@ -66,7 +66,7 @@ test("超限判定：有真实数值、占比达标、已达下限，三者齐�
   assert.ok(hit.reason.includes("170000"));
   assert.ok(hit.reason.includes("200000"), "判定理由要写出生效上限");
 
-  // 没有真实读数的写入被拒绝：文件保持上一次的内容
+  // 没有真实数值的写入被拒绝：文件保持上一次的内容
   SupervisorContextService.of().recordSupervisorContext(root, {used: 0, window: 200_000});
   assert.equal(SupervisorContextService.of().readSupervisorContext(root).used, 170_000);
 });
@@ -124,7 +124,7 @@ function makeOrderRoot() {
     "utf8",
   );
 
-  // 台账行序 = 原始下发顺序：c 最先，a 最后。c 与 a 都停在 review（报完成待确认）。
+  // 记录行序 = 原始下发顺序：c 最先，a 最后。c 与 a 都停在 review（报完成待确认）。
   // 每单各有一条派生链（lineage 即自身），节点身份即派单 id。
   const rows = [
     {
@@ -157,7 +157,7 @@ function makeOrderRoot() {
   ];
   writeFileSync(join(capitalist, "inbox", "dispatch.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
 
-  // shard-b 已结束且台账四项证据齐全 -> done_verified，不占恢复次序、不进复验清单
+  // shard-b 已结束且记录四项证据齐全 -> done_verified，不占恢复次序、不进复验清单
   writeFileSync(
     join(capitalist, "ledger", "ledger.jsonl"),
     JSON.stringify({
@@ -182,7 +182,7 @@ test("快照记录进行中派单的原始下发顺序（记录行序），只�
   const {root, policy} = makeOrderRoot();
   const snap = ReloadCompareService.of().buildReloadSnapshot(root, policy, 1);
 
-  // dispatch_order：台账行序，且只收在途（review）；done 的 D-b1 不进
+  // dispatch_order：记录行序，且只收进行中（review）；done 的 D-b1 不进
   assert.deepEqual(
     snap.dispatch_order.map((d) => d.id),
     ["D-c1", "D-a1"],
@@ -200,7 +200,7 @@ test("恢复顺序按原始下发顺序，不按任务编号、不按守卫顺�
   const plan = ReloadCompareService.of().buildResumePlan(snap);
 
   assert.deepEqual(plan.reverify.map((r) => r.key), ["D-c1", "D-a1"]);
-  // 在途单没有被判成 pending：在途单已有派单，恢复的是复验，而非再派一张业务单
+  // 进行中单没有被判成 pending：进行中单已有派单，恢复的是复验，而非再派一张业务单
   assert.deepEqual(plan.pending.map((p) => p.key), []);
 });
 

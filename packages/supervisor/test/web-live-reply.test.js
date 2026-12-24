@@ -22,13 +22,13 @@ test("putLive：逐字改写正文，同文不换对象，缺编号或缺正文�
   assert.strictEqual(putLive(one, "2", {id: "R-1", role: "worker", text: "先说", at})["2"].role, "worker");
 });
 
-test("settleLive：普通轮覆盖正文，动作轮记下要等的卡片，都沿用原编号", async () => {
+test("settleLive：普通轮覆盖正文，动作轮记下本轮用户消息号，都沿用原编号", async () => {
   const {putLive, settleLive} = await lib("/src/lib/liveReply.js");
   const base = putLive({}, "2", {id: "R-1", text: "先说要", at: "t1"});
   const shown = settleLive(base, "2", {text: "先说要办的三件事。"});
   assert.deepStrictEqual(shown["2"], {id: "R-1", role: "supervisor", text: "先说要办的三件事。", at: "t1"});
-  const waiting = settleLive(shown, "2", {card: "S0-S2U-9"});
-  assert.strictEqual(waiting["2"].card, "S0-S2U-9");
+  const waiting = settleLive(shown, "2", {turn: "19-U2S-9"});
+  assert.strictEqual(waiting["2"].turn, "19-U2S-9");
   assert.strictEqual(waiting["2"].id, "R-1", "编号不变，打字机不重打");
   assert.strictEqual(waiting["2"].text, "先说要办的三件事。", "正文保留到卡片到达");
   assert.strictEqual(settleLive({}, "2", {text: "x"}).constructor, Object);
@@ -40,6 +40,17 @@ test("dropLive：撤行，缺失时不产生新对象", async () => {
   const base = {"2": {id: "R-1", text: "abc"}};
   assert.ok(!("2" in dropLive(base, "2")));
   assert.strictEqual(dropLive(base, "nope"), base);
+});
+
+test("dropWaitingTurn：动作轮等卡超时只撤自身那一轮，卡片到达或已被新一轮覆盖时不动", async () => {
+  const {dropWaitingTurn} = await lib("/src/lib/liveReply.js");
+  const base = {"2": {id: "R-1", text: "先说", turn: "19-U2S-9"}};
+  const messages = [{id: "m1", role: "user", text: "问"}];
+  assert.deepStrictEqual(dropWaitingTurn(base, "2", "19-U2S-9", messages), {}, "无卡片时撤行");
+  assert.strictEqual(dropWaitingTurn(base, "2", "19-U2S-9", [...messages, {id: "c1", turn: "19-U2S-9"}]), base, "卡片已到达不撤");
+  assert.strictEqual(dropWaitingTurn(base, "2", "19-U2S-10", messages), base, "turn 不一致不撤");
+  assert.strictEqual(dropWaitingTurn({"2": {id: "R-2", text: "新一轮"}}, "2", "19-U2S-9", messages).constructor, Object);
+  assert.deepStrictEqual(dropWaitingTurn({"2": {id: "R-2", text: "新一轮"}}, "2", "19-U2S-9", messages), {"2": {id: "R-2", text: "新一轮"}});
 });
 
 test("liveRowOf：成型为与落成消息同形的行，不可复制不可引用", async () => {

@@ -210,7 +210,7 @@ function scanSource(srcDir, pkgDir) {
         if (cls.endsWith("Service") && !rel.startsWith("src/service/")) {
           entry.A4.set(`${rel}::${cls}`, {suffix: "Service"});
         }
-        // Store 只允许出现在台账层或领域层：领域目录内的 Store 是所在域唯一的读写位置。
+        // Store 只允许出现在记录层或领域层：领域目录内的 Store 是所在域唯一的读写位置。
         if (cls.endsWith("Store") && !rel.startsWith("src/model/") && !rel.startsWith("src/domain/")) {
           entry.A4.set(`${rel}::${cls}`, {suffix: "Store"});
         }

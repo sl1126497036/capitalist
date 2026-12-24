@@ -254,7 +254,7 @@ export class SettingsService {
     const want = Math.round(Number(input.window));
     if (Number.isNaN(want) || !Limits.of().isCtxWindowPreset(want)) throw new ApiError(API_CODE.bad_request, "只能是 300k / 600k / 1M 三种预设");
 
-    // 前端按当前工作进程 id 提交，落库前归并到任务会话基名，换代与重派后设置延续。
+    // 前端按当前工作进程 id 提交，保存前归并到任务会话基名，换代与重派后设置延续。
     const scope = WindowConfigService.of().scopeNormalizer(root)(input.scope);
     const target = SettingsService.of().scopeModelContext(root, scope);
     let supported = true;

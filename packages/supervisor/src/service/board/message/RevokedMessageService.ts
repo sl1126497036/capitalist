@@ -48,7 +48,7 @@ export class RevokedMessageService {
    * @param msgs 消息视图数组（会被修改并返回）
    * @param rows 监工指令记录
    * @param dispatches 派单记录，用于判定派单是否仍在执行
-   * @param events 账本事件，用于识别“消息已发出但本轮尚未结算”的在途窗口；
+   * @param events 账本事件，用于识别“消息已发出但本轮尚未结算”的进行中窗口；
    *               不传时只按指令记录判定（旧调用与单元测试的行为）。
    */
   apply<T extends RevocableMessage>(
@@ -88,7 +88,7 @@ export class RevokedMessageService {
       if (settled.has(id)) return false;
       const ts = askedAt.get(id);
       if (ts === undefined) return false;
-      // 时间解析失败（ts=0）时不给予在途窗口，避免异常记录永久显示撤回入口。
+      // 时间解析失败（ts=0）时不给予进行中窗口，避免异常记录永久显示撤回入口。
       return ts > 0 && Date.now() - ts < REVOKE_IN_FLIGHT_TTL_MS;
     };
 
@@ -110,7 +110,7 @@ export class RevokedMessageService {
       if (m.role === "user" && RevokeRules.of().canRevokeOf(mine, status, inFlight)) {
         m.revocable = true;
         const scope = RevokeRules.of().scopeOf(mine, status);
-        // 尚无指令但对话轮次在途：撤回只能阻止后续派单，按“未派单”说明。
+        // 尚无指令但对话轮次进行中：撤回只能阻止后续派单，按“未派单”说明。
         m.revoke_scope = scope || (inFlight ? "pending" : "");
       }
     }

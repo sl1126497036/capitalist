@@ -211,7 +211,7 @@ export class GuardGateGateway {
     const paths = hit.roots;
     const act: ActionKind = "read";
 
-    // 敏感路径不提供申请通道，与越界、删除闸同一口径。
+    // 敏感路径不提供申请通道，与越界、删除闸同一规则。
     const sens = LocalGuardRules.of().localCheck(base.policy, base.root, paths, act);
     if (sens.decision === "deny") {
       const why = sens.hits.map((h) => `${h.path}（${h.why}）`).join("；");
@@ -265,7 +265,7 @@ export class GuardGateGateway {
     return hook.deny(this.searchReceipt(req.id, req.paths, hit), event.point, event.sessionId);
   }
 
-  // 同指纹申请仍在途时复用裁决回执，避免重复入队：已升级用户的提示等待看板裁决，其余提示补理由或等待监工。
+  // 同指纹申请仍在进行中时复用裁决回执，避免重复入队：已升级用户的提示等待看板裁决，其余提示补理由或等待监工。
   private activeSearchDecision(base: GuardBase, fp: string, hit: SearchScopeHit): HookDecision | null {
     const active = GuardRequestsModel.of().findActiveByFingerprint(base.root, fp);
     if (!active) return null;

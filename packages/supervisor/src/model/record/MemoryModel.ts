@@ -71,7 +71,7 @@ interface CacheEntry {
   dismissed: string[];
 }
 
-// 看板列表用的快照：条目、上限与当前占用，界面无需重复计算这些值。
+// 看板列表用的快照：条目、上限与当前占用，界面无需重复计算上述值。
 export interface MemorySnapshot {
   at: string;
   entries: MemoryEntry[];

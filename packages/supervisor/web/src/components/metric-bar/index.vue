@@ -368,7 +368,7 @@ const cells = computed(() => [
     v: count(stat("queued")),
     tone: "warn",
     na: stat("queued") === null,
-    tip: t("已派出、尚未领取的派单数（统计口径同左栏“排队”）"),
+    tip: t("已派出、尚未领取的派单数（统计规则同左栏“排队”）"),
   },
   {
     k: t("异常"),

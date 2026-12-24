@@ -24,7 +24,7 @@ async function loadThreads(store, thenMessages) {
   if (my !== store.epoch()) return;
   store.threads.value = thrRes?.threads || [];
   store.threadCounts.value = thrRes?.counts || {};
-  // 全局调度门状态随列表同一份响应更新，暂停/恢复蒙版以它追平目标态为准。
+  // 全局调度门状态随列表同一份响应更新，暂停/恢复蒙版以该状态追平目标态为准。
   store.threadGate.value = thrRes?.gate ?? null;
   store.threadTotal.value = Number(thrRes?.counts?.total ?? thrRes?.total ?? store.threads.value.length);
   store.ensureSel();

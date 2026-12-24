@@ -212,7 +212,7 @@ test("T7 tickMeta：轮次加一并写心跳节拍", async () => {
   const {rt} = runtime(root);
   await phases.tickMeta.run(context(rt));
   assert.equal(rt.rec.ticks, 1);
-  /* 节拍单列 `ticks.jsonl`：事件台账被空转撑大后会把派单事件挤出读取窗口，
+  /* 节拍单列 `ticks.jsonl`：事件记录被空转撑大后会把派单事件挤出读取窗口，
      因此心跳不再进 events.jsonl。 */
   const ticks = readFileSync(join(root, ".capitalist/ledger/ticks.jsonl"), "utf8");
   assert.ok(ticks.includes("supervisor_tick"), "心跳文件缺 supervisor_tick");

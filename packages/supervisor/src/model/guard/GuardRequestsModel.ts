@@ -1,5 +1,6 @@
 /** 越界、删除与脚本审核的申请记录（`.capitalist/guard/requests.jsonl`）：只追加、不改写已有行。
- *  四类事件 request / reason / decision / used，状态由事件顺序推出，而非字段。
+ *  五类事件 request / reason / decision / used / void，状态由事件顺序推出，而非字段。
+ *  `void` 表示所属派单已取消、结束或不存在，等待中的申请随之作废，不再阻塞调度或弹出裁决窗。
  *  批准按“动作 + 路径集合”绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
  *  脚本审核按“文件 + 行 + 形状 + 内容哈希”绑定：文件改动后，原批复失效。 */
 import {GuardLedgerModel} from "./GuardLedgerModel";
@@ -79,6 +80,7 @@ export const GUARD_STATUS = Object.freeze({
   allowed: "allowed",
   denied: "denied",
   escalated: "escalated",
+  void: "void",
 } as const);
 
 
@@ -109,8 +111,6 @@ export interface GuardRequest {
   // 裁决方与时间。
   by: "supervisor" | "user" | "";
   decidedTs: number;
-  // 转用户裁决时登记的问题 id，用户裁决后关闭对应问题。
-  ask: string;
   // 脚本审核的载荷；其余类型为 null。
   script: ScriptPayload | null;
   // 批复作用域；尚未裁决时为空串。
@@ -145,10 +145,10 @@ type Row =
   by: "supervisor" | "user";
   why: string;
   alternative: string;
-  ask?: string;
   scope?: GuardScope;
 }
-  | { type: "used"; id: string; at_ts: number };
+  | { type: "used"; id: string; at_ts: number }
+  | { type: "void"; id: string; at_ts: number; reason: string };
 
 export class GuardRequestsModel {
   private static instance: GuardRequestsModel | null = null;
@@ -193,7 +193,10 @@ export class GuardRequestsModel {
         rec.alternative = String(raw.alternative ?? "");
         rec.decidedTs = Number(raw.at_ts ?? 0);
         rec.scope = raw.scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : raw.scope === GUARD_SCOPE.once ? GUARD_SCOPE.once : "";
-        if (raw.ask) rec.ask = String(raw.ask);
+        continue;
+      }
+      if (raw.type === "void") {
+        rec.status = GUARD_STATUS.void;
         continue;
       }
       if (raw.type === "used") rec.used = true;
@@ -201,7 +204,7 @@ export class GuardRequestsModel {
     return [...out.values()];
   }
 
-  // 折叠一条 request 事件为申请对象；kind 不在已知范围时回退越界类，兼容旧台账。
+  // 折叠一条 request 事件为申请对象；kind 不在已知范围时回退越界类，兼容旧记录。
   private requestFromRow(raw: Extract<Row, {type: "request"}>, id: string): GuardRequest {
     const knownKinds = [GUARD_KIND.delete, GUARD_KIND.script, GUARD_KIND.search] as readonly string[];
     const kind: GuardKind = knownKinds.includes(raw.kind) ? raw.kind : GUARD_KIND.outside;
@@ -223,7 +226,6 @@ export class GuardRequestsModel {
       alternative: "",
       by: "",
       decidedTs: 0,
-      ask: "",
       script: this.payloadOf(raw.script),
       scope: "",
       directUser: raw.direct_user === true,

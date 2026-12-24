@@ -32,7 +32,7 @@ export class WorkerRegistryService {
    *
    * 锁键带任务号（`worker-2`）：同一任务串行取号，不同任务互不排队。锁内完成“计算编号”，
    * 调用方紧接着用所得编号 `claimDispatch`，两者在同一临界区内看到的是同一份记录，
-   * 不会出现两个进程同时拿到 `2-P1`。
+   * 不会出现两个进程同时取得 `2-P1`。
    *
    * @param dispatchId 工作进程领取的派单号（`2-2`）。
    */

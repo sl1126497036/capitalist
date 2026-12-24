@@ -179,7 +179,7 @@ test("规则7：建单写盘只有一个入口", () => {
   /*
    * 建单曾在 11 处各写一遍“组装字段 + appendDispatch + 同步任务池”：
    * 新增一个字段（例如分组 `group`）要改 10 处，漏一处便会导致重派后树边或分组丢失。
-   * 现收口于 `model/dispatch/NewDispatchModel.ts`，其余模块不得直接写台账。
+   * 现集中于 `model/dispatch/NewDispatchModel.ts`，其余模块不得直接写记录。
    *
    * 例外只有两个：
    *   - `core/dispatch/state.ts` 是 `appendDispatch` 的定义处（派单状态唯一写入口）；
@@ -232,7 +232,7 @@ test("规则8：消息方向只有一个判定入口", () => {
 test("规则9：消息身份不手拼过程块 id", () => {
   /*
    * 过程块（思考、工具、输出分块、引擎日志）不是消息，不应有消息编号。
-   * 早先这些块直接写 `id: `${worker.id}#think-0``，前端将此 id 作为引用编号显示，
+   * 较早这些块直接写 `id: `${worker.id}#think-0``，前端将此 id 作为引用编号显示，
    * 引用框中便出现 `#19-P3#think-0`、`#19-P4#16`，引用出去后无法回查原文。
    *
    * 现统一由 `IdentityService` 发过程号与块号，形态是 `任务号-proc-时间戳[-序号]-段-块键`，
@@ -494,7 +494,7 @@ const FS_IMPORT = /\bfrom\s+"node:fs(?:\/promises)?"/;
 
 test("规则16：Service 不直接读写文件，统一经 Model", () => {
   /*
-   * Model 是唯一持有文件路径与锁的一层。Service 直接读盘会让“一次业务动作读哪些台账、
+   * Model 是唯一持有文件路径与锁的一层。Service 直接读盘会让“一次业务动作读哪些记录、
    * 按什么顺序写”散到各处，也让缓存失效与并发写入无法集中判断。
    * 白名单按文件登记，随模块迁移逐条删除；只减不增。
    */
@@ -545,7 +545,7 @@ const OUTBOUND_HTTP = /\bfetch\s*\(|from\s+"node:https?"/;
 
 test("规则18：Model 不发出站 HTTP 请求", () => {
   /*
-   * Model 只做台账、类型与纯变换。HTTP 客户端属于入口侧：看板唤醒归 api/board，
+   * Model 只做记录、类型与纯变换。HTTP 客户端属于入口侧：看板唤醒归 api/board，
    * 通道请求归 Service。白名单两条在 M2-5 处理。
    */
   const {cap = 0, entries = []} = whitelist().modelHttp ?? {};
@@ -565,14 +565,14 @@ test("规则18：Model 不发出站 HTTP 请求", () => {
   assert.equal(hits.length, cap, `规则18 实测 ${hits.length} 条，cap ${cap}：清理后要同步下调 cap。`);
 });
 
-/** 派单台账的整表写原语。 */
+/** 派单记录的整表写原语。 */
 const DISPATCH_WRITE_IMPORT = /\bDispatchModel\.of\(\)\.(?:mutateRow|mutateRows)\(/;
 
 test("规则19：mutateRow / mutateRows 只在 record 内部引用", () => {
   /*
    * 整表写入之所以安全，是因为所有写入均在 `record/DispatchModel.ts` 的锁内完成（规则 15）。
    * 调用点一旦分散到其他层，便会有人绕开 record 的语义函数各自推断状态迁移，锁虽在，
-   * 状态判断却分叉了。record 之外现有五处都是派单树与评审的改写，随 M2 收口到
+   * 状态判断却分叉了。record 之外现有五处都是派单树与评审的改写，随 M2 集中到
    * record 的命名意图后逐条删除。
    */
   const {cap = 0, entries = []} = whitelist().mutateRowsBoundary ?? {};
@@ -593,7 +593,7 @@ test("规则19：mutateRow / mutateRows 只在 record 内部引用", () => {
   assert.equal(hits.length, cap, `规则19 实测 ${hits.length} 条，cap ${cap}：清理后要同步下调 cap。`);
 });
 
-/** 前端直连网络的写法。仅 `web/src/api/client.js` 允许出现：超时、错误信封、鉴权头都在那里收口。 */
+/** 前端直连网络的写法。仅 `web/src/api/client.js` 允许出现：超时、错误信封、鉴权头都在那里集中处理。 */
 const RAW_REQUEST = /\bfetch\s*\(|new\s+XMLHttpRequest\b/;
 
 test("规则20：前端请求只使用 api/client", () => {

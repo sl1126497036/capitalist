@@ -1,7 +1,7 @@
 /**
- * 对话通道快照：固化 `askModel` / `askModelStream` 的结果口径。
+ * 对话通道快照：固化 `askModel` / `askModelStream` 的结果规则。
  *
- * 判据只看调用方取得的结果（ok / text / 上下文读数 / 增量序列 / 参数装配），
+ * 判据只看调用方取得的结果（ok / text / 上下文数值 / 增量序列 / 参数装配），
  * 不看内部实现；诊断文件路径属运行期可变值，断言时归一成 `<diag>`。
  * 替身 CLI 按 `FAKE_MODE` 造出各类结局：正常、静默、带诊断失败、正文拒绝、协议拒绝、半行分片。
  */
@@ -95,7 +95,7 @@ function normArgv(argv) {
   return out;
 }
 
-/** 一次调用的可对照结果：成功与否、正文、增量序列、上下文读数。 */
+/** 一次调用的可对照结果：成功与否、正文、增量序列、上下文数值。 */
 function projectResult(r, deltas) {
   return {
     ok: r.ok,

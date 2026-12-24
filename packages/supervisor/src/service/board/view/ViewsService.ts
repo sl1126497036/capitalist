@@ -648,7 +648,7 @@ export class ViewsService {
     const balance = BalanceService.of().balanceView(root);
     const quotaState = QuotaModel.of().readQuotaState(root);
     const tokens = StatsService.of().tokenTotals(costRows.map((r) => r.usage));
-    // 任务统计只算一次，兼容字段 done/queued 也从它取。
+    // 任务统计只算一次，兼容字段 done/queued 也从该字段取。
     const stats = ThreadBucketService.of().taskCounts(root);
     return {
       at: new Date().toISOString(),

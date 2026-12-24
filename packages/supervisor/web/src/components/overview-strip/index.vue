@@ -178,10 +178,10 @@ const cells = computed(() => {
   const dash = (v) => (s.roots ? show(v) : "—");
   return [
     {k: t("总任务"), v: dash(s.total), tone: "total", tip: t("当前任务总数（全部监工合计，等于各状态之和）")},
-    {k: t("运行"), v: dash(s.running), tone: "run", tip: t("当前运行中的任务数（统计口径同左栏“运行”）")},
-    {k: t("排队"), v: dash(s.queued), tone: "warn", tip: t("当前排队中的任务数（统计口径同左栏“排队”）")},
-    {k: t("异常"), v: dash(s.failed), tone: "bad", tip: t("当前异常任务数（统计口径同左栏“异常”）")},
-    {k: t("完成"), v: dash(s.done), tone: "total", tip: t("当前已完成的任务数（统计口径同左栏“已完成”）")},
+    {k: t("运行"), v: dash(s.running), tone: "run", tip: t("当前运行中的任务数（统计规则同左栏“运行”）")},
+    {k: t("排队"), v: dash(s.queued), tone: "warn", tip: t("当前排队中的任务数（统计规则同左栏“排队”）")},
+    {k: t("异常"), v: dash(s.failed), tone: "bad", tip: t("当前异常任务数（统计规则同左栏“异常”）")},
+    {k: t("完成"), v: dash(s.done), tone: "total", tip: t("当前已完成的任务数（统计规则同左栏“已完成”）")},
     {k: t("处理器"), v: cpuPct.value === null ? "—" : `${Math.round(cpuPct.value)}%`, tip: cpuTitle.value},
     {k: t("内存"), v: mem.value ?? "—", tip: memTitle.value},
     ...(creditLeft.value

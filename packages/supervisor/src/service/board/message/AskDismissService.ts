@@ -1,5 +1,5 @@
 /** 用户关闭问题（“不再提醒”），并清除收尾补派对应的待确认轮次。
- *  关闭事件写入台账，监工下一轮对话上下文会读取该事件，见 ReloadCompareService.dismissedAskLines。 */
+ *  关闭事件写入记录，监工下一轮对话上下文会读取该事件，见 ReloadCompareService.dismissedAskLines。 */
 
 import {AskLifecycleService} from "../../loop/AskLifecycleService";
 import {WrapUpService} from "../../loop/WrapUpService";

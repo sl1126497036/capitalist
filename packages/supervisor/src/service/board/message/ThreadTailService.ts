@@ -48,7 +48,7 @@ export class ThreadTailService {
   }
 
   /**
-   * 一条消息的指纹。`text` 单独记长度：只有它能续打；其余字段合成长度，
+   * 一条消息的指纹。`text` 单独记长度：只有该字段能续打；其余字段合成长度，
    * 取值变化表示列表中的对应行已过期（工具结果、送达状态等），需要取数。
    */
   sigOf(n: number, last: ThreadMessage): Sig {

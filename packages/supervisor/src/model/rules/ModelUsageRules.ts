@@ -48,7 +48,7 @@ export class ModelUsageRules {
 
   /**
    * 提取分阶段计费上报中的实际模型。codebuddy 系列宿主将其放在
-   * `_meta["<vendor>/turnUsage"].stage.model`。此处不写死厂商键名，而是遍历 `_meta`
+   * `_meta["<vendor>/turnUsage"].stage.model`。此处不固定厂商键名，而是遍历 `_meta`
    * 查找含 `stage.model` 的对象；宿主不存在该结构时返回空串。
    */
   stageModelOf(meta: unknown): string {

@@ -37,6 +37,7 @@ import {AttachmentsRules} from "../../../../model/rules/AttachmentsRules";
 import {MessagesModel} from "../../../../model/message/MessagesModel";
 import {TasksModel} from "../../../../model/record/TasksModel";
 import {AskHoldService} from "../../AskHoldService";
+import {GuardHoldService} from "../../../guard/GuardHoldService";
 import {PreemptModel} from "../../../../model/dispatch/PreemptModel";
 import {TreeRebuildService} from "../../TreeRebuildService";
 import {NewDispatchModel} from "../../../../model/dispatch/NewDispatchModel";
@@ -205,7 +206,7 @@ export class SlotPlanningService {
         x.status === DISPATCH_STATUS.open &&
         // 暂停派单不参与派发：用户意图优先于队列顺序，唤醒后才会重新进入候选。
         !DispatchReadsModel.of().dispatchPaused(x) &&
-        // 同一任务有未答问题时排除，避免答复派给其他派单。
+        // 同一任务有未答问题或权限申请等待用户裁决时排除，裁决后才会重新进入候选。
         !askHold.has(AskHoldService.of().taskNoOf(x.id)) &&
         // 同一任务已有进行中的派单：本任务其余派单等待其结束，任务内串行。
         !chainBusy.has(TasksModel.of().taskNoOfDispatchId(String(x.id ?? ""))) &&
@@ -291,8 +292,9 @@ export class SlotPlanningService {
   fillSlots(input: FillSlotsInput): void {
     const {root, policy, state, host, capacity, wopts, throttle, manualGateAt} = input;
     const hold = TakeoverModel.of().activeTakeover(root);
-    // 未答问题的挂起范围本轮只读取一次：填槽期间不会新增答复，重复读取只会增加磁盘开销。
+    // 未答问题与等待用户裁决的权限申请都按任务挂起，两者本轮填槽只读取一次。
     const askHold = AskHoldService.of().blockedTaskNos(root);
+    for (const no of GuardHoldService.of().blockedTaskNos(root)) askHold.add(no);
     // 填槽前清理上一轮租约，避免让位标记干扰排序。
     PreemptService.of().releasePreemptLease(root, ActionLogService.of().detail);
     // 森林异常每轮仅检查一次：循环内重复检查会变成平方级开销。

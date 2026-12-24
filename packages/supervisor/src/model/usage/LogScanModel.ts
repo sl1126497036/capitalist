@@ -33,7 +33,7 @@ export const SCAN_RULES: readonly string[] = [
   "R3 无 result（运行中 / 被 kill）时用去重后的 assistant 行求和（source=stream），标为不完整。",
   "R4 日志里无 usage 时（宿主以纯文本输出，或进程在写出 result 前退出），source 记为 none，数值全为 null，界面显示“未上报”。",
   "R5 模型取 message.model；版本取 id 的厂商后段（CLI 只给模型 id，无单独构建号）。",
-  "R6 上下文已用优先取 _meta 里以 /contextUsed 结尾的键；宿主未上报时按本会话消息文本估算（含工具结果与 thinking，中文 3 字符/token、其余 4 字符/token），估算值标 context_estimate、界面加 ≈；已用一律限制在生效上限内，超过时按上限显示并标 context_over。上限取 modelUsage[model].contextWindow，宿主未上报或仅上报 300k 占位值时按模型默认表补齐（deepseek-v4.1-flash 为 600k），宿主上报更大值时以宿主为准。",
+  "R6 上下文已用优先取 _meta 里以 /contextUsed 结尾的键；没有时取最后一条 assistant 行的 message.usage.input_tokens（本次请求送入模型的提示 token 总数，含缓存命中）；两者都没有时才按本会话消息文本估算（含工具结果与 thinking，中文 3 字符/token、其余 4 字符/token），估算值标 context_estimate、界面加 ≈；已用一律限制在生效上限内，超过时按上限显示并标 context_over。上限取 modelUsage[model].contextWindow，宿主未上报或仅上报 300k 占位值时按模型默认表补齐，宿主上报更大值时以宿主为准。",
   "R7 时长优先取 result.duration_ms；未上报时按 started_at 至结束时刻计算，结束时刻按 result 时间戳、最后一条带时间戳的行、派单 done_at 的顺序取值。",
   "R8 金额取 total_cost_usd；为 0 表示该模型不采用美元计价，billing_unit=token，界面按 token 显示。",
   "R9 积分不从逐次运行的日志读取：credit 取自积分记录（.capitalist/ledger/credits.json，按时间窗将计费接口账号级已用积分的增量分摊给窗口内活跃的工作进程；账号级数值含同账号宿主内的对话与监工自身调用）；无活跃进程期间的增量记入 capitalist 独立行（不属于任何工作进程）；记录里无该工作进程的分摊记录（面板未打开、未取得快照）时 credit 为 null，界面改用 token 显示，不以 0 代替。",
@@ -61,7 +61,10 @@ export interface AssistAcc {
   concreteModel: string;
   contextUsed: number | null;
   contextAt: string;
-  // 本会话所有消息的字符统计，用于无 `contextUsed` 时折算上下文已用；增量扫描只累计新行。
+  // 最后一条带非零 usage 的 assistant 行的 input_tokens：该次请求送入模型的提示总量（含缓存命中）。
+  promptContext: number | null;
+  promptAt: string;
+  // 本会话所有消息的字符统计，用于宿主未上报占用时的兜底估算；增量扫描只累计新行。
   ctxChars: TextTally;
   lastTs: string;
 }
@@ -138,6 +141,8 @@ export class LogScanModel {
       concreteModel: "",
       contextUsed: null,
       contextAt: "",
+      promptContext: null,
+      promptAt: "",
       ctxChars: TextTallyRules.of().newTextTally(),
       lastTs: "",
     };
@@ -200,6 +205,12 @@ export class LogScanModel {
     }
     const u = m.usage;
     if (!u || typeof u !== "object") return;
+    // 上下文占用取最后一次请求的 input_tokens；流式分片里该值为 0，只在有数值时更新。
+    const prompt = TextTallyRules.of().num((u as Record<string, unknown>).input_tokens);
+    if (prompt !== null && prompt > 0 && ts >= scan.assist.promptAt) {
+      scan.assist.promptContext = prompt;
+      scan.assist.promptAt = ts;
+    }
     // R1：同一条消息的流式分片只算一次。
     if (id) {
       if (scan.assist.seen.has(id)) return;

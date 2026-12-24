@@ -151,7 +151,7 @@ test("心跳链路一条都不进监工流，异常只留记录", () => {
   for (const name of HEARTBEAT) {
     assert.ok(!seen.has(name), `心跳事件 ${name} 不得出现在监工流（含过程日志层）`);
   }
-  /* 真失败要留：收口的是心跳，不是所有坏消息。 */
+  /* 真失败要留：屏蔽的是心跳，不是所有坏消息。 */
   assert.ok(seen.has("dispatch_failed"), "真实的派单失败仍要上报");
   assert.ok(
     msgs.every((m) => m.tier !== "log" || !HEARTBEAT.includes(String(m.event || ""))),

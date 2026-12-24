@@ -441,7 +441,7 @@ export class HookDispatchGateway {
   /**
    * 文件锁守卫：挂在 on_action 上，这是唯一能在执行前拦住的位置。
    * 读只登记“谁在哪个版本读的”；写取排他锁并校验所读版本仍是当前版本；人工操作（无 `CAPITALIST_WORKER_ID`）
-   * 不参与锁，否则会阻断用户自己的操作。被拒时应给出三个可执行步骤，而不是“失败”这类笼统回复——工作进程据此确定下一步，避免无限等待。
+   * 不参与锁，否则会阻断用户自己的操作。被拒时应给出三个可执行步骤，而非“失败”这类笼统回复，以便工作进程确定下一步，避免无限等待。
    */
 
   private guardFileLock(
@@ -456,7 +456,7 @@ export class HookDispatchGateway {
     const mode = act === "write" ? "write" : "read";
 
     if (!holder) {
-      // 用户手工输入的命令 / 看板会话：读要留版本痕迹，以便 worker 知晓所读内容已被修改。
+      // 用户手工输入的命令 / 看板会话：读要留版本痕迹，以便工作进程知晓所读内容已被修改。
       if (mode === "read") for (const p of paths) FileLockModel.of().noteRead(ctx.root, "user", p);
       return hook.passthrough();
     }
@@ -468,7 +468,7 @@ export class HookDispatchGateway {
       return hook.passthrough();
     }
 
-    // 排序后依次申请：两个 worker 哪怕目标集合相同，获取锁的顺序也一致，不会形成反向持有的环。
+    // 排序后依次申请：两个工作进程即使目标集合相同，获取锁的顺序也一致，不会形成反向持有的环。
     const ordered = [...new Set(paths)].sort();
     const got: string[] = [];
     const releaseGot = () => {
@@ -476,7 +476,7 @@ export class HookDispatchGateway {
       got.length = 0;
     };
 
-    // 锁表里记 worker 的 pid（不是 hook 自己的）：判活与面板显示均依赖该进程号。
+    // 锁表记录工作进程的 pid，而非 hook 自身的 pid：判活与面板显示均依赖该进程号。
     let wpid = 0;
     try {
       wpid = WorkersModel.of().loadWorker(ctx.root, holder)?.pid ?? 0;
@@ -523,10 +523,10 @@ export class HookDispatchGateway {
         this.recordEvent(ctx, event, {lock: "stale", path: p, by: st.by ?? ""});
         return hook.deny(
           [
-            `【文件已被修改】${p} 在读取后被${st.by ? ` ${st.by} ` : "他人"}修改。`,
+            `【文件已被修改】${p} 在读取后被${st.by ? ` ${st.by} ` : "其他进程"}修改。`,
             st.why ? `· ${st.why}` : "",
             "",
-            "请重新读取该文件，基于最新内容修改；避免以旧内容覆盖他人改动。",
+            "请重新读取该文件，基于最新内容修改；避免以旧内容覆盖其他进程的改动。",
           ]
             .filter(Boolean)
             .join("\n"),
@@ -669,7 +669,7 @@ export class HookDispatchGateway {
 
   /**
    * on_stop：收工闸。判定顺序固定：会话已退役放行 → 有未裁决提问放行 → 登记阻塞放行 →
-   * 同一问题第 3 次拦截 → 其余放行。收工本身由工作进程的 `capitalist report` 决定，这里只判“停下是否说得通”。
+   * 同一问题第 3 次拦截 → 其余放行。收工本身由工作进程的 `capitalist report` 决定，这里只判定是否满足收工条件。
    */
 
   private onStop(hook: HookFacet, event: UnifiedEvent, ctx: Ctx): HookDecision {

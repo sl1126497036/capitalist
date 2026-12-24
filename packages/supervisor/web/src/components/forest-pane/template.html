@@ -44,7 +44,7 @@
               <b class="fv-tt">{{ t.cycle ? tr("数据异常：节点成环") : rootTitle(t) }}</b>
               <span class="fv-tmeta">{{ progress(t) }}</span>
               <span v-if="t.cycle" class="fv-tag bad">{{ tr("成环") }}</span>
-              <span v-else-if="!t.alive" class="fv-tag">{{ tr("无在途") }}</span>
+              <span v-else-if="!t.alive" class="fv-tag">{{ tr("无进行中") }}</span>
               <span v-if="t.stats.blocked" class="fv-tag bad">{{ tr("{n} 个断链", {n: t.stats.blocked}) }}</span>
             </header>
             <div class="fv-canvas">

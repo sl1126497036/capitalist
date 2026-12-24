@@ -1,7 +1,7 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 /**
- * 越界与删除申请的台账。
+ * 越界与删除申请的记录。
  *
  * 守三件事：批准按动作与路径集合绑定；一次批准只用一次；补理由不改变待裁决状态。
  * 这三条是“一次一批准”的全部判据，任一条退化都会让批准变成时间窗内的通行证。
@@ -115,7 +115,7 @@ test("拒绝不产生批准", () => {
 test("转用户裁决不是批准", () => {
   const root = tmpRoot();
   const id = add(root, ["/tmp/a"]);
-  GuardLedgerModel.of().appendDecision(root, id, "escalate", "supervisor", "拿不准");
+  GuardLedgerModel.of().appendDecision(root, id, "escalate", "supervisor", "无法判定");
   assert.strictEqual(GuardRequestsModel.of().readGuardRequests(root)[0].status, "escalated");
   assert.strictEqual(GuardRequestsModel.of().approvedFor(root, "outside", "write", ["/tmp/a"]), null);
 });

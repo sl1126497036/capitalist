@@ -27,7 +27,7 @@ function setup() {
   return {root, host};
 }
 
-/** 让该代续接过一次（resumes = 1），模拟“重派过一次、仍未产出读数”。 */
+/** 让该代续接过一次（resumes = 1），模拟“重派过一次、仍未产出数值”。 */
 function warmLane(root) {
   const first = SessionLaneService.of().pickLane(root, DISPATCH);
   assert.strictEqual(first.resume, false, "首次分配新会话");

@@ -83,7 +83,7 @@ const POWERSHELL_CODE_OPTION_RX = /^(?:-command|-c)$/i;
 
 const SHELL_CONTROL_WORD_RX = /^(?:if|then|else|elif|do|while|until|!|\{|\})$/i;
 
-// 目标里出现这些字符就无法确认具体路径：通配符、变量、大括号展开、家目录简写。
+// 目标里出现此类字符就无法确认具体路径：通配符、变量、大括号展开、家目录简写。
 const DEL_UNSAFE_RX = /[*?[\]$%{}~]/;
 
 
@@ -646,7 +646,7 @@ export class LocalGuardRules {
       const p = String(m[1] ?? "").replace(/[.,)\]}]+$/, "");
       // 右邻是管道或正则元字符时，该串属于表达式而不是路径：正则里的分支 `/12153|Offline/`
       // 会被 PATH_RX 截出 `/12153`，该串不可能是真实路径，纳入只会误拦整条命令。
-      // 真实路径的右邻是空白、引号、行尾或标点，不会是这些运算符。
+      // 真实路径的右邻是空白、引号、行尾或标点，不会是此类运算符。
       const after = rest[m.index + m[0].length] ?? "";
       if (/[|&^$*?]/.test(after)) continue;
       if (p.length >= 2 && p !== "//" && p !== "/") cands.push(p);

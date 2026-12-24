@@ -59,7 +59,7 @@ export interface GapClaim {
 export class WrapUpService {
   private static instance: WrapUpService | null = null;
 
-  // 在途复核：同一任务根同时只执行一次判定，后到的入口复用同一份结果。
+  // 进行中复核：同一任务根同时只执行一次判定，后到的入口复用同一份结果。
   private readonly reviewRuns = new Map<string, Promise<WrapUpResult>>();
 
   static of(): WrapUpService {
@@ -352,7 +352,7 @@ export class WrapUpService {
   /**
    * 队列清空后的复核。判定通道不可用时按完成处理，避免收尾因模型故障而停滞。
    * 两个入口（收尾复核与 `NEXT: review` 裁决后的复核）可能在同一 tick 触发；判定耗时远长于 tick，
-   * 按任务根复用在途结果：每次复核只补一轮，轮次只记一次。
+   * 按任务根复用进行中结果：每次复核只补一轮，轮次只记一次。
    */
   async reviewRun(root: string, out: (s: string) => void): Promise<WrapUpResult> {
     const inFlight = WrapUpService.of().reviewRuns.get(root);
@@ -407,6 +407,8 @@ export class WrapUpService {
         },
       ],
       session: "capitalist-brain-wrapup",
+      // gap 的参数是补派的派单说明，需要任务说明规范。
+      taskBrief: true,
     });
     if (r.fallback) {
       out(`[监工] 收尾复核未完成（${r.error ?? "判定通道不可用"}），按已结束处理`);

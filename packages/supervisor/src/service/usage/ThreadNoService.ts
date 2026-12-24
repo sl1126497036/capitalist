@@ -139,7 +139,7 @@ export class ThreadNoService {
     if (!Number.isFinite(want) || want <= 0) return "";
 
     /*
-     * 新格式：任务号在派单号前缀中。取任务最新的一个派单，按它与建单同一份 `laneKeyOf`
+     * 新格式：任务号在派单号前缀中。取任务最新的一个派单，按该派单与建单同一份 `laneKeyOf`
      * 算出会话键，不再依赖历史编号表。
      */
     const rows = DispatchReadsModel.of().readDispatches(root);

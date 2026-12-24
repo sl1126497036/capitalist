@@ -116,7 +116,7 @@ export class ModelIdentityRules {
       return {model: observed, requested, observed, resolution: "matched", notice: ""};
     }
 
-    // 是否替换仅由主回报模型 observed 决定：它代表实际生成与计费的模型。
+    // 是否替换仅由主回报模型 observed 决定：该值代表实际生成与计费的模型。
     // allObserved 中的其他主链路 id 仅在已判定为替换时补充进说明，避免辅助模型键将正常会话误判为替换。
     const status = ModelIdentityRules.of().classify(requested, observed);
     if (status === "substituted") {

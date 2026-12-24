@@ -55,7 +55,7 @@ export class ReopenRules {
 
   // 监工自动路径能否重开该派单。
   //
-  // 用户阻断的先判：派单是否仍在执行，不改变该派单已被用户叫停的事实，报“在途”会掩盖真正的拒绝原因。
+  // 用户阻断的先判：派单是否仍在执行，不改变该派单已被用户叫停的事实，报“进行中”会掩盖真正的拒绝原因。
   // 其次：进行中的不是重开对象（属另一条执行流程）；已交付的不因自动路径再执行一次。
   // 其余（失败、已上报未裁决）放行，裁决打回与失败回收依赖上述两类。
   refuseAuto(d: ReopenSubject | null | undefined): ReopenRefusal | null {
@@ -82,8 +82,8 @@ export class ReopenRules {
 
   // 按授权来源判断是否放行“把该派单放回队列”。
   //
-  // 与 `refuse` 的差别在在途状态：重排队改的是同一记录，用户在派单仍在执行时要求重派，
-  // 是看板上既有的操作；另开一张则会与在途派单重复执行，所以 `refuse` 环节拦截、`refuseRequeue` 不拦截。
+  // 与 `refuse` 的差别在进行中状态：重排队改的是同一记录，用户在派单仍在执行时要求重派，
+  // 是看板上既有的操作；另开一张则会与进行中派单重复执行，所以 `refuse` 环节拦截、`refuseRequeue` 不拦截。
   refuseRequeue(grant: ReopenGrant, d: ReopenSubject | null | undefined): ReopenRefusal | null {
     if (grant === REOPEN_GRANT.supervisor) return ReopenRules.of().refuseAuto(d);
     return d ? null : "missing";

@@ -1,7 +1,7 @@
 /**
  * 大范围搜索守卫的定向测试。
  *
- * 覆盖三层：静态识别规则（shell 与宿主文件工具）、申请台账的新种类与在途复用、
+ * 覆盖三层：静态识别规则（shell 与宿主文件工具）、申请记录的新种类与进行中复用、
  * 网关 searchGate 的批准、离线与敏感路径分支。规则测试不依赖文件系统；
  * 涉及盘符与 PowerShell/cmd 形态的用例只在 Windows 上断言，其余用例跨平台。
  */
@@ -189,7 +189,7 @@ test("Windows 形态：盘符根、where /r 与 cmd dir /s", {skip: !isWindows},
   assert.strictEqual(sub.kind, "outside");
 });
 
-// ---- 台账：search 种类、direct_user 折叠与在途复用 ----
+// ---- 记录：search 种类、direct_user 折叠与进行中复用 ----
 
 function tmpRoot() {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-search-"));
@@ -243,14 +243,14 @@ test("findActiveByFingerprint 只复用 open/escalated，拒绝与批准后不�
     // open 与 escalated 是同一申请的状态推进，在用户裁决前持续复用，避免 worker 重试产生多条。
     const id = appendSearch(root, {paths: ["/"]});
     assert.strictEqual(GuardRequestsModel.of().findActiveByFingerprint(root, fpOf(["/"]))?.id, id, "open 命中");
-    GuardLedgerModel.of().appendDecision(root, id, "escalate", "supervisor", "转用户", "", "ask-1");
+    GuardLedgerModel.of().appendDecision(root, id, "escalate", "supervisor", "转用户");
     assert.strictEqual(
       GuardRequestsModel.of().findActiveByFingerprint(root, fpOf(["/"]))?.status,
       GUARD_STATUS.escalated,
       "escalated 仍在流程中，复用同一申请",
     );
 
-    // 已拒绝与已批准的申请属于结案状态，其指纹不再占用在途查询；用独立起点避免与上一条互相干扰。
+    // 已拒绝与已批准的申请属于结案状态，其指纹不再占用进行中查询；用独立起点避免与上一条互相干扰。
     const deniedId = appendSearch(root, {paths: ["/denied-root"]});
     GuardLedgerModel.of().appendDecision(root, deniedId, "deny", "user", "拒绝");
     assert.strictEqual(GuardRequestsModel.of().findActiveByFingerprint(root, fpOf(["/denied-root"])), null);

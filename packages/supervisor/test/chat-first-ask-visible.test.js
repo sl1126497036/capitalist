@@ -105,12 +105,12 @@ test("无会话记录时发出的第一条消息，在监工消息流里可见",
     const said = (d.messages || []).filter((m) => m.role === "user");
     assert.strictEqual(said.length, 1, `应只有一条用户消息，实际 ${said.length}`);
     assert.strictEqual(said[0].text, TEXT, "显示的应是刚发出的原文");
-    /* 同一轮里监工的回复照常上屏：本次修复不影响其他角色的消息。 */
+    /* 同一轮里监工的回复照常显示：本次修复不影响其他角色的消息。 */
     assert.ok(
       (d.messages || []).some((m) => m.role === "supervisor" && String(m.text || "").includes("收到")),
       "监工回复应照常出现在消息流里",
     );
-    /* 台账侧同样要能查到：刷新后重建视图的依据是该事件。 */
+    /* 记录侧同样要能查到：刷新后重建视图的依据是该事件。 */
     const rows = readFileSync(LedgerModel.of().eventsPath(root), "utf8")
       .split("\n")
       .filter(Boolean)

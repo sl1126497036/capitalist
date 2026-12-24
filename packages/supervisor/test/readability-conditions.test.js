@@ -278,7 +278,7 @@ test("K-06 暂停标记只在未了结的派单上成立", () => {
   assert.strictEqual(isHeldUnsettled(paused("done")), false);
   assert.strictEqual(isHeldUnsettled(paused("closed")), false);
   assert.strictEqual(isHeldUnsettled({status: "open"}), false);
-  /* 空白标记不是暂停：与 dispatchPaused 的 trim 口径一致。 */
+  /* 空白标记不是暂停：与 dispatchPaused 的 trim 规则一致。 */
   assert.strictEqual(isHeldUnsettled({status: "open", paused_at: "  "}), false);
   assert.strictEqual(DispatchReadsModel.of().dispatchPaused({paused_at: "  "}), false);
 });
@@ -297,7 +297,7 @@ test("K-09 冻结集合与补派集合互不相同", () => {
   for (const s of ["done", "canceled", "failed", "paused"]) assert.strictEqual(needsFreeze({status: s}), false, s);
   assert.strictEqual(needsFreeze({status: "done", paused_at: new Date().toISOString()}), false);
 
-  // reported 是已申报待裁决的在途单：漏判会让补派扫描把该链当成无活单，从旧失败单重复派生。
+  // reported 是已申报待裁决的进行中单：漏判会让补派扫描把该链当成无活单，从旧失败单重复派生。
   for (const s of ["open", "claimed", "reported", "review", "done", "canceled"]) {
     assert.strictEqual(chainHasOutcomeOrLive({status: s}), true, s);
   }

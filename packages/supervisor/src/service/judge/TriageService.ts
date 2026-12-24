@@ -292,7 +292,13 @@ export class TriageService {
     facts.push(`当前状态：运行中 ${input.live}/${input.capacity} 个工作进程；同一分片已失败 ${input.failures} 次`);
     // 本派单验收判据由派单携带；未声明时仅保留通用规则，不另设门槛。
     const acceptance = String(input.acceptance ?? "").trim();
-    if (acceptance) facts.push(`本派单的验收判据：${acceptance.replace(/\s+/g, " ").slice(0, 700)}`);
+    if (acceptance) {
+      facts.push(`本派单的验收判据：${acceptance.replace(/\s+/g, " ").slice(0, 700)}`);
+      // 判据可能只写了材料交付，不能据此放行未达标的产出；质量目标以任务总目标与用户要求为准。
+      facts.push(
+        "判定同时对照任务总目标与用户要求：验收判据未覆盖用户明确提出的质量、效果目标时，以用户目标为准，不得仅凭材料已提交或工作进程的自评结论判定达标。",
+      );
+    }
     for (const r of input.recent.slice(-3)) facts.push(`最近一次失败：${r}`);
     // 两种“不合格”处置不同：可继续的打回后继续执行，无法实现的转用户决策。
     facts.push(
@@ -334,7 +340,7 @@ export class TriageService {
       dispatchId: input.dispatchId ?? "",
       // 申报裁决的动作互斥，一轮只允许给出一个结论，避免多动作之间的理由与动作错配。
       singleAction: true,
-      // continue 是本 lane 的“不干预、继续推进”动作，作为主动弃权与旧版 DO wait 惯性输出的归一落点。
+      // continue 是本 lane 的“不干预、继续推进”动作，作为主动弃权与旧版 DO wait 惯性输出的归一目标。
       noopAction: "continue",
     });
 
@@ -418,7 +424,7 @@ export class TriageService {
       dispatchId: input.dispatch,
       timeoutMs: ANSWER_JUDGE_IDLE_MS,
       maxMs: ANSWER_JUDGE_MAX_MS,
-      // wait 是本 lane 自带的“信息不足、再问一次”动作，作为弃权归一落点；问句与选项仍以模型当轮输出为准。
+      // wait 是本 lane 自带的“信息不足、再问一次”动作，作为弃权归一目标；问句与选项仍以模型当轮输出为准。
       noopAction: "wait",
     });
 

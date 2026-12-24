@@ -72,7 +72,7 @@ test("同一件事的三条失败记录：归并成一条待办，另两条取�
   assert.match(String(rows.get("C1").note), /并入代表单 C3/, "被取消的残留应写明并入的对象");
   assert.strictEqual(plan.stats.trees, 1, "下游挂在代表派单上，两条记录合成同一棵树的两个节点");
 
-  /* 幂等：再读一次台账应当无事可做，否则第二轮会再次关闭刚重开的待办。 */
+  /* 幂等：再读一次记录应当无事可做，否则第二轮会再次关闭刚重开的待办。 */
   const again = RebuildTreeRules.of().planRebuild(root);
   assert.strictEqual(again.stats.cancel + again.stats.reopen, 0, "重建成果不会被第二次重建推翻");
 });
@@ -191,7 +191,7 @@ test("带 rebuilt_at 记号的用户取消派单，重建同样保持取消", ()
 
 test("重建不跨组归并：分属两个组的同 workKey 记录各成一条", () => {
   /*
-   * 跨组合并的后果是静默的：并成一条后只有一个代表留在台账里，另一个组少一名成员。
+   * 跨组合并的后果是静默的：并成一条后只有一个代表留在记录里，另一个组少一名成员。
    * 组的完成条件是“全体完成”，少算一名就可能提前放行下游。
    */
   const root = sandbox();

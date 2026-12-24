@@ -3,7 +3,7 @@
 /**
  * 唤醒已结束的单：一次写盘即 `status=open` 且 `wake_at` 非空。
  *
- * 覆盖重派唤醒的用例 U5 与 C1+C2：早先看板分两次 `capitalist update`（先 status、后 wake_at），
+ * 覆盖重派唤醒的用例 U5 与 C1+C2：较早看板分两次 `capitalist update`（先 status、后 wake_at），
  * 两次子进程之间同一张单已是 `open` 而 `wake_at` 为空，监工每轮补暂停标记会在这段
  * 中间态上将该派单重新标回暂停。现在合并为一次 requeue。
  */

@@ -43,16 +43,22 @@ interface LaneState {
  * 提示词规范版本。规范仅在首轮下发，旧会话不了解新增的 `TITLE` 行这类规则；
  * 改规范时递增此值，下一次判定按首轮重发，会话与上下文均保留。
  * v3：明确 WHY 为每个动作的必填行，无参数动作也不得把理由写成无标记正文。
+ * v4：判定要求重写验收核对与核查尺度，任务说明规范恢复先读材料、依赖归属与语言边界并拆条；
+ *     重发规范时声明以本轮为准（会话历史仍保留旧版规则）。
+ * v5：任务说明规范复查定稿：澄清动作改为“先提问或弃权”，移除误混入的调度层动作规则，
+ *     附件改为写明可读取位置，去重对话层重复规则；因 v4 中间态可能已落 lane，升 5 强制重发最终规范。
  */
-const SPEC_VERSION = 3;
+const SPEC_VERSION = 5;
 
 
-// 当前代的会话 id 与是否为首轮。
+// 当前代的会话 id 与首轮上下文。
 export interface BrainLane {
   id: string;
   gen: number;
-  // 本代尚未判定：需发送首轮规范与换代摘要。
+  // 本轮尚未发送当前规范：首次会话或规范版本升级后的首轮需发送完整规范。
   fresh: boolean;
+  // 本轮刚完成换代（含首次换代到新代）：需附带上一代结论摘要；同代规范重发不附带。
+  rotated: boolean;
 }
 
 export class BrainLaneService {
@@ -122,7 +128,7 @@ export class BrainLaneService {
         at: new Date().toISOString(),
         spec: SPEC_VERSION,
       });
-      return {id: name, gen: 0, fresh: true};
+      return {id: name, gen: 0, fresh: true, rotated: false};
     }
 
     const used = SupervisorContextService.of().estimateSessionContextTokens(st.current);
@@ -138,7 +144,7 @@ export class BrainLaneService {
         at: new Date().toISOString(),
         spec: SPEC_VERSION,
       });
-      return {id: st.current, gen: st.gen, fresh: st.turns === 0 || specStale};
+      return {id: st.current, gen: st.gen, fresh: st.turns === 0 || specStale, rotated: false};
     }
 
     const gen = st.gen + 1;
@@ -147,7 +153,8 @@ export class BrainLaneService {
       base: name,
       current,
       gen,
-      turns: 0,
+      // 本次调用即新代首轮：与首次建档一致按 1 轮计，下一轮不再重复发送完整规范与上一代摘要。
+      turns: 1,
       at: new Date().toISOString(),
       spec: SPEC_VERSION,
     });
@@ -166,7 +173,7 @@ export class BrainLaneService {
     });
     // 先换代后折叠：失败只记事件，新会话照常可用。
     new FoldService(root).foldLane(name, st.gen, "brain_cap");
-    return {id: current, gen, fresh: true};
+    return {id: current, gen, fresh: true, rotated: true};
   }
 
   /**

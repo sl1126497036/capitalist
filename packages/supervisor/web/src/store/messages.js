@@ -7,7 +7,7 @@
 import {computed, ref} from "vue";
 import {t} from "../lib/i18n.js";
 import {deliveryOf} from "../lib/statusParts.js";
-import {mergeMessages} from "../lib/chatMerge.js";
+import {mergeMessages, rebuildMessages} from "../lib/chatMerge.js";
 import {
   ECHO_TTL,
   pruneEchoes as pruneEchoList,
@@ -68,7 +68,7 @@ export function installMessages(store) {
     store.supervisorHours.value += SUPERVISOR_OLDER_STEP_HOURS;
     store.loadMessages();
   };
-  // 切换任务根时时间窗回到默认档位：各任务根的历史范围互不沿用，同时作废上一根未完成的自动补足。
+  // 切换任务根时时间窗回到默认时间窗：各任务根的历史范围互不沿用，同时作废上一根未完成的自动补足。
   store.resetSupervisorWindow = () => {
     store.supervisorHours.value = SUPERVISOR_DEFAULT_HOURS;
     invalidateAutoFill(store);
@@ -214,7 +214,7 @@ async function loadSupervisorStream(store, my, key) {
   const armed = store.supervisorAutoFillArmed;
   const result = await fetchSupervisorWindow(store, my, key);
   if (result?.ok) store.supervisorAutoFillArmed = false;
-  // 仅默认 24 小时窗、且本次是换键后的第一份成功响应时自动补足；用户已手动展开的档位不自动续扩。
+  // 仅默认 24 小时窗、且本次是换键后的第一份成功响应时自动补足；用户已手动展开的时间窗不自动续扩。
   // 补拉链放后台运行、不 await：首窗落地即结束本次取数并关闭加载态，后续扩窗靠轮询让位与运行令牌兜底。
   if (result?.ok && armed && store.supervisorHours.value === SUPERVISOR_DEFAULT_HOURS) {
     void autoFillSupervisorWindow(store, my, key, result.count, result.hasOlder);
@@ -293,7 +293,7 @@ async function autoFillSupervisorWindow(store, my, key, initialCount, initialHas
   }
 }
 
-// 作废旧的自动补足链：运行令牌递增使在途循环退出，并释放轮询让位锁。
+// 作废旧的自动补足链：运行令牌递增使进行中循环退出，并释放轮询让位锁。
 function invalidateAutoFill(store) {
   store.supervisorAutoFillRun += 1;
   store.supervisorAutoFilling = false;
@@ -324,7 +324,11 @@ async function loadThreadMessages(store, my, key) {
   okRequest(store);
   store.msgPending.value = false;
   const d = res.data;
-  store.messages.value = mergeMessages(store.messages.value, d.messages || []);
+  const list = d.messages || [];
+  // 全量取数是服务端对当前窗口的完整投影，直接据此重建；增量才按编号合并。
+  store.messages.value = full
+    ? rebuildMessages(store.messages.value, list, Boolean(d.truncated))
+    : mergeMessages(store.messages.value, list);
   store.msgTotal.value = Number(d.total || store.messages.value.length);
   store.msgTruncated.value = Boolean(d.truncated);
   // 响应被截断说明服务端窗口已滑动移出，游标失效，回退到全量取数。

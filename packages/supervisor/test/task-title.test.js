@@ -105,7 +105,7 @@ test("正文摘要取首个含中文的句读段，不按字数截断短标题",
   const long = DispatchTitleRules.of().summarizeTitle("这一句话特别长需要被截断到十个汉字以内才行");
   assert.strictEqual(long, "这一句话特别长需要被截断到十个汉字以内才行");
   assert.ok(CJK.test(long), long);
-  // 线上实例：任务卡标题被截成“撤掉看板聊天区的未建”，此处要求整句落库。
+  // 线上实例：任务卡标题被截成“撤掉看板聊天区的未建”，此处要求整句保存。
   assert.strictEqual(DispatchTitleRules.of().summarizeTitle("撤掉看板聊天区的未建单标记按钮，含模板与样式"), "撤掉看板聊天区的未建单标记按钮");
   assert.strictEqual(DispatchTitleRules.of().titleOf({
     shard: "",

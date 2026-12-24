@@ -160,7 +160,7 @@ test("H5 终止幂等：两次返回同一结果，进程已退出", async () =>
     const h = launch(root);
     /*
      * `killTree` 是同步的：子进程退出后要等事件循环回收，同步轮询里无法观察到“已退出”，
-     * 因此对本进程的子进程可能返回 `unconfirmed`（既有口径，见 terminate.ts）。断言放在幂等与相位上。
+     * 因此对本进程的子进程可能返回 `unconfirmed`（既有规则，见 terminate.ts）。断言放在幂等与相位上。
      */
     const a = h.terminate("第一次");
     const b = h.terminate("第二次");

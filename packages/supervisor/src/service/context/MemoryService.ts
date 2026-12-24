@@ -57,6 +57,11 @@ export class MemoryService {
     return hit ? hit.note : "";
   }
 
+  // 去掉正文末尾的标点与空白；条目正文常自带句号，直接拼接会出现“。。”。
+  private trimNoteTail(note: string): string {
+    return String(note ?? "").replace(/[\s。．.！!？?；;，,、]+$/u, "");
+  }
+
   // 将记忆渲染成约束段落；跳过文案规范条目，避免重复注入。
   renderMemoryConstraints(entries: readonly MemoryEntry[]): string {
     const usable = entries.filter((e) => !this.isCopyStandardEntry(e));
@@ -74,7 +79,7 @@ export class MemoryService {
           e.kind === "habit"
             ? "按该约束执行"
             : "相关时先核对问题是否仍存在；若仍存在，不要重复尝试，并写明原因";
-        return `- ${tag}${e.note}${n}。${how}。`;
+        return `- ${tag}${this.trimNoteTail(e.note)}${n}。${how}。`;
       });
     return ["【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】", ...lines].join("\n");
   }

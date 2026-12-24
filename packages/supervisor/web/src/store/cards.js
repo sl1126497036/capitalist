@@ -18,7 +18,7 @@ export function installCards(store) {
 
   /*
    * 整页阻塞蒙版：给不在任何卡片上的动作（新建会话）用。卡片动作有 `cardBusy` 定位到那一行，
-   * 新建会话改的是全局会话，没有落点，若不铺一层蒙版，用户点完只有长时间无反应。
+   * 新建会话改的是全局会话，没有对应卡片，若不铺一层蒙版，用户点完只有长时间无反应。
    */
   store.globalBusy = ref(false);
 
@@ -32,7 +32,7 @@ export function installCards(store) {
    * @param action 接口动作名
    * @param body   除 action 外的请求字段
    * @param toast  true 时经页顶浮层显示，false 时经页面提示条显示
-   * @param mask   true 时铺整页蒙版，用于没有卡片落点的动作
+   * @param mask   true 时铺整页蒙版，用于没有对应卡片的动作
    * @param maskNote 整页蒙版的副标题；空串表示使用默认文案
    * @param text   (data, ok) => 提示文案；返回空串则不显示
    * @param after  列表刷新之后、显示提示之前执行的收尾（如切回监工消息流）

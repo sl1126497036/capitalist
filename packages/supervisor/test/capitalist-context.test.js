@@ -35,7 +35,7 @@ test("生效上限取 min(配置, 模型窗口)", () => {
 test("看板视图：已用与生效上限同源，缺失字段为 null", () => {
   const root = sandbox({supervisor_context_limit: 1_000_000});
 
-  // 没有读数
+  // 没有数值
   const empty = SupervisorContextService.of().buildSupervisorContextView(root);
   assert.equal(empty.used, null);
   assert.equal(empty.limit, 1_000_000, "未上报模型窗口时，配置值为唯一依据");
@@ -78,7 +78,7 @@ test("重载换代后旧数值不再触发，也不会显示成当前占用", ()
   SupervisorContextService.of().recordSupervisorContext(root, {used: 280_000, window: 300_000, model: "model-a"});
   assert.equal(SupervisorContextService.of().shouldAutoReload(root).hit, true);
 
-  // 模拟 beginReload：会话代次 +1（gen 0 -> 1），旧读数仍残留在文件中
+  // 模拟 beginReload：会话代次 +1（gen 0 -> 1），旧数值仍残留在文件中
   mkdirSync(join(root, ".capitalist", "reload"), {recursive: true});
   writeFileSync(
     join(root, ".capitalist", "reload", "session.json"),

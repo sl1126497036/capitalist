@@ -228,7 +228,7 @@ const HELP_GROUPS: HelpGroup[] = [
   {
     title: "会话",
     items: [
-      {cmd: "sessions", brief: ["会话台账：hook 登记的会话、role 与退役状态；lane 摘要见 history"]},
+      {cmd: "sessions", brief: ["会话记录：hook 登记的会话、role 与退役状态；lane 摘要见 history"]},
       {
         cmd: "history [<lane>] [--gen <n>]",
         brief: ["列出会话历史摘要，或查看某一代详情"],

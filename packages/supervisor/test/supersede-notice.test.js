@@ -1,7 +1,7 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 /**
- * 接替通知：原单被重派成新单后，原单会话里要能看到“已重派给谁”。
+ * 接替通知：原单被重派成新派单后，原单会话里要能看到“已重派给谁”。
  *
  * 重派出来的是新派单，`lineage` 与原单各自独立，原单会话看不到接手方的任何动态。
  * 接替关系落在派单记录的 `supersedes` 上，消息由投影派生：同一原单被接替多次时，
@@ -22,7 +22,7 @@ const {MessageStreamService} = require("../dist/service/board/message/MessageStr
 const OLD = "4-1";
 const OLD_WORKER = "4-P1";
 
-/** 一个已完成布局的任务根：旧单执行过一轮（有进程），新单是为接替该派单而创建的。 */
+/** 一个已完成布局的任务根：旧单执行过一轮（有进程），新派单是为接替该派单而创建的。 */
 function scenario(superseders) {
   const root = mkdtempSync(join(tmpdir(), "capitalist-supersede-"));
   RootInitModel.of().createTaskRoot({target: "接替通知测试", policySpec: "minimal", root});

@@ -60,7 +60,7 @@ test("运行中写回的占用超过 0.6：下一次派单开启新代且不续�
 
   // 该任务显式使用 300k 窗口，换代线 = 300k × 0.6 = 180k。
   setTaskWindow(root, BASE, 300_000);
-  // 进程仍在运行时刷新得到的读数。
+  // 进程仍在运行时刷新得到的数值。
   SessionLaneService.of().recordLaneUsage(root, first.id, {
     context_used: 200_000,
     context_window: 300_000,
@@ -152,10 +152,10 @@ test("运行中按日志增量刷新占用：无需等待进程退出即可判�
   const root = emptyRoot();
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
-  // 用户为该任务显式选择 1M 窗口；默认口径会封到 600k，这里验证显式设置优先生效。
+  // 用户为该任务显式选择 1M 窗口；默认规则会封到 600k，这里验证显式设置优先生效。
   setTaskWindow(root, BASE, 1_000_000);
 
-  // 一个仍在运行的 worker：记录中 status=running，日志中含宿主上下文读数。
+  // 一个仍在运行的 worker：记录中 status=running，日志中含宿主上下文数值。
   // per-worker 目录结构：workers/<id>/record.json + output.log，索引在 .root/index.jsonl。
   const id = "7";
   const workerDir = join(root, ".capitalist", "workers", id);
@@ -351,7 +351,7 @@ test("占用始终未知：不会无限续接，达到上限后开启新代", ()
   const d = aDispatch();
   const first = SessionLaneService.of().pickLane(root, d);
 
-  // 宿主不写 usage 的进程：ctx_used 始终为 null（退出回调也无法取得读数）。
+  // 宿主不写 usage 的进程：ctx_used 始终为 null（退出回调也无法取得数值）。
   let resumes = 0;
   let rotated = null;
   for (let i = 0; i < 12; i += 1) {

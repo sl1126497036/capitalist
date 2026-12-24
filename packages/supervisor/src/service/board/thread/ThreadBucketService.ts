@@ -209,7 +209,7 @@ export class ThreadBucketService {
     return ThreadPageService.of().buildThreadsPage(root, Number.MAX_SAFE_INTEGER).counts;
   }
 
-  // 计数缓存有自己的 TTL，分页缓存清理时要连它一起清。
+  // 计数缓存有自己的 TTL，分页缓存清理时要一并清理。
   clearTaskCounts(): void {
     this.taskCountsCache.clear();
   }

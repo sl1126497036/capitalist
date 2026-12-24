@@ -183,7 +183,7 @@ test("worker prompt 仅给出该派单的边界，并禁止代监工推进", () 
   assert.match(prompt, /交付生效/);
   assert.match(prompt, /尚未重载/);
   assert.match(prompt, /怎么算做完/);
-  /* 结束口径与领域无关：判据是产出物，不预设“必须先跑全量测试/必须交截图”。 */
+  /* 结束规则与领域无关：判据是产出物，不预设“必须先跑全量测试/必须交截图”。 */
   assert.match(prompt, /不扩大核对范围/);
   assert.match(prompt, /产出物形态由任务性质决定/);
   assert.doesNotMatch(prompt, /全量构建校验/);
@@ -382,7 +382,7 @@ function failedDispatch(root, id, shard, minutesAgo) {
 
 /*
  * 调度轮次用到的守卫：只提供红线与本机边界，不声明流程。
- * 派什么由台账里的派单决定，不由守卫决定。
+ * 派什么由记录里的派单决定，不由守卫决定。
  */
 const MINIMAL_GUARD = {name: "minimal", data: {redlines: [], local_guard: {}}};
 

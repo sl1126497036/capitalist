@@ -135,7 +135,7 @@ test("换会话：新会话的末条旧消息不重播", async () => {
     pump();
     assert.strictEqual(typedOf({m: {id: "110-W2S-1", text: "旧会话的末条"}}), "旧会话的末条");
 
-    // 切换到另一个进程：会话键变化、首份消息仍在途中，末条改为该进程的旧正文。
+    // 切换到另一个进程：会话键变化、首份消息仍进行中中，末条改为该进程的旧正文。
     view.value = "r|b";
     booting.value = true;
     target.value = null;

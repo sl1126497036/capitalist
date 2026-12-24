@@ -24,7 +24,7 @@ const {ReloadPathsModel} = require("../dist/model/context/ReloadPathsModel.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const POLICY_CONTEXT = "工作根 D:/demo。禁止 git 写操作。只改 src/ 下的文件。";
 
-/** 创建一个带真实台账形状的沙箱任务根。 */
+/** 创建一个带真实记录形状的沙箱任务根。 */
 function makeRoot() {
   const root = mkdtempSync(join(tmpdir(), "capitalist-reload-"));
   const capitalist = join(root, ".capitalist");
@@ -64,7 +64,7 @@ function makeRoot() {
 
   /*
    * 三条派生链，三种状态：
-   *   链 D-a1  重派两次后 done，台账里没有确认 -> done_unverified
+   *   链 D-a1  重派两次后 done，记录里没有确认 -> done_unverified
    *   链 D-b1  done 且有四项证据齐全的 confirmed -> done_verified
    *   链 D-c1  review（报完成待确认）-> done_unverified
    *

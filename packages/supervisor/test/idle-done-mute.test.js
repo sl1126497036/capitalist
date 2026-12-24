@@ -2,7 +2,7 @@
  * 空转时的“任务完成”不上任何用户可见的入口。
  *
  * 静默判据是“用的是默认守卫”：默认守卫只有通用红线，没有领域判据，因此不存在
- * “收工”这一刻。用户自行配置守卫后，收工即为真实结论，照常上屏与告警。
+ * “收工”这一刻。用户自行配置守卫后，收工即为真实结论，照常显示与告警。
  */
 
 const {ViewsService} = require("../dist/service/board/view/ViewsService.js");
@@ -36,7 +36,7 @@ function sandbox(policy) {
   return root;
 }
 
-/** 台账中铺入一批空转节拍：supervisor_tick / supervisor_done 成对，另加一条其他派单事件。 */
+/** 记录中铺入一批空转节拍：supervisor_tick / supervisor_done 成对，另加一条其他派单事件。 */
 function seedIdleTicks(root, times = 3) {
   for (let i = 0; i < times; i += 1) {
     LedgerModel.of().recordEvent(root, "supervisor_tick", {n: i + 1});

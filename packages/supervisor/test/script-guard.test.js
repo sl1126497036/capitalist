@@ -534,7 +534,7 @@ test("批复绑定内容哈希：文件改动一个字节后失效", () => {
   const root = sandbox();
   const file = script(root, "scripts/clean.py", REVIEW_BODY);
   const {requests} = gate(root, "python3 scripts/clean.py");
-  GuardLedgerModel.of().appendDecision(root, requests[0].id, "allow", "supervisor", "目标确认在产物目录", "", undefined, "once");
+  GuardLedgerModel.of().appendDecision(root, requests[0].id, "allow", "supervisor", "目标确认在产物目录", "", "once");
 
   const allowed = gate(root, "python3 scripts/clean.py");
   assert.equal(allowed.decision.code, 0, "批复覆盖后放行");
@@ -557,7 +557,7 @@ test("本文件本形状的批复不因使用次数作废", () => {
   const root = sandbox();
   script(root, "scripts/clean.py", REVIEW_BODY);
   const {requests} = gate(root, "python3 scripts/clean.py");
-  GuardLedgerModel.of().appendDecision(root, requests[0].id, "allow", "supervisor", "整份脚本已确认", "", undefined, "file");
+  GuardLedgerModel.of().appendDecision(root, requests[0].id, "allow", "supervisor", "整份脚本已确认", "", "file");
   assert.equal(gate(root, "python3 scripts/clean.py").decision.code, 0);
   assert.equal(gate(root, "python3 scripts/clean.py").decision.code, 0, "文件作用域可重复放行");
 });

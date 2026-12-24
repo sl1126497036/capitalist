@@ -72,13 +72,13 @@ export class JsonFileUtils {
    * 原子写文本：临时文件 + rename。
    *
    * 供逐行改写这类无法交给 `writeJson` 的场景使用（改写期间要保留解析不了的行）。
-   * 日常读写优先用 {@link writeJson} / {@link writeJsonl}，它们会一并失效读缓存。
+   * 日常读写优先用 {@link writeJson} / {@link writeJsonl}，相关方法会一并失效读缓存。
    */
   writeAtomic(file: string, text: string): void {
     // 临时文件放进同级的 `.tmp/` 子目录，而不是与被写文件并排。
     //
     // 并排时启动清理要遍历整个目录才能找出 `.tmp`，而 `.capitalist/` 里同时有几百个
-    // 正常文件；一旦残留堆积，读目录本身就成了瓶颈。集中到子目录之后，启动时对这个
+    // 正常文件；一旦残留堆积，读目录本身就成了瓶颈。集中到子目录之后，启动时对该
     // 子目录整体删除，成本与残留数量无关。rename 仍在同一卷内，原子性不变。
     const tmpDir = join(dirname(file), TMP_DIRNAME);
     const tmp = join(

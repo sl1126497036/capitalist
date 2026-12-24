@@ -19,6 +19,7 @@ import {WORKER_STATUS, WorkerRecord} from "../../../model/record/WorkersModel";
 import {Dispatch} from "../../../model/record/DispatchReadsModel";
 import {MessageLogsService, LIMITS as LOGS_LIMITS} from "./MessageLogsService";
 import {MessageRenderService} from "./MessageRenderService";
+import {MessageIncrementRules} from "./MessageIncrementRules";
 import type {WorkerLogResult, WorkerLogStep} from "../../worker/WorkerLogService";
 import {SourcesService, LIMITS as SOURCES_LIMITS} from "./SourcesService";
 import {ThreadStateService} from "../thread/ThreadStateService";
@@ -160,7 +161,7 @@ export class ThreadMessageProjection {
   }
 
   /** 投影出这条会话的消息，按时间重排后交给出口改写。 */
-  build(): { messages: ThreadMessage[]; total: number; next_since: number } {
+  build(): { messages: ThreadMessage[]; total: number; next_since: number; live: boolean } {
     const rounds = RoundScopeUsecase.of();
     const lane = rounds.laneDispatches(this.ctx.dispatches, this.threadId, this.shard, this.ctx.workers);
     this.taskNo = rounds.taskNo(lane, this.worker);
@@ -259,8 +260,10 @@ export class ThreadMessageProjection {
         }));
       // 派单卡的身份是派单 id（`19-1`），不是消息编号：派单 id 代表一个派单，不代表一条消息。
       // 无消息号就不提供引用与复制，由前端按 `isMsgNo` 判定，这里不伪造消息号。
+      const dispatchTurn = String(d.src_msg ?? "").trim();
       this.msgs.push({
         id: String(d.id),
+        ...(dispatchTurn ? {turn: dispatchTurn} : {}),
         at: d.at,
         role: "supervisor",
         kind: "dispatch",
@@ -664,7 +667,7 @@ export class ThreadMessageProjection {
   /**
    * 回报已被同一次上报的申报覆盖时不再显示。
    *
-   * 优先按身份：上报时入队拿到消息号，回报事件携带消息编号（`msg`），命中即丢，与正文是否一致无关。
+   * 优先按身份：上报时入队取得消息号，回报事件携带消息编号（`msg`），命中即丢，与正文是否一致无关。
    * 旧记录没有 `msg` 字段，退回正文键前缀比对——申报事件的正文落盘只留 400 字（见
    * `MqService.recordMqMessage`），长回报的键只剩前半段，截断侧才是前缀；只判一个方向在
    * 正文超过 400 字时必然落空，两个方向都判，与截断长度解耦。
@@ -879,8 +882,11 @@ export class ThreadMessageProjection {
         const sec = SourcesService.of().atTs(String(r.at ?? "")) || Number(r.at_ts ?? 0);
         id = this.blockOf(this.nextProcNo(this.taskNoOfRef(String(r.target ?? "")), Math.round(sec * 1000)), PROC_SEGMENTS.say);
       }
+      // 触发这条插话的用户消息号：实时回复气泡按本轮身份等待卡片落成，卡片带此字段即可让位。
+      const dirTurn = String(r.msg_id ?? "").trim();
       this.msgs.push({
         id,
+        ...(dirTurn ? {turn: dirTurn} : {}),
         ...(dirMsgId ? {} : {view: true}),
         ...(dirQuote ? {quote: dirQuote} : {}),
         ...(dirQuote && dirQuoteText ? {quote_text: dirQuoteText} : {}),
@@ -932,34 +938,22 @@ export class ThreadMessageProjection {
     msgs: ThreadMessage[],
     opts: ThreadMessageOptions,
     live: boolean,
-  ): { messages: ThreadMessage[]; total: number; next_since: number } {
+  ): { messages: ThreadMessage[]; total: number; next_since: number; live: boolean } {
     // 时间取真实事件时刻；同一毫秒的片段按生成顺序排列，不用正文比较决定先后。
     const order = new Map(msgs.map((m, i) => [m, i] as const));
     msgs.sort((a, b) => SourcesService.of().atTs(a.at) - SourcesService.of().atTs(b.at) || (order.get(a) ?? 0) - (order.get(b) ?? 0));
     const nonEmpty = msgs.filter((m) => m.text.trim() !== "");
     const total = nonEmpty.length;
     const sinceTs = opts.since !== undefined && Number.isFinite(opts.since) && opts.since > 0 ? opts.since : 0;
-    // 消息时间全部取自事件，可直接按游标取增量；工具行还看结果时刻，结果晚到也能补发。
-    // 运行中还要把最后一个事件的片段整段带上：片段正文还在增长，仅靠游标会停在半句话中间。
-    const maxAt = nonEmpty.reduce((v, m) => Math.max(v, SourcesService.of().atTs(m.at)), 0);
-    const fresh = sinceTs > 0
-      ? nonEmpty.filter((m) =>
-        (m.kind === "tool" && Boolean(m.result_at) && SourcesService.of().atTs(m.result_at) > sinceTs)
-        || SourcesService.of().atTs(m.at) > sinceTs
-        || (live && SourcesService.of().atTs(m.at) === maxAt))
-      : nonEmpty;
+    // 增量裁剪与游标推进统一走 MessageIncrementRules，与单会话取数保持同一套规则。
+    const fresh = MessageIncrementRules.of().visibleOf(nonEmpty, {since: sinceTs, live});
     const limit = Math.min(Math.max(opts.limit ?? 400, 1), 2000);
     const limited = fresh.length > limit ? fresh.slice(fresh.length - limit) : fresh;
     // 所有消息对象统一交给 maskThreadMessage 改写一次，字段规则集中在一处维护。
     // 上游分支只负责构造消息，不各自处理编号。
     const messages = limited.map((m) => MessageRenderService.of().maskThreadMessage(m, ctx.nos));
     // 游标只前进不后退，无新增时停在调用方传入的 since。
-    let nextSince = sinceTs;
-    for (const m of messages) {
-      // 工具行按结果时刻推进游标，避免结果已下发的行每轮重复补发。
-      const ts = Math.max(SourcesService.of().atTs(m.at), SourcesService.of().atTs(m.result_at));
-      if (ts > nextSince) nextSince = ts;
-    }
-    return {messages, total, next_since: nextSince};
+    const nextSince = MessageIncrementRules.of().cursorOf(messages, sinceTs);
+    return {messages, total, next_since: nextSince, live};
   }
 }

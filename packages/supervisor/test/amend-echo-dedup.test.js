@@ -21,7 +21,7 @@ function scratch() {
   return root;
 }
 
-function seed(root, {reply}) {
+function seed(root, {reply, dispatchText = AMEND_TEXT}) {
   const at = new Date().toISOString();
   writeFileSync(
     join(root, ".capitalist", "inbox", "dispatch.jsonl"),
@@ -60,7 +60,7 @@ function seed(root, {reply}) {
     want: "",
     applied: "已执行 amend：顶栏要用中文",
     acted: true,
-    dispatch_text: AMEND_TEXT,
+    dispatch_text: dispatchText,
     thread: THREAD,
     from: "supervisor",
   });
@@ -134,6 +134,72 @@ test("amend 叙述的补充说明并入追加气泡，不单独显示", async ()
         says[0].text.includes("另外输入框占位文案也要换"),
         `补充说明应并入追加气泡，实际：${says[0].text}`,
       );
+    });
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("转告正文带任务编号前缀时，补充说明仍并入追加气泡", async () => {
+  const root = scratch();
+  try {
+    seed(root, {
+      reply: `${AMEND_TEXT}；未达标的差距须如实记录。`,
+      dispatchText: `#03 ${AMEND_TEXT}`,
+    });
+    await withBoard(root, async (served, root2) => {
+      const says = await supervisorSays(served, root2);
+      assert.strictEqual(says.length, 1, `补充说明不得单独成条，实际：${says.map((m) => `${m.id}｜${m.text}`).join("／")}`);
+      assert.ok(
+        says[0].text.includes("未达标的差距须如实记录"),
+        `补充说明应并入追加气泡，实际：${says[0].text}`,
+      );
+      assert.strictEqual(
+        String(says[0].text).split(AMEND_TEXT).length - 1,
+        1,
+        `带编号前缀的正文不得重复出现，实际：${says[0].text}`,
+      );
+      assert.ok(
+        !String(says[0].id).includes("S2U"),
+        "并入后不得再留一条监工回复消息",
+      );
+    });
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("增量取数不重复下发已并入追加气泡的补充说明", async () => {
+  const root = scratch();
+  try {
+    seed(root, {
+      reply: `${AMEND_TEXT}；未达标的差距须如实记录。`,
+      dispatchText: `#03 ${AMEND_TEXT}`,
+    });
+    await withBoard(root, async (served, root2) => {
+      const key = readFileSync(join(root2, ".capitalist", "board", "key"), "utf8").trim();
+      const base = new URL(served.url);
+      const headers = {cookie: `supervisor_board_key=${key}`, "x-capitalist-client": "board", origin: base.origin};
+      const fullRes = await fetch(`${base.origin}/api/thread?id=${encodeURIComponent(THREAD)}&limit=300`, {headers});
+      assert.strictEqual(fullRes.status, 200);
+      const full = await fullRes.json();
+      assert.equal(full.truncated, false, "完整返回时不应标记截断");
+      const incRes = await fetch(
+        `${base.origin}/api/thread?id=${encodeURIComponent(THREAD)}&limit=300&since=${encodeURIComponent(full.next_since)}`,
+        {headers},
+      );
+      assert.strictEqual(incRes.status, 200);
+      const inc = await incRes.json();
+      assert.equal(inc.truncated, false, "增量未超过上限时不应标记截断");
+      assert.ok(
+        !(inc.messages || []).some((m) => String(m.id).includes("S2U")),
+        `增量不得再下发对话层残句，实际：${(inc.messages || []).map((m) => `${m.id}｜${m.text}`).join("／")}`,
+      );
+      assert.ok(
+        !(inc.messages || []).some((m) => String(m.id) === "19-S2W-1765000000000"),
+        "已并入补充说明的追加气泡不得每轮增量重复下发",
+      );
+      assert.equal(inc.next_since, full.next_since, "无新增时游标应保持不动，避免反复触发全量取数");
     });
   } finally {
     rmSync(root, {recursive: true, force: true});

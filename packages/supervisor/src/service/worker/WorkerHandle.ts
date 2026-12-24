@@ -274,7 +274,7 @@ export class WorkerHandle {
       windowsHide: true,
       // stdin 必须是管道：部分宿主首次进入目录会交互式询问是否信任文件，非交互模式无 TTY 时会持续等待、零输出。
       stdio: ["pipe", "pipe", "pipe"],
-      // POSIX 上独立成组：worker 与它拉起的全部后代共享组号，清理时按组结束，不依赖父子链是否完整。
+      // POSIX 上独立成组：工作进程与其拉起的全部后代共享组号，清理时按组结束，不依赖父子链是否完整。
       // Windows 上 detached 会新分配控制台并弹窗，保持 false，那边由 `taskkill /T` 按树结束。
       detached: process.platform !== "win32",
     });

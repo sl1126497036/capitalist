@@ -314,7 +314,7 @@ export class MigrationModel {
         if (rule && typeof rule === "object") fix(rule as Record<string, unknown>);
       }
     }
-    // `_示例` 是写给用户看的模板，字段名保持不变，用户照抄后又会引入旧名。
+    // `_示例` 是写给用户看的模板，字段名保持不变，用户直接复用后又会引入旧名。
     const example = raw["_示例"] ?? raw["_example"];
     if (example && typeof example === "object") fix(example as Record<string, unknown>);
 
@@ -329,7 +329,7 @@ export class MigrationModel {
    * 守卫文件后缀。
    *
    * 只改 `state.json` 指向的守卫文件：该文件是本任务实际在用的守卫，改名后路径要一起改。
-   * 其他目录中的 `.contract.json` 不改动，这些文件可能被外部脚本按路径引用；读取层仍认旧后缀，
+   * 其他目录中的 `.contract.json` 不改动，上述文件可能被外部脚本按路径引用；读取层仍认旧后缀，
    * 遗漏的文件也不会导致任务根无法启动。
    */
   migratePolicyFile(mig: MigrationLog): void {

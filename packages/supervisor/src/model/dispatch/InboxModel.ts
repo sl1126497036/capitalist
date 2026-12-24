@@ -52,7 +52,7 @@ export interface InboxRecord extends Record<string, unknown> {
   gate?: "pending" | "passed";
   // 复核时间。
   gate_at?: string;
-  // 供调度层使用的提问背景：复核时生成并落库，后续直接读取，不重复生成。
+  // 供调度层使用的提问背景：复核时生成并保存，后续直接读取，不重复生成。
   background?: string;
   /**
    * 提问方式：自由作答、单选、确认。默认按自由作答处理（兼容旧记录）。
@@ -443,7 +443,7 @@ export class InboxModel {
   }
 
   /**
-   * 记录提问前复核通过：将 `gate` 置为 `passed`，并落库提问背景，后续直接读取。
+   * 记录提问前复核通过：将 `gate` 置为 `passed`，并保存提问背景，后续直接读取。
    * 复核判定过期时不调用本方法，由调用方关闭问题。
    */
   markAskGate(root: string, id: string, background: string): boolean {

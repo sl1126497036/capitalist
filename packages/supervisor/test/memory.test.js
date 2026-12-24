@@ -275,3 +275,15 @@ test("remember 动作写入习惯记忆，且不进入未处理派单列表", ()
   });
   assert.equal(settled.unhandled, false);
 });
+
+test("渲染约束时去掉正文末尾自带标点，不出现连续句号", () => {
+  const at = "2026-12-24T04:00:00.000Z";
+  const entries = [
+    {id: "m1", kind: "habit", keys: ["渲染"], note: "按规格逐项核对还原度。", count: 1, first_at: at, last_at: at, last_dispatch: ""},
+    {id: "m2", kind: "blocker", keys: ["依赖"], note: "本机缺 python3-dev", count: 2, first_at: at, last_at: at, last_dispatch: ""},
+  ];
+  const text = MemoryService.of().renderMemoryConstraints(entries);
+  assert.match(text, /按规格逐项核对还原度。按该约束执行。$/m);
+  assert.doesNotMatch(text, /。。/);
+  assert.match(text, /本机缺 python3-dev（已发生 2 次，最近 2026-12-24）。相关时先核对/);
+});

@@ -276,7 +276,7 @@ test("滞留追加补投递：目标派单已终结时改为 open，并在下一
   assert.equal(old.status, "failed", "原派单保持终态，历史可查");
   assert.equal(DirectivesModel.of().listDirectives(root)[0].consumed, false, "重开不等于已消费，启动时才并入");
 
-  /* 仍在途的单不动：运行中由 hook 下一个动作间隙送达。 */
+  /* 仍进行中的单不动：运行中由 hook 下一个动作间隙送达。 */
   seedDispatch(root, {id: "D-run", lineage: "D-run", status: "claimed"});
   DirectivesService.of().appendDirective(root, {
     text: "运行中的单不要翻",

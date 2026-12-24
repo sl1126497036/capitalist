@@ -59,7 +59,7 @@ export class RedoAction {
         ? target
         : undefined;
     if (!hit) return ActionResultService.of().reject(RECEIPTS.redo.reject.noSettled(no));
-    // 用户主动要求重派：该路径本身即用户授权，用户此前取消或暂停过的派单同样放行。
+    // 用户主动要求重派：该路径本身即用户授权，用户已取消或暂停过的派单同样放行。
     const next = ReopenDispatchService.of().reopenSettledDispatch(root, String(hit.id), "用户要求重派", REOPEN_GRANT.user);
     if (!next.ok) {
       // 与 amend 共用同一入口：进行中、取号锁被占用、授权拒绝均沿用该入口，不推测状态。

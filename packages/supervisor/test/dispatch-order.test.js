@@ -39,7 +39,7 @@ function put(root, id, extra = {}) {
   return DispatchReadsModel.of().readDispatches(root).find((x) => x.id === id);
 }
 
-/** 直接改台账行状态（模拟进程退出后判定失败等外部事实，不改行序）。 */
+/** 直接改记录行状态（模拟进程退出后判定失败等外部事实，不改行序）。 */
 function setStatus(root, id, status) {
   const rows = DispatchReadsModel.of().readDispatches(root).map((x) => (x.id === id ? {...x, status} : x));
   JsonFileUtils.of().writeJsonl(DispatchReadsModel.of().dispatchPath(root), rows);
@@ -47,7 +47,7 @@ function setStatus(root, id, status) {
 
 /**
  * 重启后的队列：与 fillSlots 同一条判定（open + 依赖满足），按 compareQueueOrder 排。
- * 本测试中的“重启”指所有排序输入仅来自台账文件，进程内存中不保留任何状态。
+ * 本测试中的“重启”指所有排序输入仅来自记录文件，进程内存中不保留任何状态。
  */
 function queueAfterRestart(root) {
   const rows = DispatchReadsModel.of().readDispatches(root);
@@ -118,11 +118,11 @@ test("场景：异常中断与关机，重启后队列顺序与启动前一致�
   const before = queueAfterRestart(root);
   assert.deepStrictEqual(before, ["D1", "D2", "D3"]);
 
-  /* 异常中断：D2 的进程被终止，派单留在 claimed（重启不拉起在途派单，等待回收判定）。 */
+  /* 异常中断：D2 的进程被终止，派单留在 claimed（重启不拉起进行中派单，等待回收判定）。 */
   setStatus(root, "D2", "claimed");
   assert.deepStrictEqual(queueAfterRestart(root), ["D1", "D3"], "重启后只剩 open 派单，记录顺序不变");
 
-  /* 回收判定为 failed，重派单按台账追加至队尾，顺序仍确定且可复现。 */
+  /* 回收判定为 failed，重派单按记录追加至队尾，顺序仍确定且可复现。 */
   DispatchWriteModel.of().settle(root, "D2", "failed", "worker 中断");
   put(root, "D2r", {lineage: "D2"});
   const after = queueAfterRestart(root);
@@ -138,7 +138,7 @@ test("场景：插队，urgent 与手动置顶都写在记录上，重启后插�
   put(root, "P3", {urgent: true, promoted_at: "2026-11-03T10:00:00.000Z", promoted_by: "user"});
   const before = queueAfterRestart(root);
   assert.deepStrictEqual(before, ["P3", "P2", "P1"], "置顶 > 插队 > 记录顺序");
-  /* 关机后重启：urgent / promoted_at 是台账字段，顺序必须原样复原。 */
+  /* 关机后重启：urgent / promoted_at 是记录字段，顺序必须原样复原。 */
   assert.deepStrictEqual(queueAfterRestart(root), before);
   /* 后点置顶的先上：这也是写在数据里的，重启不丢。 */
   put(root, "P4", {promoted_at: "2026-11-03T11:00:00.000Z", promoted_by: "user"});
@@ -302,7 +302,7 @@ test("场景：立即执行，让位不改记录行序，恢复后与重启后�
   /* 让位前 A 运行中，不在 open 队列里；B、C 排队。 */
   assert.deepStrictEqual(queueAfterRestart(root).filter((id) => id !== "NOW"), ["B", "C"]);
 
-  /* 让位：运行中的 A 与排队的 B、C 都退回排队，顺序记在台账上。 */
+  /* 让位：运行中的 A 与排队的 B、C 都退回排队，顺序记在记录上。 */
   PreemptModel.of().markYielded(root, ["A", "B", "C"], "NOW");
   assert.deepStrictEqual(
     DispatchReadsModel.of().readDispatches(root).map((d) => d.id),

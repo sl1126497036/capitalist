@@ -27,7 +27,7 @@ export interface PauseFile {
    * 排空式停止写的门闩：只阻止新派单，不冻结进行中的派单。
    *
    * 与用户暂停分开：用户暂停要停进程、给未结束的派单加标记；排空停止要等进行中运行完再退出，
-   * 冻结这些派单就等于将“排空”变成“中断”。监工退出时一并清除门闩。
+   * 冻结相关派单就等于将“排空”变成“中断”。监工退出时一并清除门闩。
    */
   drain?: boolean;
 }
@@ -158,7 +158,7 @@ export class PauseModel {
    * 已带标记的派单保留原时刻与来源：重复暂停不该将“用户失去控制的那一刻”改成当前时刻。
    * 暂停之后被用户点名唤醒的派单跳过：`wake_at` 不早于 `since`，说明用户已单独解除。
    *
-   * @param opts.only 只暂停这些派单；null 或默认表示全部未结派单。
+   * @param opts.only 只暂停指定派单；null 或默认表示全部未结派单。
    * @param opts.holdSlot 是否给正在运行的派单保留并发名额。单任务/批量暂停要留，恢复时不必再排队；
    *   调度暂停不留——整轮调度已被门闩挡住，保留名额只会让单独唤醒的派单无法启动。
    * @param opts.since 本次暂停写入文件的时刻，只用于判断谁在暂停之后被唤醒。
@@ -207,7 +207,7 @@ export class PauseModel {
   }
 
   /**
-   * 暂停期间新建的派单：写入磁盘时即带暂停标记。暂停只停止执行，指令照常建立派单，这些派单等恢复后才运行。
+   * 暂停期间新建的派单：写入磁盘时即带暂停标记。暂停只停止执行，指令照常建立派单，相关派单等恢复后才运行。
    * @returns 打上标记后的记录；无暂停文件、派单不存在或已处于暂停态时返回 null。
    */
   pauseOnCreate(root: string, id: string): Dispatch | null {
@@ -294,6 +294,7 @@ export class PauseModel {
   // 保留标记的原因：写明是谁的意图，用户据此知道该去哪里解除。
   private ownPauseReason(d: Dispatch): string {
     if (d.paused_scope === "ask") return "按问题挂起，答复送达后自动恢复";
+    if (d.paused_scope === "guard") return "该权限申请等待用户裁决，裁决后自动恢复";
     if (d.paused_scope === "user") return "等用户决策，答复送达后唤醒";
     return "用户暂停，需由本人恢复";
   }

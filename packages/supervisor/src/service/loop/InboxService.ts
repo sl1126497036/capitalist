@@ -1,5 +1,5 @@
 /**
- * 收件箱：登记未答复的询问，提交给用户之前核对它是否仍然成立，并对长期无人处理的问题提醒一次。
+ * 收件箱：登记未答复的询问，提交给用户之前核对问题是否仍然成立，并对长期无人处理的问题提醒一次。
  */
 
 import {InboxModel, INBOX_GATE, type InboxRecord} from "../../model/dispatch/InboxModel";
@@ -57,7 +57,7 @@ export class InboxService {
   /**
    * 提问前复核：逐条将挂起问题交给调度层，确认是否仍需向用户提问。
    *
-   * 复核通过后放开问题并落库背景，后续直接读取；判定过期则关闭问题，不再展示。
+   * 复核通过后放开问题并保存背景，后续直接读取；判定过期则关闭问题，不再展示。
    * 模型不可用或结论无法解析时放行，避免问题停留在待复核状态，导致用户无法处理。
    */
   reviewPending(root: string, out: (s: string) => void): void {
@@ -146,7 +146,7 @@ export class InboxService {
   /**
    * 复核事实：提问背景、提出时间、等待时长和当前进行中的任务需求。
    *
-   * 背景优先使用已落库内容；旧记录缺少该字段时读取上下文，并在复核通过后写入。
+   * 背景优先使用已保存内容；旧记录缺少该字段时读取上下文，并在复核通过后写入。
    */
   private gateFacts(root: string, ask: InboxRecord): string[] {
     const saved = InboxService.of().clip(String(ask.background ?? ""), GATE_BACKGROUND_MAX);

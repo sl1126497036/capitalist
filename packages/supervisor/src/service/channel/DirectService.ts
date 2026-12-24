@@ -109,7 +109,7 @@ export interface SupervisorDirective {
    * `parent` 为树边，`after` 为多前置屏障；顺序判定与校验在 `SupersedeService` 建单时执行。
    */
   parent?: string;
-  // 挂父节点的理由（`PARENT_REASON:` 行）。写了 `parent` 就必须有它，否则建单被拒。
+  // 挂父节点的理由（`PARENT_REASON:` 行）。写了 `parent` 就必须填写该理由，否则建单被拒。
   parent_reason?: string;
   /**
    * 前置派单（`AFTER:` 行），建单时写入记录 `after` 字段。
@@ -175,7 +175,7 @@ export interface SupervisorDirective {
   consumed: boolean;
   consumed_at?: string;
   /**
-   * 用户撤回时刻。撤回是单向标记：未消费的指令当场结案，已消费的由调用方作废它建出的单。
+   * 用户撤回时刻。撤回是单向标记：未消费的指令当场结案，已消费的由调用方作废该指令建出的派单。
    * 保留原记录，答复与界面按记录显示“已撤回”，不删行。
    */
   revoked_at?: string;
@@ -245,7 +245,7 @@ export class DirectService {
      * 方向段按发起方取，不按记录类型取。
      *
      * 这条记录存的是调度指令，但其中一部分是用户在界面上说的话（`via` 默认或 `user`）。
-     * 这些记录在界面上以“我：”气泡呈现，身份须采用用户消息编号（`U2S`）；若按指令性质一律记为 `S`，气泡会显示为用户消息却带监工方向标记，引用条中的编号也随之出错。监工对话层自行生成的指令才使用 `S2W`，因为该记录内容是发给工作进程的。
+     * 上述记录在界面上以“我：”气泡呈现，身份须采用用户消息编号（`U2S`）；若按指令性质一律记为 `S`，气泡会显示为用户消息却带监工方向标记，引用条中的编号也随之出错。监工对话层自行生成的指令才使用 `S2W`，因为该记录内容是发给工作进程的。
      */
     const no = TasksModel.of().taskNoOfDispatchId(String(target ?? "")) || "S0";
     return MsgIdModel.of().msgId(
@@ -421,7 +421,7 @@ export class DirectService {
   }
 
   // 批量追加与附件字段：`reopen` 只在获准时写入真值，不写假值，旧读者不受影响。
-  // 单条追加也可能获准重开已结束的派单，此前该结论只随批量记录落盘，单条无对应入口，本判定不再限定批次。
+  // 单条追加也可能获准重开已结束的派单，该结论原先只随批量记录保存，单条无对应入口，本判定不再限定批次。
   private applyBatchFields(rec: SupervisorDirective, input: SupervisorDirectiveInput): void {
     const batchId = String(input.batch_id ?? "").trim();
     if (batchId) rec.batch_id = batchId;
@@ -438,7 +438,7 @@ export class DirectService {
   }
 
   /**
-   * 拒绝答复由监工产生，发给用户看，方向 `S2U`；触发它的用户消息号记在 `msg_id`。
+   * 拒绝答复由监工产生，发给用户看，方向 `S2U`；触发该答复的用户消息号记在 `msg_id`。
    * 复用 `rec.id` 会让拒绝答复与用户原话同号，引用答复时引用条显示用户方向号。
    */
   private recordRejection(root: string, rec: SupervisorDirective, rejected: string): void {

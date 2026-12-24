@@ -109,7 +109,7 @@ export class CommandExecService {
       skipped: skipped.length,
       effective: stopped.length
         ? `已关停 ${stopped.length} 个监工${killed.length ? `（结束 ${killed.length} 个进程）` : ""}；进度已保存，重新执行 capitalist supervise 后按恢复计划继续`
-        : "没有可关停的监工：这些任务根上没有运行中的监工记录",
+        : "没有可关停的监工：上述任务根上没有运行中的监工记录",
     };
   }
 

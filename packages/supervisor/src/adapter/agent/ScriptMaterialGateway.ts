@@ -343,7 +343,7 @@ export class ScriptMaterialGateway {
 
   /**
    * 判据签名：规则表整份序列化后取哈希，任一字段改动旧结论即失效。
-   * 编译后的规则里 `content`/`soft` 是正则对象，`JSON.stringify` 会把它们序列化成 `{}`，
+   * 编译后的规则里 `content`/`soft` 是正则对象，`JSON.stringify` 会将正则对象序列化为 `{}`，
    * 只改 pattern 时签名不变，缓存就会沿用旧结论；本方法把正则还原成源码再参与序列化。
    */
   private sigOf(meta: ScanMeta): string {

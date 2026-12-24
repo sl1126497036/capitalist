@@ -6,8 +6,11 @@
  */
 import {computed, ref} from "vue";
 import {t} from "../lib/i18n.js";
-import {dropLive, putLive, settleLive} from "../lib/liveReply.js";
+import {dropLive, dropWaitingTurn, putLive, settleLive} from "../lib/liveReply.js";
 import {stream as apiStream} from "../api/client.js";
+
+// 动作轮收尾后等卡片落成的最长时间：超过一个消息轮询周期（5s）仍无带 turn 的卡片就撤掉实时行。
+const TURN_WAIT_MS = 8_000;
 
 export function installChat(store) {
   // 正在等待模型回复的会话集合：回复未到或请求未结束前，状态条据此区分“生成中”与“回复结束”。
@@ -62,9 +65,11 @@ async function talkTo(store, text, thread, via, quote, skills, hooks = {}) {
     tool: "",
     process: "",
     status: "",
-    // 本条回复的编号与发起方：首帧带下来，实时正文与落成后的消息靠它对齐。
+    // 本条回复的编号与发起方：首帧带下来，实时正文与落成后的消息据此对齐。
     reply: "",
     from: "",
+    // 本轮用户消息号：动作轮落成的卡片据此认领，气泡据此让位。
+    turn: "",
     // 用户消息落盘后立即回传编号，本地回声据此支持撤回，不必等整轮结束刷新。
     onAccepted: typeof hooks.onAccepted === "function" ? hooks.onAccepted : null,
   };
@@ -110,6 +115,7 @@ function paintLive(store, mine, owner, buf) {
 
 function onDelta(store, mine, owner, buf, d, paint) {
   if (d.kind === "accepted") {
+    if (d.id) buf.turn = String(d.id);
     if (d.id && buf.onAccepted) buf.onAccepted(String(d.id));
     return;
   }
@@ -162,8 +168,9 @@ function onDelta(store, mine, owner, buf, d, paint) {
  * 收尾：显示正文取自服务端计算的 display 字段，前端不另行拼接。
  *
  * 普通轮用同一编号换成最终正文，落成后的消息到达即让位，打字机不重打；
- * 动作轮正文已并入指令卡，该行先保留，待对应卡片下发后再撤，
- * 界面看到的是同一位置换成卡片，正文不会先消失。
+ * 动作轮（收尾帧带 directive 表示有动作落成）正文已并入指令卡，该行先保留，
+ * 待同一轮用户消息号（turn）的卡片下发后再撤，界面看到的是同一位置换成卡片，正文不会先消失。
+ * 非动作轮或超时仍无卡片时撤行，不留永久等待的气泡。
  */
 function settle(store, mine, owner, buf, done) {
   const applied = String(done.applied || "");
@@ -176,9 +183,12 @@ function settle(store, mine, owner, buf, done) {
     store.liveOut.value = settleLive(store.liveOut.value, owner, {text: shown});
     return;
   }
-  const card = String(done.directive || "");
-  if (card) {
-    store.liveOut.value = settleLive(store.liveOut.value, owner, {card});
+  const turn = String(buf.turn || "");
+  if (done.directive && turn) {
+    store.liveOut.value = settleLive(store.liveOut.value, owner, {turn});
+    window.setTimeout(() => {
+      store.liveOut.value = dropWaitingTurn(store.liveOut.value, owner, turn, store.messages.value);
+    }, TURN_WAIT_MS);
     return;
   }
   store.liveOut.value = dropLive(store.liveOut.value, owner);

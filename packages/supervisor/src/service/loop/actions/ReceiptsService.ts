@@ -205,7 +205,7 @@ export const RECEIPTS = {
     reject: {
       missingArg: "promote 缺少派单编号（`DO: promote #03` 或直接写派单 id）",
       noSuchNo: (no: string) => `未找到 #${no} 对应的进行中派单：可能已结束或尚未建单`,
-      notFound: (arg: string) => `未找到排队中的派单“${arg}”：确认它在【任务编号表】中且尚未开始`,
+      notFound: (arg: string) => `未找到排队中的派单“${arg}”：确认该派单在【任务编号表】中且尚未开始`,
     },
     done: {
       preempt: "已腾出槽位，下一轮立即执行",

@@ -205,7 +205,7 @@ export class InstallRunner {
    * 用户尚无纳管规则时写入模板。已存在则不覆盖。
    *
    * 写入引擎实际读取的路径（`HostPaths.of().watchConfigPath()`），不写到某个宿主下的固定目录：
-   * 那样只有对应宿主的用户会拿到模板，其余用户的自动纳管会静默失效。
+   * 那样只有对应宿主的用户会取得模板，其余用户的自动纳管会静默失效。
    *
    * @param dryRun 为真时只返回路径，不落盘。
    * @returns 模板路径；文件已存在时返回 null。
@@ -394,7 +394,7 @@ export class InstallRunner {
    * 两条条目是否等价：matcher 与每条 hook 的命令串均要完全一致。
    *
    * 只判断有没有本安装器写入的条目并不够：旧版写的是绝对路径命令，新版可能更换写法或路径，
-   * 旧条目仍会被识别为自有条目，于是一直返回“已安装”，升级时不会改写这些旧命令。
+   * 旧条目仍会被识别为自有条目，于是一直返回“已安装”，升级时不会改写该类旧命令。
    */
   private sameEntry(a: InstallEntry, b: InstallEntry): boolean {
     if (String(a?.matcher ?? "") !== String(b?.matcher ?? "")) return false;

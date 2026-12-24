@@ -168,7 +168,7 @@ test("完整跑一次：冻结、更正状态、旧尝试退出、改挂、合�
   assert.strictEqual(ProcessStore.of().pidAlive(child.pid), false, "工作进程已退出");
   assert.strictEqual(WorkersModel.of().listWorkers(root).filter((w) => w.status === "running").length, 0, "没有仍在运行的进程");
 
-  /* 2. 冻结期间无新单派出。 */
+  /* 2. 冻结期间无新派单派出。 */
   assert.deepStrictEqual(r.verification.violations, [], "冻结期间没有新进程或新认领");
   assert.strictEqual(r.record.freeze.workers.length, 1, "冻结后没有再拉起进程");
   assert.strictEqual(WorkersModel.of().listWorkers(root).length, 2, "worker 记录没有新增（运行中的一个 + 已退出的一个）");
@@ -261,7 +261,7 @@ test("拒绝（前三类）：父已收尾不挂、成环、组内父不一致�
     "应拒绝同组父不一致",
   );
 
-  /* 拒绝路径不写冻结标记、不改动台账。 */
+  /* 拒绝路径不写冻结标记、不改动记录。 */
   assert.strictEqual(FreezeModel.of().readFreeze(root), null);
   const rows = rowsById(root);
   assert.strictEqual(String(rows.get("C1").parent ?? ""), "");
@@ -303,7 +303,7 @@ test("拒绝（第四类）：目标缺失或组已取消；拒绝时不冻结�
     `应拒绝组已取消：${JSON.stringify(dissolved.errors)}`,
   );
 
-  /* 拒绝路径不写冻结标记、不改动台账。 */
+  /* 拒绝路径不写冻结标记、不改动记录。 */
   assert.strictEqual(FreezeModel.of().readFreeze(root), null);
   assert.strictEqual(String(rowsById(root).get("A1").parent ?? ""), "");
   assert.strictEqual(

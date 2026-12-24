@@ -239,7 +239,7 @@ test("记录里的坏行原样保留", () => {
 
 test("单项失败不影响其余项", () => {
   const root = legacyRoot();
-  /* 台账路径换成同名目录：读它必失败，其余项仍应迁完。 */
+  /* 记录路径换成同名目录：读它必失败，其余项仍应迁完。 */
   const ledger = join(root, ".capitalist/ledger/events.jsonl");
   renameSync(ledger, `${ledger}.moved`);
   mkdirSync(ledger);

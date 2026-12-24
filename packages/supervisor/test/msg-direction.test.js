@@ -180,7 +180,7 @@ test("消息登记：监工承接的消息落成 U2S", () => {
     text: "重试一次",
     direction: MsgIdModel.of().userMsgDirectionOf("supervisor")
   });
-  /* 同一毫秒内生成多条时末段带序号，判定口径见 msgId.ts 的 `isMsgId`。 */
+  /* 同一毫秒内生成多条时末段带序号，判定规则见 msgId.ts 的 `isMsgId`。 */
   assert.match(msg.id, /^S0-U2S-\d+(?:-\d+)?$/);
 });
 
@@ -307,7 +307,7 @@ test("引用与复制按钮：只有带消息编号的真实消息可引用", as
     kind: "verdict",
     view: true
   }), false, "进程提醒的 id 不是消息编号");
-  /* 老台账或本地回显：身份是内容指纹或临时串。 */
+  /* 老记录或本地回显：身份是内容指纹或临时串。 */
   assert.equal(refableOf({id: "hhs87c", kind: "say"}), false, "内容指纹不是消息编号");
   assert.equal(refableOf({id: "L-m3k2-1", kind: "say"}), false, "本地回显不可引用");
   assert.equal(refableOf({kind: "say"}), false, "没有身份不可引用");

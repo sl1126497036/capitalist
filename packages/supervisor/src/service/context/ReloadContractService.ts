@@ -177,7 +177,7 @@ export interface ReloadSnapshot {
    * 未完成条目的恢复顺序（item key）。
    *
    * 按“分片第一个派单在记录里的行序”排；从未派过的分片按守卫顺序排在后面。
-   * 恢复计划（buildResumePlan）的 reverify / pending 数组按它排序。
+   * 恢复计划（buildResumePlan）的 reverify / pending 数组按该顺序排序。
    */
   resume_order: string[];
   metrics: ReloadMetrics;
@@ -280,7 +280,7 @@ interface SessionRecord {
 }
 
 
-// 进行中状态：这些状态的节点在重载后仍需继续。
+// 进行中状态：此类状态的节点在重载后仍需继续。
 export const LIVE_STATUS: Readonly<Record<string, true>> = Object.freeze({
   [DISPATCH_STATUS.open]: true,
   [DISPATCH_STATUS.claimed]: true,

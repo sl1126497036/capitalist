@@ -14,6 +14,7 @@ import {InboxModel} from "../../model/dispatch/InboxModel";
 import {ProcessStore} from "../../domain/worker/ProcessStore";
 import {WorkerProcessService} from "../worker/WorkerProcessService";
 import {DirectivesService} from "./DirectivesService";
+import {GuardLifecycleService} from "../guard/GuardLifecycleService";
 
 
 export interface CancelTaskResult {
@@ -148,6 +149,8 @@ export class TakeoverService {
       asks += InboxModel.of().closeAsks(root, {dispatch: dispatchId}, reason || "派单已取消");
       answers += InboxModel.of().dropAnswersFor(root, dispatchId, reason || "派单已取消");
     }
+    // 同一链上待用户裁决的权限申请随派单结束作废：残留的 escalated 会永久阻塞该任务号并弹出授权窗。
+    const guards = GuardLifecycleService.of().closeEscalated(root, [...askScopeIds], reason || "派单已取消");
 
     const held = TakeoverService.of().freezeIdleShard(root, d.shard, reason, opts.by ?? ACTOR.user);
 
@@ -161,6 +164,7 @@ export class TakeoverService {
       by: opts.by ?? ACTOR.user,
       asks_closed: asks,
       answers_dropped: answers,
+      guards_voided: guards,
     });
 
     return {

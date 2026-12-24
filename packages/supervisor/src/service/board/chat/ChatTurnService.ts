@@ -645,7 +645,7 @@ export class ChatTurnService {
   }
 
   /**
-   * 撤回命中在途对话轮次时的收尾：不解析模型动作、不写派单指令，按 `revoked` 结算，
+   * 撤回命中进行中对话轮次时的收尾：不解析模型动作、不写派单指令，按 `revoked` 结算，
    * 回复固定告知“已撤回，不再派单”。指令落盘层对撤回墓碑还有一次兜底，这里保证本轮对话本身
    * 不被记成 `dispatched`，也不产生“待处理问题”污染后续上下文。
    */
@@ -804,7 +804,7 @@ export class ChatTurnService {
 
     sink.head();
     const sse = (obj: unknown): void => sink.data(obj);
-    // 消息号在提示词准备阶段才生成；首帧把它回给界面，撤回按钮不必等整轮结束后的列表刷新。
+    // 消息号在提示词准备阶段才生成；首帧将该消息号回给界面，撤回按钮不必等整轮结束后的列表刷新。
     sse({kind: "accepted", id: userMsg.id});
 
     const sessionId = ChatTurnService.of().resolveSupervisorSessionId(root, facts, req, turnSession);

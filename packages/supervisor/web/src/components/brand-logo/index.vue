@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 标识由 `src/assets/capitalist-logo.svg` 经 `?raw` 读入，运行时去掉固定宽高并将写死颜色换为 `currentColor`。
+ * 标识由 `src/assets/capitalist-logo.svg` 经 `?raw` 读入，运行时去掉固定宽高并将固定颜色换为 `currentColor`。
  * 颜色映射保持明暗层级，镜片取 0.34 透明度；filter / clipPath 的 id 加前缀，避免与页面其它内联 svg 冲突。
  */
 import rawLogo from "../../assets/capitalist-logo.svg?raw";

@@ -146,7 +146,7 @@ export class SchedulingStepService {
       RetryService.of().rescueOrphanDirectives(root, ActionLogService.of().detail);
       SlotPlanningService.of().fillSlots({root, policy, state, host, capacity, wopts, throttle});
     } else if (pauseGate?.at && !pauseGate.drain) {
-      // 排空式停止等待在途进程结束，不接受新的单步放行。
+      // 排空式停止等待进行中进程结束，不接受新的单步放行。
       // 普通全局暂停不做失败重排和悬空指令救回，只启动用户显式放行的派单。
       SlotPlanningService.of().fillSlots({
         root,

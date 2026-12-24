@@ -1,11 +1,11 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
 /**
- * 结构插入：把新单插到锚点之前或之后。
+ * 结构插入：把新派单插到锚点之前或之后。
  *
  * 这一层最容易错的是“插入后原有下游的去向”：
- *   - `before` 时锚点改挂新单，锚点自身的下游不变；
- *   - `after` 时锚点不动，锚点的原有下游改挂新单。未调整时，新单仅多出一个同级项。
+ *   - `before` 时锚点改挂新派单，锚点自身的下游不变；
+ *   - `after` 时锚点不动，锚点的原有下游改挂新派单。未调整时，新派单仅多出一个同级项。
  *
  * 锚点为组时另有一条：组无自身的父字段，位置由成员父推导，因此改成员即改位置，
  * 挂在组上的下游不受影响。
@@ -128,7 +128,7 @@ test("insert before 组：全部成员改挂新派单，挂在组上的下游不
     assert.strictEqual(parentOfId(root, "B"), "N");
     assert.strictEqual(parentOfId(root, "D"), g.group.id, "挂在组上的下游不动");
 
-    /* 组的树位置由成员推导：现在组的父是新单。 */
+    /* 组的树位置由成员推导：现在组的父是新派单。 */
     const view = ForestBuilder.of().build(root);
     const gnode = view.trees.flatMap((t) => t.nodes).find((n) => n.kind === "group");
     assert.strictEqual(gnode.parent, "N");

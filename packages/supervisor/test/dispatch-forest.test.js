@@ -39,7 +39,7 @@ function put(root, id, extra = {}) {
   return DispatchReadsModel.of().readDispatches(root).find((x) => x.id === id);
 }
 
-/** 直接改台账行（模拟进程退出后判定失败、手工修改结构等外部事实，不改行序）。 */
+/** 直接改记录行（模拟进程退出后判定失败、手工修改结构等外部事实，不改行序）。 */
 function patch(root, id, fields) {
   const rows = DispatchReadsModel.of().readDispatches(root).map((x) => (x.id === id ? {...x, ...fields} : x));
   JsonFileUtils.of().writeJsonl(DispatchReadsModel.of().dispatchPath(root), rows);
@@ -47,7 +47,7 @@ function patch(root, id, fields) {
 
 /**
  * 重启后的队列：与 fillSlots 同一条判定（open + 依赖满足），按 compareQueueOrder 排。
- * “重启”= 所有排序输入只从台账文件来，进程内存里什么都不留。
+ * “重启”= 所有排序输入只从记录文件来，进程内存里什么都不留。
  */
 function queueAfterRestart(root) {
   const rows = DispatchReadsModel.of().readDispatches(root);
@@ -259,7 +259,7 @@ test("挂父节点的派单不参与同类合并：合并会使其承担一条�
 
   /*
    * 对照组：同一件事没挂父节点时仍按去重判据拦下：现行语义是“拒绝重复”而非并单，
-   * 所以台账里只有第一张。
+   * 所以记录里只有第一张。
    */
   const root2 = sandbox();
   const run2 = async (arg, parent) => {
@@ -295,11 +295,11 @@ test("场景：异常中断 / 进程被杀，重启后树与队列和中断前�
   const before = queueAfterRestart(root);
   assert.deepStrictEqual(before, ["B", "C", "X"]);
 
-  /* B 的进程被终止：派单留在 claimed，重启不拉起在途派单（等待回收判定）。 */
+  /* B 的进程被终止：派单留在 claimed，重启不拉起进行中派单（等待回收判定）。 */
   patch(root, "B", {status: "claimed"});
   assert.deepStrictEqual(queueAfterRestart(root), ["C", "X"], "进行中的派单不重复拉起，其余顺序不变");
 
-  /* 回收判定为 failed，重派单按台账追加至队尾；树边随重派单保留。 */
+  /* 回收判定为 failed，重派单按记录追加至队尾；树边随重派单保留。 */
   patch(root, "B", {status: "failed", done_at: new Date().toISOString()});
   put(root, "B2", {parent: "A", parent_reason: "要 A", lineage: "B"});
   assert.deepStrictEqual(queueAfterRestart(root), ["C", "X", "B2"], "重派的派单排到队尾，树边仍在");

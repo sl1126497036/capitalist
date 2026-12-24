@@ -19,7 +19,7 @@ const LIMITS = Object.freeze({
 export type JudgePhase = "start" | "thinking" | "tool" | "text";
 
 export interface JudgeProgressItem {
-  // 本次判定调用的唯一键，结束时按它移除。
+  // 本次判定调用的唯一键，结束时按该键移除。
   key: string;
   // 关联派单 id；全局判定（收尾复核、无归属提问）不带，只显示在监工状态行。
   dispatch?: string;

@@ -21,9 +21,10 @@ export type {DispatchStatus} from "./DispatchStatusModel";
 
 /**
  * 暂停标记的来源：`all` 调度暂停（门闩）、`dispatch` 用户对单条派单的暂停、`ask` 按问题挂起、
- * `user` 监工转用户决策后等答复。门闩消失后由主循环兜底清除的只有 `all`，其余三种各有解除入口。
+ * `guard` 为待用户裁决的权限申请挂起、`user` 为监工转用户决策后等答复。
+ * 门闩消失后由主循环兜底清除的只有 `all`，其余来源各有解除入口。
  */
-export type PauseScope = "all" | "dispatch" | "ask" | "user";
+export type PauseScope = "all" | "dispatch" | "ask" | "guard" | "user";
 
 
 // 一个派单。写入 `.capitalist/inbox/dispatch.jsonl`。
@@ -109,10 +110,12 @@ export interface Dispatch {
    */
   slot_held?: boolean;
   /**
-   * 下一次启动工作进程属于提问答复后的原地续接。
-   * 仅用于抑制看板上的“启动进程”痕迹，进程真正拉起后立即清除。
+   * 下一次启动工作进程属于提问答复或权限裁决后的原地续接。
+   * 仅用于抑制看板上的“启动进程”痕迹，进程真正拉起后立即清除；来源记在 `resume_reason`。
    */
   silent_start?: boolean;
+  /** 原地续接的来源：提问答复或权限裁决恢复。仅 `silent_start` 为真时写入，随启动清除。 */
+  resume_reason?: "ask_answer" | "guard_release";
   /**
    * 暂停前所处的执行态，恢复调度时据此还原。
    *
@@ -227,7 +230,7 @@ const state = {
   /**
    * 派单记录的进程内缓存，所有读取路径的基础：`/api/metrics`、`/api/threads`、`/api/thread`、`/api/capitalist-chat`
    * 与监工每拍的状态维护均要读整份记录再逐行解析，而记录已 1.4 MB、一千多行，前端又按 2~5 秒轮询三四个接口；
-   * 监工是单线程，这些解析与调度竞争同一个线程，重复解析直接表现为界面卡顿。
+   * 监工是单线程，此类解析与调度竞争同一个线程，重复解析直接表现为界面卡顿。
    * 记录只追加不重写（改状态也是整份写回，size 会变），因此 `size + mtime` 变化时就重新读取。返回浅拷贝数组：
    * 调用方常 `rows[idx] = next` 后整份写回，共享同一数组会污染缓存；元素按只读使用，需要修改时先复制为 `{...cur}`。
    */

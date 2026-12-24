@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const {mkdtempSync, mkdirSync, readFileSync} = require("node:fs");
+const {mkdtempSync, mkdirSync, readFileSync, writeFileSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 
@@ -183,5 +183,50 @@ test("调度层换代线：默认复用 supervisor 窗口 0.8（480k），env �
     delete svc.estimateSessionContextTokens;
     if (prevEnv === undefined) delete process.env.CAPITALIST_BRAIN_CTX_CAP;
     else process.env.CAPITALIST_BRAIN_CTX_CAP = prevEnv;
+  }
+});
+
+test("提示词规范版本升级：旧 spec 的会话按首轮重发一次", () => {
+  const root = tmpRoot("brainspec");
+  const base = `capitalist-brain-spec-${Date.now().toString(36)}`;
+  const at = new Date().toISOString();
+  writeFileSync(
+    join(root, ".capitalist", "brain", `${base}.json`),
+    JSON.stringify({base, current: base, gen: 0, turns: 3, at, spec: 3}),
+  );
+  const upgraded = BrainLaneService.of().brainSessionOf(root, base);
+  assert.equal(upgraded.fresh, true, "旧版规范会话必须按首轮重发");
+  assert.equal(upgraded.rotated, false, "同代规范重发不算换代，不附带上一代摘要");
+  const lane = JSON.parse(readFileSync(join(root, ".capitalist", "brain", `${base}.json`), "utf8"));
+  assert.equal(lane.spec, 5, "判定后记录新规范版本");
+  assert.equal(BrainLaneService.of().brainSessionOf(root, base).fresh, false, "重发后同一代不再重复");
+});
+
+
+test("换代首轮只发送一次规范与摘要：下一轮 fresh 与 rotated 均为 false", () => {
+  const root = tmpRoot("brainrot");
+  const base = `capitalist-brain-rot-${Date.now().toString(36)}`;
+  const {SupervisorContextService} = require("../dist/service/context/SupervisorContextService.js");
+  const svc = SupervisorContextService.of();
+  const had = Object.prototype.hasOwnProperty.call(svc, "estimateSessionContextTokens");
+  const prev = svc.estimateSessionContextTokens;
+  try {
+    // 先完成首次建档（gen 0），再触发超限换代。
+    BrainLaneService.of().brainSessionOf(root, base);
+    svc.estimateSessionContextTokens = () => Number.MAX_SAFE_INTEGER;
+    const rotated = BrainLaneService.of().brainSessionOf(root, base);
+    assert.equal(rotated.gen, 1);
+    assert.equal(rotated.fresh, true, "换代首轮要发送完整规范");
+    assert.equal(rotated.rotated, true, "换代首轮附带上一代结论摘要");
+    const lane = JSON.parse(readFileSync(join(root, ".capitalist", "brain", `${base}.json`), "utf8"));
+    assert.equal(lane.turns, 1, "换代首轮即计入一轮，下一轮不再按首轮重发");
+    svc.estimateSessionContextTokens = () => 0;
+    const next = BrainLaneService.of().brainSessionOf(root, base);
+    assert.equal(next.gen, 1, "未超限不换代");
+    assert.equal(next.fresh, false, "换代后第二轮不再重发完整规范");
+    assert.equal(next.rotated, false, "换代后第二轮不再附带上一代摘要");
+  } finally {
+    if (had) svc.estimateSessionContextTokens = prev;
+    else delete svc.estimateSessionContextTokens;
   }
 });

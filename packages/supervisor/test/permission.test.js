@@ -1,6 +1,6 @@
 /** 内部结构测试：绑定 dist 内部模块路径，随结构重构同步调整，不视为对外行为契约。 */
 
-/** 档位判定的不变量。 */
+/** 权限模式判定的不变量。 */
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -28,7 +28,7 @@ test("plan 只禁改不禁读", () => {
   assert.equal(PermissionRules.of().decide("plan", "allow", "write"), "deny");
   assert.equal(PermissionRules.of().decide("plan", "allow", "delete"), "deny");
   assert.equal(PermissionRules.of().decide("plan", "allow", "read"), "allow");
-  // 命令类按规则原判：红线本身即底线，无需档位再收紧
+  // 命令类按规则原判：红线本身即底线，无需权限模式再收紧
   assert.equal(PermissionRules.of().decide("plan", "PASS", "command"), "allow");
 });
 

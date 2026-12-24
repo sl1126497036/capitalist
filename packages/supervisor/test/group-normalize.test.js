@@ -4,7 +4,7 @@
  * 组号归一：`#G01` 与 `G1` 必须是同一个组。
  *
  * 为什么单独立一个测试文件：组号有两种形态同时在系统里流动。显示形态带 `#` 且补零
- * （`#G01`，看板与命令行给用户看的），落盘形态不带 `#` 且不补零（`G1`，台账里的）。
+ * （`#G01`，看板与命令行给用户看的），落盘形态不带 `#` 且不补零（`G1`，记录里的）。
  * LLM 与人都会照抄显示形态。只要有一处只做大小写归一而不管前导零，`G01` 与 `G1`
  * 就变成两个键，后果是静默的：
  *
@@ -37,7 +37,7 @@ function g(id, extra = {}) {
   return {id, title: `组 ${id}`, at: "2026-11-20T00:00:00.000Z", state: "open", ...extra};
 }
 
-/** 一个最小可读组台账：只写 groups.jsonl，其余目录不存在也能读。 */
+/** 一个最小可读组记录：只写 groups.jsonl，其余目录不存在也能读。 */
 function withGroupsFile(rows, fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cap-group-norm-"));
   const dir = path.join(root, ".capitalist", "inbox");

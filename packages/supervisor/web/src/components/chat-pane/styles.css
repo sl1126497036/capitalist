@@ -341,7 +341,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 插话编号：与 `capitalist report --outcome` 引用的是同一串，用等宽字体便于照抄。 */
+/* 插话编号：与 `capitalist report --outcome` 引用的是同一串，用等宽字体便于直接复制。 */
 .accref {
   flex: 0 0 auto;
   margin-top: 1px;

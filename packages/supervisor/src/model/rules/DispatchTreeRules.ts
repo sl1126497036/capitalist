@@ -32,7 +32,7 @@ export class DispatchTreeRules {
     const ra = pa > 0 ? 4 : hasRankA && !a.yielded_at ? 3 : fa > 0 ? 2 : a.urgent ? 1 : 0;
     const rb = pb > 0 ? 4 : hasRankB && !b.yielded_at ? 3 : fb > 0 ? 2 : b.urgent ? 1 : 0;
     if (ra !== rb) return rb - ra;
-    // 恢复档内部只按让位前的先后排序，不再参考置顶/插队时间（恢复的派单不应带这些字段，若有也以序号为准）。
+    // 恢复档内部只按让位前的先后排序，不再参考置顶/插队时间（恢复的派单不应带此类字段，若有也以序号为准）。
     if (ra === 3) return ya - yb;
     if (pa !== pb) return pb - pa;
     if (fa !== fb) return fb - fa;
