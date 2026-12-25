@@ -536,7 +536,13 @@ export class HookDispatchGateway {
       }
     }
 
-    this.recordEvent(ctx, event, {lock: "held", mode, files: ordered.length});
+    // 写放行事件记录目标路径，供下一次写入校验判定版本变化是否源于本进程上一次写入。
+    this.recordEvent(ctx, event, {
+      lock: "held",
+      mode,
+      files: ordered.length,
+      ...(mode === "write" ? {paths: ordered} : {}),
+    });
     return hook.passthrough();
   }
 

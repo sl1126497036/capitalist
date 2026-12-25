@@ -10,9 +10,9 @@
 const {PreemptService} = require("../dist/service/loop/phases/scheduling/PreemptService.js");
 const test = require("node:test");
 const assert = require("node:assert");
-const {mkdtempSync, mkdirSync, writeFileSync} = require("node:fs");
+const {mkdtempSync, mkdirSync, writeFileSync, appendFileSync, utimesSync} = require("node:fs");
 const {tmpdir} = require("node:os");
-const {join, resolve} = require("node:path");
+const {join, resolve, dirname} = require("node:path");
 
 const PKG = resolve(__dirname, "..");
 const {RootInitModel} = require("../dist/model/policy/RootInitModel.js");
@@ -22,6 +22,7 @@ const {IdLockTimeoutError} = require("../dist/model/record/IdLockModel.js");
 const {IdLockModel} = require("../dist/model/record/IdLockModel.js");
 const {FileLockModel} = require("../dist/model/record/FileLockModel.js");
 const {LedgerModel} = require("../dist/model/record/LedgerModel.js");
+const {locks} = require("../dist/model/record/PathLayoutModel.js");
 const {CmdQuoteService} = require("../dist/service/board/command/CmdQuoteService.js");
 const {CommandRouterService} = require("../dist/service/board/command/CommandRouterService.js");
 const {ThreadBucketService} = require("../dist/service/board/thread/ThreadBucketService.js");
@@ -210,6 +211,102 @@ test("K-03 文件未改动：不判过期", () => {
   writeFileSync(file, "same\n");
   FileLockModel.of().noteRead(root, "me", file);
   assert.deepStrictEqual(FileLockModel.of().checkStale(root, "me", file), {stale: false});
+});
+
+test("K-03 本进程写入后版本变化：归因于本进程写入并刷新基线，其他进程写入仍被拒绝", () => {
+  const root = sandbox("k03-self-write");
+  const file = join(root, "render.py");
+  writeFileSync(file, "v1\n");
+  FileLockModel.of().noteRead(root, "12-P1", file);
+  // 写放行事件记录目标路径（新格式），随后工作进程执行编辑。
+  LedgerModel.of().recordEvent(root, "tool", {
+    worker: "12-P1", tool: "Edit", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v2\n");
+  assert.deepStrictEqual(FileLockModel.of().checkStale(root, "12-P1", file), {stale: false}, "本进程写入不判定为过期");
+
+  // 基线已刷新：连续修改同一文件仍予放行。
+  LedgerModel.of().recordEvent(root, "tool", {
+    worker: "12-P1", tool: "Edit", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v3\n");
+  assert.deepStrictEqual(FileLockModel.of().checkStale(root, "12-P1", file), {stale: false}, "连续编辑不重复触发拒绝");
+
+  // 其他进程写入后版本变化：拒绝并指明写入者。
+  LedgerModel.of().recordEvent(root, "tool", {
+    worker: "11-P1", tool: "Edit", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v4\n");
+  const other = FileLockModel.of().checkStale(root, "12-P1", file);
+  assert.strictEqual(other.stale, true);
+  assert.strictEqual(other.by, "11-P1");
+});
+
+test("K-03 无写记录的外部改动仍判定为过期，不归因于本进程", () => {
+  const root = sandbox("k03-external");
+  const file = join(root, "script.py");
+  writeFileSync(file, "a\n");
+  FileLockModel.of().noteRead(root, "12-P1", file);
+  writeFileSync(file, "a\nb\n");
+  const r = FileLockModel.of().checkStale(root, "12-P1", file);
+  assert.strictEqual(r.stale, true);
+  assert.strictEqual(r.by, undefined);
+});
+
+test("K-03 写者事件乱序：按 at 选取最近写者，不因较早事件行提前终止检索", () => {
+  const root = sandbox("k03-order");
+  const file = join(root, "order.txt");
+  writeFileSync(file, "v1\n");
+  FileLockModel.of().noteRead(root, "me", file);
+  const now = Date.now();
+  // 多进程并发追加时行序可能与 at 不同：较晚的 other 写事件排在较早的 me 写事件之前。
+  LedgerModel.of().recordEvent(root, "tool", {
+    at: new Date(now + 6_000).toISOString(),
+    tool: "Edit", worker: "other", lock: "held", mode: "write", paths: [file],
+  });
+  LedgerModel.of().recordEvent(root, "tool", {
+    at: new Date(now + 5_000).toISOString(),
+    tool: "Edit", worker: "me", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v2\n");
+  const r = FileLockModel.of().checkStale(root, "me", file);
+  assert.strictEqual(r.stale, true);
+  assert.strictEqual(r.by, "other");
+});
+
+test("K-03 本进程写入后超出宽限又被外部改动：不归因于本进程", () => {
+  const root = sandbox("k03-grace");
+  const file = join(root, "grace.txt");
+  writeFileSync(file, "v1\n");
+  FileLockModel.of().noteRead(root, "12-P1", file);
+  const now = Date.now();
+  LedgerModel.of().recordEvent(root, "tool", {
+    at: new Date(now + 200).toISOString(),
+    tool: "Edit", worker: "12-P1", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v2\n");
+  // 本进程写入完成 60 秒后，用户手工修改文件（无写事件）。
+  const external = new Date(now + 60_000);
+  utimesSync(file, external, external);
+  const r = FileLockModel.of().checkStale(root, "12-P1", file);
+  assert.strictEqual(r.stale, true, "本进程写入后又被外部改动，不能视为本进程写入结果");
+  assert.strictEqual(r.by, undefined);
+});
+
+test("K-03 旧读记录缺少 at：无法确认写事件发生在读取之后，不归因于本进程", () => {
+  const root = sandbox("k03-noat");
+  const file = join(root, "old.txt");
+  writeFileSync(file, "v1\n");
+  const readPath = locks.reads(root);
+  mkdirSync(dirname(readPath), {recursive: true});
+  appendFileSync(readPath, `${JSON.stringify({path: file, holder: "me", mtime: 1, size: 2, sha: "legacy"})}\n`);
+  LedgerModel.of().recordEvent(root, "tool", {
+    at: new Date(Date.now() + 1_000).toISOString(),
+    tool: "Edit", worker: "me", lock: "held", mode: "write", paths: [file],
+  });
+  writeFileSync(file, "v2\n");
+  const r = FileLockModel.of().checkStale(root, "me", file);
+  assert.strictEqual(r.stale, true);
 });
 
 /* ---------- K-04 孤儿守卫的目标判据 ---------- */

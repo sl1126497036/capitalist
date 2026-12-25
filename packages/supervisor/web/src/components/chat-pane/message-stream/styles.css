@@ -1325,10 +1325,14 @@
   padding: var(--s12) var(--s16);
 }
 
+/*
+ * 工作进程面板右侧的监工指令：底色较用户消息浅一档，以体现监工权限低于用户，
+ * 并与左侧监工消息（--talk-bg）区分；前景色由各主题的 --cmd-text / --cmd-time 提供。
+ */
 .bub.k-supervisorcmd :deep(.ant-bubble-content) {
-  background: var(--talk-bg);
-  border: 1px solid var(--talk-line);
-  color: var(--talk-text);
+  background: var(--cmd-grad);
+  border: 1px solid transparent;
+  color: var(--cmd-text);
 }
 
 .bub.k-supervisorsay :deep(.ant-bubble-content) {
@@ -1563,6 +1567,10 @@
   color: var(--user-time);
 }
 
+.bub.k-supervisorcmd .bmeta .qref {
+  color: var(--cmd-time);
+}
+
 .bub.k-human .bmeta .qref {
   color: var(--human-text);
 }
@@ -1585,6 +1593,11 @@
 .bub.k-user .bmeta .mact .anticon,
 .bub.k-human .bmeta .mact .anticon {
   color: var(--user-time);
+}
+
+.bub.k-supervisorcmd .bmeta .mact,
+.bub.k-supervisorcmd .bmeta .mact .anticon {
+  color: var(--cmd-time);
 }
 
 .mtime {
@@ -1663,15 +1676,27 @@
   opacity: 1;
 }
 
-.bub.k-supervisorsay.dcard :deep(.ant-bubble-content),
-.bub.k-supervisorcmd.dcard :deep(.ant-bubble-content) {
+.bub.k-supervisorsay.dcard :deep(.ant-bubble-content) {
   background: color-mix(in srgb, var(--talk-line) 16%, var(--talk-bg));
   border-color: color-mix(in srgb, var(--talk-line) 72%, transparent);
+}
+
+/* 指令卡在底色上叠加一层随字色生成的淡色，与普通指令气泡形成层级差；描边保持透明。 */
+.bub.k-supervisorcmd.dcard :deep(.ant-bubble-content) {
+  background: linear-gradient(
+    color-mix(in srgb, var(--cmd-text) 6%, transparent),
+    color-mix(in srgb, var(--cmd-text) 6%, transparent)
+  ), var(--cmd-grad);
+  border-color: transparent;
 }
 
 .bub.k-user .sig,
 .bub.k-user .mtime {
   color: var(--user-time);
+}
+
+.bub.k-supervisorcmd .mtime {
+  color: var(--cmd-time);
 }
 
 .bub.k-human .sig,
@@ -1684,6 +1709,11 @@
 .bub.k-user .bfail {
   background: rgb(255 255 255 / 14%);
   color: var(--user-text);
+}
+
+.bub.k-supervisorcmd .bfail {
+  background: rgb(255 255 255 / 14%);
+  color: var(--cmd-text);
 }
 
 .bfail {
@@ -1736,18 +1766,36 @@
 
 /* 用户气泡为渐变底，通用状态色对比度不足；各主题另给 --user-ok / --user-warn / --user-bad，语义分档不变。 */
 .bub.k-user .sayst,
-.bub.k-user .sayst.pending {
+.bub.k-user .sayst.pending,
+.bub.k-supervisorcmd .sayst,
+.bub.k-supervisorcmd .sayst.pending {
   color: var(--user-warn);
 }
 
 .bub.k-user .sayst.executed,
-.bub.k-user .sayst.ok {
+.bub.k-user .sayst.ok,
+.bub.k-supervisorcmd .sayst.executed,
+.bub.k-supervisorcmd .sayst.ok {
   color: var(--user-ok);
 }
 
 .bub.k-user .sayst.rejected,
-.bub.k-user .sayst.bad {
+.bub.k-user .sayst.bad,
+.bub.k-supervisorcmd .sayst.rejected,
+.bub.k-supervisorcmd .sayst.bad {
   color: var(--user-bad);
+}
+
+/* 指令气泡的抬头与关联标签：采用指令文字的同系次级色，胶囊描边随字色保持低透明度。 */
+.bub.k-supervisorcmd .rtitle,
+.bub.k-supervisorcmd .rsig,
+.bub.k-supervisorcmd .assocchip {
+  color: var(--cmd-time);
+}
+
+.bub.k-supervisorcmd .rsig,
+.bub.k-supervisorcmd .assocchip {
+  border-color: color-mix(in srgb, var(--cmd-time) 45%, transparent);
 }
 
 .liverow {

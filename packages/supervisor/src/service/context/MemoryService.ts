@@ -62,26 +62,33 @@ export class MemoryService {
     return String(note ?? "").replace(/[\s。．.！!？?；;，,、]+$/u, "");
   }
 
-  // 将记忆渲染成约束段落；跳过文案规范条目，避免重复注入。
+  /*
+   * 将记忆渲染成约束段落；跳过文案规范条目，避免重复注入。
+   * 习惯与环境属于既有事实，逐条执行；卡点须先核对是否仍成立，避免在同一处重复失败。
+   */
   renderMemoryConstraints(entries: readonly MemoryEntry[]): string {
-    const usable = entries.filter((e) => !this.isCopyStandardEntry(e));
+    const usable = entries.filter((e) => !this.isCopyStandardEntry(e)).slice(0, LIMITS.memoryRenderMax);
     if (!usable.length) return "";
-    const lines = usable
-      .slice(0, LIMITS.memoryRenderMax)
-      .map((e) => {
+    const habits = usable.filter((e) => e.kind === "habit");
+    const blockers = usable.filter((e) => e.kind === "blocker");
+    // 总标题始终输出，`MEMORY_SECTION_HEADS` 据此定位并剥离旧区块；仅含卡点而无习惯时亦不可省略。
+    const lines: string[] = ["【项目记忆】"];
+    if (habits.length) {
+      lines.push("按以下要求执行：");
+      for (const e of habits) {
+        // 习惯属于稳定偏好，次数仅表示曾被反复强调，不显示日期。
+        const n = e.count > 1 ? `（已强调 ${e.count} 次）` : "";
+        lines.push(`- ${this.trimNoteTail(e.note)}${n}`);
+      }
+    }
+    if (blockers.length) {
+      lines.push("【项目卡点】相关任务先核对问题是否仍存在；仍存在则不要重复尝试，并写明原因：");
+      for (const e of blockers) {
         const n = e.count > 1 ? `（已发生 ${e.count} 次，最近 ${ClockUtils.dateTimeOf(e.last_at).slice(0, 10)}）` : "";
-        /*
-         * 两类条目性质不同：习惯与环境是既有事实，据此执行；卡点记录要求先核对是否仍成立，
-         * 避免在同一处重复失败。
-         */
-        const tag = e.kind === "habit" ? "【用户习惯与运行环境】" : "【项目卡点】";
-        const how =
-          e.kind === "habit"
-            ? "按该约束执行"
-            : "相关时先核对问题是否仍存在；若仍存在，不要重复尝试，并写明原因";
-        return `- ${tag}${this.trimNoteTail(e.note)}${n}。${how}。`;
-      });
-    return ["【项目记忆（用户习惯、运行环境与项目卡点，按约束执行）】", ...lines].join("\n");
+        lines.push(`- ${this.trimNoteTail(e.note)}${n}`);
+      }
+    }
+    return lines.join("\n");
   }
 
   // 正文中最早出现的记忆区块位置；无则返回 -1。

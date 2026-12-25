@@ -158,7 +158,7 @@ export class DispatchTitleRules {
   summarizeTitle(text: string): string {
     // 正文常以「任务对象：」开头，该短语是引导词而非标题；不剥离会使整批派单均命名为「任务对象」。
     const raw = TextUtils.stripListMark(String(text ?? "").trim())
-      .replace(/^(任务对象|任务|对象)\s*[：:]\s*/, "");
+      .replace(/^(任务对象|任务|对象|新任务)\s*[：:]\s*/, "");
     if (!raw) return "";
     const plain = raw
       .replace(/[（(][^）)]*[）)]/g, " ")

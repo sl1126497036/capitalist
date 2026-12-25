@@ -80,6 +80,10 @@
   --info-text: #9dbcff;
 
   --user-grad: linear-gradient(90deg, #3f5bcc, #6548c7);
+  /* 工作进程面板右侧的监工指令：底色较用户消息浅一档，以体现权限低于用户；左侧监工消息仍使用 --talk-bg。 */
+  --cmd-grad: linear-gradient(90deg, #40537a, #4e4b84);
+  --cmd-text: #ffffff;
+  --cmd-time: #cfd8ec;
   --human-bubble: #453625;
   --human-line: #614a1f;
 

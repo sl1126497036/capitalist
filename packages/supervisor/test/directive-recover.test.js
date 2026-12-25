@@ -95,6 +95,26 @@ test("到上限：只写卡点，不再排补救指令", async () => {
   assert.match(String(follow[0].text), /^【需要你定】/);
 });
 
+test("补救转为 dispatch 时继承原指令的标题与验收判据", async () => {
+  const root = sandbox();
+  const svc = DirectiveRecoveryService.of();
+  svc.planner = async () => ({kind: "action", cmd: "dispatch 重做长毛金渐层猫 3D 形象静帧"});
+  svc.recover(root, rejected({
+    id: "S4U",
+    action: "amend",
+    arg: "#12 重做……",
+    title: "以半写实长毛金渐层为目标重做3D静帧",
+    acceptance: "experiments/verify-6/ 下产出 1920×1080 静帧",
+  }), rejected().result);
+  await svc.chain;
+
+  const pending = DirectService.of().pendingSupervisorDirectives(root);
+  assert.strictEqual(pending.length, 1);
+  assert.strictEqual(pending[0].action, "dispatch");
+  assert.strictEqual(pending[0].title, "以半写实长毛金渐层为目标重做3D静帧");
+  assert.strictEqual(pending[0].acceptance, "experiments/verify-6/ 下产出 1920×1080 静帧");
+});
+
 test("模型明确说做不到：直接交用户，不排指令", async () => {
   const root = sandbox();
   const svc = DirectiveRecoveryService.of();

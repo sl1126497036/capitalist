@@ -462,3 +462,15 @@ test("在途复核复用：并发两次复核只发一次判定与一轮补派",
     svc.reviewCore = orig;
   }
 });
+
+test("补派说明拼接：原因与标题自带句末标点时不出现连续句号", () => {
+  const svc = WrapUpService.of();
+  const one = svc.roundSay("用户要求尚未落实。", [{action: "做事", title: "返工猫形象"}]);
+  assert.strictEqual(one, "复核发现缺口：用户要求尚未落实。补派一条派单：返工猫形象。");
+  assert.doesNotMatch(one, /。。/);
+  const multi = svc.roundSay("缺口一！", [{action: "做事", title: "A。"}, {action: "做事", title: "B"}]);
+  assert.strictEqual(multi, "复核发现缺口：缺口一。补派 2 条派单：1. A；2. B。");
+  assert.doesNotMatch(multi, /。。/);
+  const blank = svc.roundSay("。", [{action: "做事", title: "C"}]);
+  assert.strictEqual(blank, "复核发现缺口：任务未达要求。补派一条派单：C。");
+});

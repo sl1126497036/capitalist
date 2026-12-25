@@ -224,6 +224,17 @@ test("cancel：缺编号 / 找不到派单两条拒绝，成功取消并带 disp
   assert.equal(String(row.by), "user", "DO: cancel 记为用户取消");
 });
 
+test("cancel：编号存在但派单已结束，返回“已经结束”提示", () => {
+  const {CancelAction} = handlers("CancelAction");
+  const root = sandbox();
+  seed(root, {id: "1-1", shard: "a", lineage: "1-1", status: "done"});
+  assert.deepEqual(CancelAction.of().run(ctxOf(root, "cancel", "#1")), {
+    ok: false,
+    reason: "#1 已经结束（done），无需取消",
+    detail: "",
+  });
+});
+
 test("cancel：同一重试链旧派单残留的待确认问题一并关闭", () => {
   const {CancelAction} = handlers("CancelAction");
   const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");

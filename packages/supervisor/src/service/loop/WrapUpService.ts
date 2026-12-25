@@ -250,11 +250,20 @@ export class WrapUpService {
     return ids;
   }
 
-  // 监工在对话里的说明：缺口理由加这一轮补了什么。
+  /*
+   * 监工在对话中的说明：由缺口理由与本轮补派内容组成。
+   * 理由取自模型 WHY 行；理由与标题可能自带句末标点，先去除尾部标点再由模板补句号，避免连续句号。
+   */
   private roundSay(why: string, items: WrapUpPendingItem[]): string {
-    const reason = why || "任务未达要求";
-    if (items.length === 1) return `复核发现缺口：${reason}。补派一条派单：${items[0]!.title}。`;
-    return `复核发现缺口：${reason}。补派 ${items.length} 条派单：${items.map((x, i) => `${i + 1}. ${x.title}`).join("；")}。`;
+    const reason = this.trimSentence(why) || "任务未达要求";
+    const titles = items.map((x) => this.trimSentence(x.title));
+    if (items.length === 1) return `复核发现缺口：${reason}。补派一条派单：${titles[0]!}。`;
+    return `复核发现缺口：${reason}。补派 ${items.length} 条派单：${titles.map((t, i) => `${i + 1}. ${t}`).join("；")}。`;
+  }
+
+  // 去除文本末尾的句末标点：句号由模板统一补全，模型原文自带时仅保留一处。
+  private trimSentence(text: string): string {
+    return String(text ?? "").trim().replace(/[。．.!！?？;；…]+$/u, "");
   }
 
   /** 用户关闭收尾确认问题时，清除对应的待确认轮次，避免同一批缺口再次提问。仅清除待确认状态，不补派任务，也不生成总结。 */

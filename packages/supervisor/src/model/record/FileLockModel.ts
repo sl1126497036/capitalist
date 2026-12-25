@@ -25,6 +25,17 @@ import {locks, ledger} from "./PathLayoutModel";
 const LIMITS = Object.freeze({
 
   defaultTtl: 600,
+  // 写者归因仅检索最近的事件行；在窗口内按 at 取最大值，不依据行序提前终止检索。
+  writeScanRows: 4_000,
+  /*
+   * 写放行事件记录于写入之前：若文件 mtime 超出宽限期，视为本进程写入完成后又被无写记录的
+   * 外部主体修改，不再归因于本进程，避免将用户或外部脚本的修改误判为本进程写入结果而放行。
+   * 宽限期内的外部改动仍会归因于本进程：hook 无写入后回调，无法区分写入完成后的立即修改，
+   * 该宽限值系权衡后的取值。
+   */
+  selfWriteGraceMs: 10_000,
+  // 文件系统时钟与事件时间戳之间的误差容差。
+  writeClockSlackMs: 1_000,
 });
 export type LockMode = "read" | "write";
 
@@ -530,11 +541,22 @@ export class FileLockModel {
       if (st.mtimeMs === mark.mtime && st.size === mark.size) return {stale: false};
       const now = this.shaOf(readFileSync(abs));
       if (now === mark.sha) return {stale: false};
-      const other = this.recentWriter(root, path, holder);
+      /*
+       * 版本变化源于本持有者上一次写入时不判定为过期：hook 无写入后回调，
+       * 写入成功时无法刷新读取版本；若不作此归因，同一进程连续两次编辑会被误判为“被其他进程修改”。
+       * 归因还要求文件 mtime 处于该次写放行事件的时间邻域内（见 writtenNearby）：本持有者写入完成后
+       * 又被外部改动的文件不予归因，否则用户手工修改会被下一次写入静默覆盖。旧读记录缺少 at 字段时
+       * 无法确定写事件是否发生在读取之后，同样不予归因。
+       */
+      const wrote = mark.at ? this.lastWriterSince(root, path, mark.at) : null;
+      if (wrote && wrote.worker === holder && this.writtenNearby(st, wrote.at)) {
+        this.noteRead(root, holder, path);
+        return {stale: false};
+      }
       return {
         stale: true,
         why: `读取时的文件版本已过期，请重新读取后再写入`,
-        ...(other ? {by: other} : {}),
+        ...(wrote && wrote.worker && wrote.worker !== holder ? {by: wrote.worker} : {}),
       };
     } catch {
       // 文件已删除时由调用方按新建处理，此处不判 stale
@@ -542,32 +564,60 @@ export class FileLockModel {
     }
   }
 
-  // 一条事件是否记录了“其他进程写入了我正在写入的文件”。判断不依据时间，只依据事件本身。
-  private isOtherWriteOf(e: Record<string, unknown>, key: string, holder: string): boolean {
-    const worker = String(e.worker ?? "");
-    if (!worker || worker === holder) return false;
-    const file = String((e.file as string) ?? "");
-    if (!file || this.lockKey(file) !== key) return false;
-    return /write/i.test(String(e.tool ?? ""));
-  }
-
-  // 从事件记录查找最近写过该文件的其他进程，用于生成拒绝理由；找不到时返回空串。
-  private recentWriter(root: string, path: string, holder: string): string {
+  /**
+   * 读取版本之后最近一次写入该文件的记录：`null` 表示无可归因的写记录。
+   *
+   * 写记录包括新格式的写放行事件（`lock: "held"`、`mode: "write"`，路径记于 `paths`）与旧格式含
+   * `file` 字段的事件。仅检索最近 {@link LIMITS.writeScanRows} 行中 `at` 最大的写事件：多个工作进程
+   * 并发追加时，事件行序不一定与 `at` 升序一致，不得遇到较早事件即终止检索，亦不得直接采用扫描
+   * 命中的首条记录。缺少 `at` 字段的旧写记录无法判断是否发生在读取之后，不参与归因。
+   */
+  private lastWriterSince(root: string, path: string, sinceAt: string): {worker: string; at: string} | null {
     const key = this.lockKey(path);
+    const p = ledger.events(root);
+    if (!existsSync(p)) return null;
     try {
-      const p = ledger.events(root);
-      if (!existsSync(p)) return "";
       const lines = readFileSync(p, "utf8").split("\n");
-      for (let i = lines.length - 1; i >= Math.max(0, lines.length - 400); i -= 1) {
+      const start = Math.max(0, lines.length - LIMITS.writeScanRows);
+      let hit: {worker: string; at: string} | null = null;
+      for (let i = lines.length - 1; i >= start; i -= 1) {
         const line = lines[i];
         if (!line || !line.trim()) continue;
         const e = JSON.parse(line) as Record<string, unknown>;
-        const w = String(e.worker ?? "");
-        if (this.isOtherWriteOf(e, key, holder)) return w;
+        if (!this.isWriteOf(e, key)) continue;
+        const at = typeof e.at === "string" ? e.at : "";
+        if (!at || at < sinceAt) continue;
+        if (!hit || at > hit.at) hit = {worker: String(e.worker ?? ""), at};
       }
+      return hit;
     } catch {
-      // 读记录失败时不判占用者，返回空串交由调用方处理
+      // 读取事件记录失败时，按无写记录处理
+      return null;
     }
-    return "";
+  }
+
+  /**
+   * 判断文件最后修改时间是否处于写放行事件的时间邻域内。事件记录于写入之前，正常写入的 mtime
+   * 略晚于事件时刻；超出宽限期说明本进程写入完成后又被外部（用户手工修改、未留写记录的命令等）
+   * 改动，不能归因于本进程写入。
+   */
+  private writtenNearby(st: {mtimeMs: number}, at: string): boolean {
+    const wroteAt = Date.parse(at);
+    if (!Number.isFinite(wroteAt)) return false;
+    return (
+      st.mtimeMs >= wroteAt - LIMITS.writeClockSlackMs &&
+      st.mtimeMs <= wroteAt + LIMITS.selfWriteGraceMs
+    );
+  }
+
+  // 判断事件是否为写入该文件的操作；路径可能记于 `paths`（多目标）或 `file`（旧格式）。
+  private isWriteOf(e: Record<string, unknown>, key: string): boolean {
+    const held = e.lock === "held" && e.mode === "write";
+    const legacy = /write/i.test(String(e.tool ?? "")) && typeof e.file === "string";
+    if (!held && !legacy) return false;
+    const paths = Array.isArray(e.paths) ? e.paths : [];
+    for (const p of paths) if (this.lockKey(String(p)) === key) return true;
+    const file = typeof e.file === "string" ? e.file : "";
+    return Boolean(file) && this.lockKey(file) === key;
   }
 }

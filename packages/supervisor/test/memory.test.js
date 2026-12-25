@@ -283,7 +283,7 @@ test("渲染约束时去掉正文末尾自带标点，不出现连续句号", ()
     {id: "m2", kind: "blocker", keys: ["依赖"], note: "本机缺 python3-dev", count: 2, first_at: at, last_at: at, last_dispatch: ""},
   ];
   const text = MemoryService.of().renderMemoryConstraints(entries);
-  assert.match(text, /按规格逐项核对还原度。按该约束执行。$/m);
+  assert.match(text, /^【项目记忆】\n按以下要求执行：\n- 按规格逐项核对还原度$/m, "习惯条目去除末尾标点，且不再逐条重复执行指令");
+  assert.match(text, /^【项目卡点】相关任务先核对问题是否仍存在；仍存在则不要重复尝试，并写明原因：\n- 本机缺 python3-dev（已发生 2 次，最近 2026-12-24）$/m, "卡点保留发生次数，引导句统一置于块标题");
   assert.doesNotMatch(text, /。。/);
-  assert.match(text, /本机缺 python3-dev（已发生 2 次，最近 2026-12-24）。相关时先核对/);
 });

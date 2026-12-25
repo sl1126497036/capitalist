@@ -79,6 +79,9 @@
   --info-text: #2b4c66;
 
   --user-grad: linear-gradient(90deg, #3d6180, #4a5a8c);
+  --cmd-grad: linear-gradient(90deg, #5878a0, #6570a4);
+  --cmd-text: #ffffff;
+  --cmd-time: #eaf1fb;
   --human-bubble: #faf0d8;
   --human-line: #dcc287;
   --user-text: #ffffff;
@@ -216,6 +219,9 @@
   --info-text: #8fe0ee;
 
   --user-grad: linear-gradient(90deg, #1c6fa8, #2a9ac4);
+  --cmd-grad: linear-gradient(90deg, #2f5966, #3b6673);
+  --cmd-text: #ffffff;
+  --cmd-time: #cfe0e6;
   --human-bubble: #3b3122;
   --human-line: #5c4a22;
   --user-text: #eef8fc;
@@ -355,6 +361,9 @@
   --info-text: #2f4aa0;
 
   --user-grad: linear-gradient(90deg, #4b5fe0, #7a4bd0);
+  --cmd-grad: linear-gradient(90deg, #5b6fc0, #6c64ba);
+  --cmd-text: #ffffff;
+  --cmd-time: #e4e8fc;
   --human-bubble: #fff3dc;
   --human-line: #e6c68a;
   --user-text: #ffffff;

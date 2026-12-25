@@ -22,7 +22,10 @@ export class CancelAction {
     const m = /^\s*#?\s*(\d{1,4})\b/.exec(arg);
     if (!m) return ActionResultService.of().reject(RECEIPTS.cancel.reject.missingArg);
     const no = Number(m[1]);
-    const hit = ThreadNoService.of().dispatchOfThreadNo(root, no, DispatchReadsModel.of().readDispatches(root));
+    // 包含终态派单：编号存在但派单已结束时返回“已经结束、无需取消”，不得按“不存在”拒绝。
+    const hit = ThreadNoService.of().dispatchOfThreadNo(root, no, DispatchReadsModel.of().readDispatches(root), {
+      includeDone: true,
+    });
     if (!hit) return ActionResultService.of().reject(RECEIPTS.cancel.reject.noSuchNo(no));
     const r = TakeoverService.of().cancelTask(root, String(hit.id), {reason: "用户取消", by: ACTOR.user});
     if (!r) return ActionResultService.of().reject(RECEIPTS.cancel.reject.alreadyDone(no, String(hit.status)));

@@ -154,6 +154,18 @@ test("顿号不是句读边界，路径与并列项原样保留", () => {
   assert.strictEqual(DispatchTitleRules.of().summarizeTitle("盘点 .github 下的中文文件"), "盘点 .github 下的中文文件");
 });
 
+test("引导词“新任务：/任务对象：”从标题中剥离，避免标题仅剩引导词", () => {
+  // 补救链路曾将正文写为“新任务：重做……”，兜底标题仅剩“新任务”，无法体现任务内容。
+  assert.strictEqual(
+    DispatchTitleRules.of().summarizeTitle("新任务：重做长毛金渐层猫 3D 形象静帧"),
+    "重做长毛金渐层猫 3D 形象静帧",
+  );
+  assert.strictEqual(
+    DispatchTitleRules.of().summarizeTitle("任务对象：把左栏行名改成中文"),
+    "把左栏行名改成中文",
+  );
+});
+
 test("不判断从句是前提还是本体，首段即标题", () => {
   /*
    * 判断依据只有词面：“按…”“依据…”既可能是条件从句，也可能是任务本体。

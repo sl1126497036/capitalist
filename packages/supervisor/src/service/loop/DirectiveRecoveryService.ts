@@ -116,7 +116,7 @@ export class DirectiveRecoveryService {
       this.snapshot(root),
       "",
       `可用做法：${RECOVER_ACTIONS.join("、")}。`,
-      "写法示例：amend #01 改成 <新要求>；dispatch <新任务内容>；redo #01；cancel #01。",
+      "写法示例：amend #01 改成 <新要求>；dispatch <要做什么，直接写任务说明>；redo #01；cancel #01。",
       "重派（redo / retry）只接任务号，即上面快照每行开头的 `#号`；派单号（如 `96-1`）与会话键（如 `x96-1`）都是历史标识，不能当参数。",
       "",
       "输出一行，二选一：",
@@ -166,6 +166,12 @@ export class DirectiveRecoveryService {
       via: "capitalist",
       recover_of: d.id,
       recover_n: n,
+      /*
+       * 补救调整执行方式而非更换任务：继承原指令由 LLM 生成的标题与验收判据。
+       * 若丢失，建单将退化为正文摘要兜底，此前曾将标题兜底为“新任务”占位。
+       */
+      ...(action === "dispatch" && d.title ? {title: d.title} : {}),
+      ...(action === "dispatch" && d.acceptance ? {acceptance: d.acceptance} : {}),
     });
     if (!got.ok) {
       this.escalate({root, d, reason, n});
