@@ -1,8 +1,8 @@
 /** 权限申请等待用户裁决期间的挂起与恢复。
  *  转用户裁决后不再登记提问，界面只显示授权确认窗口；等待与唤醒都在权限通道内完成。
  *
- *  挂起分两种情况：工作进程仍在执行时先不挂起，等工作进程结束本轮后由退出回收调用 {@link holdWaitingDispatch}；
- *  没有存活进程时当场挂起。等待期间同一任务不再派发新派单。
+ *  转用户即挂起：派单上仍有存活进程时，先停止进程再写暂停标记，避免授权窗口弹出后工作进程继续提交申请；
+ *  进程已自行退出时，由退出回收调用 {@link holdWaitingDispatch} 兜底挂起。等待期间同一任务不再派发新派单。
  */
 
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
@@ -10,6 +10,7 @@ import {DISPATCH_STATUS, DispatchStatusModel} from "../../model/record/DispatchS
 import type {GuardRequest} from "../../model/guard/GuardRequestsModel";
 import {WORKER_STATUS, WorkersModel} from "../../model/record/WorkersModel";
 import {DispatchPatchModel} from "../../model/dispatch/DispatchPatchModel";
+import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {TasksModel} from "../../model/record/TasksModel";
 import {PauseService} from "../loop/PauseService";
@@ -47,39 +48,60 @@ export class GuardHoldService {
     return nos;
   }
 
-  // 转用户裁决时调用：没有存活进程的派单当场挂起；有存活进程的等工作进程结束后再挂起。
+  // 转用户裁决时调用：立即挂起本派单；进程仍存活时先停止进程，不得等待进程自行结束回合。
   holdEscalated(root: string, dispatchId: string, guardId: string): boolean {
     const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === dispatchId);
     if (!d) return false;
     if (DispatchStatusModel.of().isTerminal(String(d.status ?? ""))) return false;
-    if (String(d.status ?? "") === DISPATCH_STATUS.claimed && this.workerAlive(root, dispatchId)) return false;
-    return this.holdWaitingDispatch(root, dispatchId, guardId);
+    const live = GuardHoldService.of().liveWorkers(root, dispatchId);
+    /*
+     * 可见窗口进程由用户管理，监工不得结束；此时不将 claimed 改为 open，避免与仍在运行的窗口进程并行，
+     * 待其结束回合后由 onWorkerExit 通过退出回收挂起（与手动暂停拒绝 visible 同一口径）。
+     */
+    if (live.some((w) => w.mode === "visible")) return false;
+    const alive = String(d.status ?? "") === DISPATCH_STATUS.claimed && live.length > 0;
+    return this.holdWaitingDispatch(root, dispatchId, guardId, {stopWorkers: alive, active: alive});
   }
 
-  // 结束回合后挂起：写入暂停标记，运行中的派单保留并发名额，裁决后沿用原会话继续。
-  holdWaitingDispatch(root: string, dispatchId: string, guardId: string): boolean {
+  /**
+   * 写入权限挂起标记，活动挂起与退出回收共用此入口。
+   * - 升级时进程仍存活：`active + stopWorkers`，先停止进程，再将 claimed 退回 open；
+   * - 退出回收时进程已结束：仅写暂停标记，`stopWorkers` 保持 false。
+   */
+  holdWaitingDispatch(
+    root: string,
+    dispatchId: string,
+    guardId: string,
+    opts: {stopWorkers?: boolean; active?: boolean} = {},
+  ): boolean {
     const id = String(dispatchId ?? "");
     const gid = String(guardId ?? "");
     if (!id || !gid) return false;
     const d = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === id);
     if (!d || DispatchReadsModel.of().dispatchPaused(d)) return false;
     if (DispatchStatusModel.of().isTerminal(String(d.status ?? ""))) return false;
+    const active = opts.active === true;
     PauseService.of().pauseDispatches(root, [id], {
       by: "supervisor",
       reason: `${GUARD_PAUSE_PREFIX}${gid}`,
       holdSlot: true,
-      stopWorkers: false,
+      stopWorkers: opts.stopWorkers === true,
       scope: "guard",
       note: HOLD_NOTE,
     });
-    LedgerModel.of().recordEvent(root, "task_held_by_guard", {guard: gid, dispatch: id});
+    LedgerModel.of().recordEvent(root, "task_held_by_guard", {
+      guard: gid,
+      dispatch: id,
+      // `stopped` 表示升级时主动停止进程；缺省表示进程退出后的回收挂起，事件形状保持原样。
+      ...(active ? {stopped: true} : {}),
+    });
     return true;
   }
 
   /**
-   * 用户裁决后解除本申请造成的挂起并唤醒派单。
-   * 只处理 `guard:<本申请>` 的暂停标记，用户手动暂停与调度暂停不受影响。
-   * @returns 被唤醒的派单号；工作进程仍在执行时返回空数组，指令由调用方投递，进程在下一次工具校验时接收。
+   * 用户裁决后解除本申请造成的挂起并静默唤醒派单。
+   * 只处理 `guard:<本申请>` 的暂停标记，用户手动暂停与调度暂停不受影响；唤醒仅清除状态，不写入 `dispatch_wake` 事件。
+   * @returns 被唤醒的派单号，供调用方投递裁决指令。
    */
   release(root: string, guardId: string, why: string): string[] {
     const prefix = `${GUARD_PAUSE_PREFIX}${String(guardId ?? "")}`;
@@ -89,24 +111,27 @@ export class GuardHoldService {
     const ids: string[] = [];
     for (const d of held) {
       const id = String(d.id);
-      PauseService.of().wakeDispatch(root, id, why);
-      // 进程退出后重新接续的派单沿用原会话，看板不展示“启动进程”事件；排队中被暂停的派单不写该标记。
+      // 裁决后的恢复属于内部状态迁移：仅清除挂起标记，不写入“消息唤醒”事件，避免看板出现一次调度卡片。
+      DispatchWriteModel.of().wakeDispatch(root, id);
+      // 进程退出后重新接续的派单沿用原会话，看板不展示“启动进程”事件；排队中被暂停的派单不写入该标记。
       if (d.paused_from === "running") {
         DispatchPatchModel.of().patchDispatch(root, id, {silent_start: true, resume_reason: "guard_release"});
       }
       ids.push(id);
     }
-    if (ids.length > 0) LedgerModel.of().recordEvent(root, "task_released_by_guard", {guard: guardId, dispatches: ids});
+    if (ids.length > 0) {
+      LedgerModel.of().recordEvent(root, "task_released_by_guard", {guard: guardId, dispatches: ids, by: why});
+    }
     return ids;
   }
 
-  // 派单是否仍有存活进程。
-  workerAlive(root: string, dispatchId: string): boolean {
+  // 派单上状态为 running/starting 的进程记录；一个派单通常只有一条。
+  private liveWorkers(root: string, dispatchId: string) {
     const id = String(dispatchId ?? "");
-    if (!id) return false;
+    if (!id) return [];
     return WorkersModel.of()
       .listWorkers(root)
-      .some(
+      .filter(
         (w) =>
           String(w.dispatch ?? "") === id &&
           (w.status === WORKER_STATUS.running || w.status === WORKER_STATUS.starting),

@@ -110,6 +110,9 @@ export class WorkersPhase {
     {
       const {AskIntakeService} = await import("../AskIntakeService");
       AskIntakeService.of().intake(rt.root, rt.detail);
+      // 已转用户的问题必须挂起派单：用于补偿工作进程内 ask 超时自行升级与监工重启遗留，确保提问窗口出现后不再继续执行。
+      const {AskHoldService} = await import("../AskHoldService");
+      AskHoldService.of().reconcileUserHolds(rt.root);
     }
 
     /*

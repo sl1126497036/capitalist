@@ -102,7 +102,6 @@ export class GuardGateGateway {
       tool: string;
       command: string;
       paths: string[];
-      directUser?: boolean;
     },
   ): { id: string; paths: string[] } {
     const fp = GuardLedgerModel.of().fingerprintOf(args.kind, args.action, args.paths);
@@ -120,7 +119,6 @@ export class GuardGateGateway {
       paths: args.paths,
       worker: process.env.CAPITALIST_WORKER_ID ?? "",
       dispatch: process.env.CAPITALIST_DISPATCH_ID ?? "",
-      ...(args.directUser ? {directUser: true} : {}),
     });
     this.note(base.root, base.event, {request: id, kind: args.kind, paths: args.paths.join(" ")}, "guard_request");
     return {id, paths: args.paths};
@@ -136,7 +134,7 @@ export class GuardGateGateway {
     return [
       `【待监工裁决】${head}`,
       `已登记申请 ${id}，目标：${paths.join("、")}`,
-      `补充理由：capitalist justify "${sample}" "<为什么必须做该操作>"`,
+      `补充理由：capitalist justify "${sample}" "<为什么必须做该操作>" --id ${id}`,
       "多处访问合并成一次申请：多个路径用逗号分隔，写入同一条命令。",
       "批准只对本次动作有效，按原命令重试一次即可；未批准的命令不要反复重试。",
       "理由只写用途与影响，不要将凭据内容粘贴进来。",
@@ -203,8 +201,8 @@ export class GuardGateGateway {
    * 大范围搜索的申请出口。
    *
    * 搜索动作固定按只读绑定指纹：命令中的 `2>/dev/null` 等重定向可能被动作识别误判为写入，
-   * 若沿用识别结果，同一搜索命令的批准会因动作不同而无法复用。宿主内置 Glob/Grep 命中时
-   * 入队即带 `direct_user`，由监工跳过模型裁决直接升级到看板；shell 搜索沿用常规的理由补充与监工裁决流程。
+   * 若沿用识别结果，同一搜索命令的批准会因动作不同而无法复用。宿主内置 Glob/Grep 与 shell 搜索
+   * 统一入队后交由监工模型裁决，不再直接转交用户。
    */
   searchGate(base: GuardBase, hit: SearchScopeHit): HookDecision {
     const {hook, event} = base;
@@ -260,7 +258,6 @@ export class GuardGateGateway {
       tool: hit.tool || event.tool,
       command: cmd,
       paths,
-      directUser: hit.hostTool,
     });
     return hook.deny(this.searchReceipt(req.id, req.paths, hit), event.point, event.sessionId);
   }
@@ -275,7 +272,7 @@ export class GuardGateGateway {
     return base.hook.deny(this.searchWaitingReceipt(active, hit), base.event.point, base.event.sessionId);
   }
 
-  // 搜索申请的首次回执：区分宿主工具直裁与 shell 申请，并给出不依赖批准的替代写法。
+  // 搜索申请的首次回执：宿主工具与 shell 统一交由监工裁决，并给出无需批准的替代写法。
   private searchReceipt(id: string, paths: string[], hit: SearchScopeHit): string {
     const target = paths.join("、");
     const scopeNote = hit.unresolved
@@ -283,42 +280,34 @@ export class GuardGateGateway {
       : hit.kind === "index"
         ? "该工具检索全盘文件索引，本身没有目录范围。"
         : `搜索起点：${target}。`;
-    if (hit.hostTool) {
-      return [
-        "【搜索范围受限】宿主内置工具从文件系统根、盘符根、用户主目录或无法静态确认的变量起点发起检索，本次调用不执行。",
-        `工具：${hit.tool}；${scopeNote}`,
-        `已直接发起用户裁决，申请 ${id}，请等待用户在看板授权。`,
-        "请将 path 参数限定在任务根目录或其子目录后重试；未获批准前不要重复发起同一调用。",
-      ].join("\n");
-    }
+    const head = hit.hostTool
+      ? "【搜索范围受限】宿主内置工具从文件系统根、盘符根、用户主目录或无法静态确认的变量起点发起检索，本次调用不执行。"
+      : "【搜索范围受限】该命令从文件系统根、盘符根、用户主目录或无法静态确认的变量起点递归搜索，会遍历整盘或整个主目录，可能长时间阻塞工作进程，本次不予执行。";
     const advice =
       hit.kind === "index"
         ? "先改用任务根内的 find、rg 等定向搜索；确需使用全盘索引时再补充理由申请。"
-        : "先改用任务根内的定向写法：起点使用 .、./子目录或任务根的绝对路径；定位可执行文件或全局安装位置时，优先使用 where.exe <命令>、npm root -g 等定向查询，不要从根目录递归。";
+        : hit.hostTool
+          ? "请将 path 参数限定在任务根目录或其子目录后重试。"
+          : "先改用任务根内的定向写法：起点使用 .、./子目录或任务根的绝对路径；定位可执行文件或全局安装位置时，优先使用 where.exe <命令>、npm root -g 等定向查询，不要从根目录递归。";
     return [
-      "【搜索范围受限】该命令从文件系统根、盘符根、用户主目录或无法静态确认的变量起点递归搜索，会遍历整盘或整个主目录，可能长时间阻塞工作进程，本次不予执行。",
+      head,
       `工具：${hit.tool}；${scopeNote}`,
-      `已登记申请 ${id}。${advice}`,
-      `确需搜索该范围时补充理由：capitalist justify "${paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${id}，由监工裁决；批准只对本次有效，未批准前不要重复执行。`,
+      `已登记申请 ${id}，等待监工裁决。${advice}`,
+      `也可补充理由说明用途：capitalist justify "${paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${id}。`,
     ].join("\n");
   }
 
   // 同指纹申请仍在 open 状态时的回执：避免重复入队，并提示下一步动作。
   private searchWaitingReceipt(rec: GuardRequest, hit: SearchScopeHit): string {
-    const direct = rec.directUser || hit.hostTool;
     const lines = [
       `【搜索申请待裁决】申请 ${rec.id} 已登记，目标：${rec.paths.join("、")}，本次调用仍不执行。`,
+      rec.reason.trim()
+        ? "理由已提交，等待监工裁决；裁决前不要重复执行同一命令。"
+        : `可补充理由说明用途：capitalist justify "${rec.paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${rec.id}。`,
+      hit.hostTool
+        ? "也可将 path 参数限定在任务根目录或其子目录后重试。"
+        : "也可改用任务根目录内的定向搜索后重新发起。",
     ];
-    if (direct) {
-      lines.push("该申请将直接转用户裁决，请等待看板授权，不要重复发起同一调用。");
-    } else if (!rec.reason.trim()) {
-      lines.push(
-        `尚未补充理由：capitalist justify "${rec.paths[0] ?? "<起点>"}" "<为什么必须搜索该范围>" --id ${rec.id}。`,
-      );
-    } else {
-      lines.push("理由已提交，等待监工裁决；裁决前不要重复执行同一命令。");
-    }
-    lines.push("也可改为任务根目录内的定向搜索，再重新发起。");
     return lines.join("\n");
   }
 

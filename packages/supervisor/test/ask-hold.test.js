@@ -15,6 +15,7 @@ const {AskHoldService} = require("../dist/service/loop/AskHoldService.js");
 const {AnswerService} = require("../dist/service/loop/AnswerService.js");
 const {SlotPlanningService} = require("../dist/service/loop/phases/scheduling/SlotPlanningService.js");
 const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
+const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {JsonFileUtils} = require("../dist/kernel/util/JsonFileUtils.js");
 
 const DIRS = [
@@ -200,4 +201,60 @@ test("按任务暂停保留名额，答复后仅解除本次提问添加的标�
   const after = rowsOf(root);
   assert.equal(after.find((d) => d.id === "72-1").paused_at, undefined, "答复后应恢复");
   assert.ok(after.find((d) => d.id === "73-1").paused_at, "用户手动暂停不应被答复解除");
+});
+
+test("问题转用户后立即活动挂起：先停止存活进程，每轮补偿幂等，监工在线问题不挂起，答复静默唤醒", () => {
+  const root = sandbox();
+  // 运行中的派单与 running 进程记录；pid 0 是安全占位值，killTree 对 <=0 直接返回，不会误杀测试进程。
+  seedDispatch(root, "81-1", {status: "claimed", worker: "81-P1"});
+  WorkersModel.of().registerWorker(root, {
+    id: "81-P1",
+    host: "custom",
+    pid: 0,
+    session: "81-P1",
+    dispatch: "81-1",
+    stage: "S1",
+    shard: "s1",
+    started_at: new Date().toISOString(),
+    heartbeat_at: new Date().toISOString(),
+    heartbeat_ts: Date.now() / 1000,
+    status: "running",
+    mode: "background",
+    log: join(root, ".capitalist", "workers", "81-P1", "output.log"),
+  });
+  const userQid = seedAsk(root, "81-1", {to: "user"});
+
+  // 监工在线受理的问题不进入人工挂起：即使派单处于 claimed 状态，补偿也不得改动该派单。
+  seedDispatch(root, "82-1", {status: "claimed", worker: "82-P1"});
+  seedAsk(root, "82-1", {to: "supervisor"});
+
+  assert.equal(AskHoldService.of().reconcileUserHolds(root), 1, "只挂起转用户的问题派单");
+  const held = rowsOf(root).find((d) => d.id === "81-1");
+  assert.equal(held.status, "open", "claimed 先退回 open，避免退出回收误判进程丢失");
+  assert.equal(held.paused_reason, `asked:${userQid}`);
+  assert.equal(held.paused_scope, "ask");
+  assert.equal(held.slot_held, true, "活动挂起保留并发名额");
+  assert.equal(
+    WorkersModel.of().loadWorker(root, "81-P1").status,
+    "exited",
+    "活动挂起先停止进程并将进程记录收尾为退出",
+  );
+  assert.equal(rowsOf(root).find((d) => d.id === "82-1").paused_reason, undefined, "监工在线问题不活动挂起");
+
+  // 幂等：派单已暂停后重复补偿不重复写入挂起事件。
+  assert.equal(AskHoldService.of().reconcileUserHolds(root), 0);
+  const heldEvents = JsonFileUtils.of()
+    .readJsonl(join(root, ".capitalist", "ledger", "events.jsonl"))
+    .filter((e) => e.event === "tasks_held_by_ask");
+  assert.equal(heldEvents.length, 1, "同一派单只写入一条挂起事件");
+  assert.equal(heldEvents[0].stopped, true, "活动挂起事件标记 stopped，区别于退出回收的 hibernated");
+
+  // 用户答复后静默唤醒本派单：仅清除暂停标记且不写入 dispatch_wake，看板不出现调度卡片。
+  InboxModel.of().answerAsk(root, userQid, "继续", {by: "user"});
+  InboxModel.of().markAnswerOutcome(root, userQid, "instruct", "继续");
+  const releasedIds = AskHoldService.of().release(root, userQid, "答复", {silentOwnWake: true});
+  assert.deepEqual(releasedIds, ["81-1"]);
+  assert.equal(rowsOf(root).find((d) => d.id === "81-1").paused_reason, undefined);
+  const eventsAfter = JsonFileUtils.of().readJsonl(join(root, ".capitalist", "ledger", "events.jsonl"));
+  assert.ok(!eventsAfter.some((e) => e.event === "dispatch_wake"), "本派单静默唤醒不写入 dispatch_wake");
 });

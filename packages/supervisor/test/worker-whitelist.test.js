@@ -16,14 +16,16 @@ const PKG = resolve(__dirname, "..");
 const {WORKER_COMMANDS} = require("../dist/model/rules/PermissionRules.js");
 const {PermissionRules} = require("../dist/model/rules/PermissionRules.js");
 test("W1：白名单常量完整", () => {
-  assert.equal(WORKER_COMMANDS.length, 14, "集合逐字照搬，14 项");
+  assert.equal(WORKER_COMMANDS.length, 15, "集合逐字照搬，15 项");
   assert.equal(WORKER_COMMANDS[0], "report");
   assert.equal(WORKER_COMMANDS[WORKER_COMMANDS.length - 1], "history");
+  assert.ok(WORKER_COMMANDS.includes("justify"), "补理由命令必须在白名单内");
 });
 
 test("W2：判定正确，首尾空格经 trim 归一", () => {
   assert.equal(PermissionRules.of().workerMayRun("report"), true);
   assert.equal(PermissionRules.of().workerMayRun("local-check"), true);
+  assert.equal(PermissionRules.of().workerMayRun("justify"), true, "补理由通道对工作进程开放，但该命令没有裁决权");
   assert.equal(PermissionRules.of().workerMayRun(" report"), true, "首尾空格应归一");
   assert.equal(PermissionRules.of().workerMayRun("cancel"), false);
   assert.equal(PermissionRules.of().workerMayRun("close"), false, "旧名同样拒绝");
@@ -40,6 +42,10 @@ test("W3：进程边界不变：工作进程执行监工命令仍以退出码 3 
   assert.ok(
     String(blocked.stdout).includes("该命令仅限监工执行"),
     `拒绝文案保持不变：${blocked.stdout}`,
+  );
+  assert.ok(
+    String(blocked.stdout).includes("justify"),
+    `拒绝文案应从白名单动态列举可用命令：${blocked.stdout}`,
   );
 
   const noWorker = {...process.env, CAPITALIST_LANG: "zh"};

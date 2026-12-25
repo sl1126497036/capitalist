@@ -54,8 +54,11 @@ export class GuardDecisionService {
         ? `【用户已批准】${rec.paths.join("、")}\n按原命令重新执行一次。`
         : [
           `【用户已拒绝】${rec.paths.join("、")}`,
+          why ? `理由：${why}` : "",
           alternative ? `替代方案：${alternative}` : "无替代方案时，暂停操作并等待用户进一步说明。",
-        ].join("\n"),
+        ]
+          .filter(Boolean)
+          .join("\n"),
     );
     GuardHoldService.of().release(root, id, verdict === GUARD_VERDICT.allow ? "用户批准" : "用户拒绝");
 

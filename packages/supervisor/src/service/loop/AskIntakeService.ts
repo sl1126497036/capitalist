@@ -7,6 +7,7 @@
 
 import {BrainService} from "../judge/BrainService";
 import {AnswerService} from "./AnswerService";
+import {AskHoldService} from "./AskHoldService";
 import {InboxModel, type InboxRecord} from "../../model/dispatch/InboxModel";
 import {DispatchReadsModel, type Dispatch} from "../../model/record/DispatchReadsModel";
 import {LedgerModel} from "../../model/record/LedgerModel";
@@ -129,6 +130,8 @@ export class AskIntakeService {
     interrupted = false,
   ): void {
     if (!InboxModel.of().escalateAsk(root, ask.id, why)) return;
+    // 转用户即挂起：立即停止本派单的存活进程，不再等待工作进程结束回合；退出回收仅作竞态兜底。
+    AskHoldService.of().holdForUserEscalation(root, ask);
     LedgerModel.of().recordEvent(root, "ask_triaged", {
       ask: ask.id,
       dispatch: String(ask.dispatch ?? ""),

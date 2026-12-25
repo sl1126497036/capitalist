@@ -48,7 +48,8 @@ export const DEFAULT_MODE: Mode = "default";
 /**
  * 工作进程可执行的命令。
  *
- * 只有上报与查看：不授予关闭、派单、唤醒、改模型这类改变调度的能力。
+ * 只包含上报、查看与守卫补理由：`justify` 仅用于为已登记的守卫申请追加理由，没有批准权，
+ * 也不授予关闭、派单、唤醒、切换模型等改变调度的能力。
  * 数组是唯一来源，判定由 {@link workerMayRun} 负责；拒绝文案仍由 API 层生成，不属于本模块。
  */
 export const WORKER_COMMANDS: readonly string[] = [
@@ -65,6 +66,8 @@ export const WORKER_COMMANDS: readonly string[] = [
   "brief",
   "gate",
   "local-check",
+  // 仅用于为守卫申请补充理由，裁决仍在监工或用户；与预检命令归入同一组。
+  "justify",
   // 只读：工作进程可查看本 lane 的历史摘要；--rebuild 由命令内拒绝。
   "history",
 ];
@@ -168,5 +171,10 @@ export class PermissionRules {
   // 该命令是否允许工作进程执行。空串与未知命令返回 false。
   workerMayRun(cmd: string): boolean {
     return WORKER_SET.has(String(cmd ?? "").trim());
+  }
+
+  // 白名单的只读清单，供拒绝文案直接列举，避免文案另维护一份会漂移的命令列表。
+  workerCommands(): readonly string[] {
+    return WORKER_COMMANDS;
   }
 }

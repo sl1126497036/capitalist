@@ -115,8 +115,6 @@ export interface GuardRequest {
   script: ScriptPayload | null;
   // 批复作用域；尚未裁决时为空串。
   scope: GuardScope | "";
-  // 直接转用户裁决：宿主内置 Glob/Grep 触发的搜索申请置真，监工跳过模型判定直接升级到看板。
-  directUser: boolean;
 }
 
 
@@ -134,7 +132,6 @@ type Row =
   worker: string;
   dispatch: string;
   script?: ScriptPayload;
-  direct_user?: boolean;
 }
   | { type: "reason"; id: string; at_ts: number; reason: string; paths?: string[] }
   | {
@@ -228,7 +225,6 @@ export class GuardRequestsModel {
       decidedTs: 0,
       script: this.payloadOf(raw.script),
       scope: "",
-      directUser: raw.direct_user === true,
     };
   }
 
@@ -271,16 +267,14 @@ export class GuardRequestsModel {
     return GuardRequestsModel.of().readGuardRequests(root).filter((r) => r.status === GUARD_STATUS.open);
   }
 
-  // 已提交理由、可以裁决的申请。脚本审核的载荷在入队时已生成，无需工作进程补理由。
+  /*
+   * 可以裁决的申请：脚本审核载荷已生成、大范围搜索依据路径与派单目标即可判定，两者都无需工作进程补充理由；
+   * 越界与删除需要工作进程说明用途，因此仍要求理由非空。
+   */
   reasonedGuardRequests(root: string): GuardRequest[] {
     return GuardRequestsModel.of().openGuardRequests(root).filter(
-      (r) => r.kind === GUARD_KIND.script || r.reason.trim() !== "",
+      (r) => r.kind === GUARD_KIND.script || r.kind === GUARD_KIND.search || r.reason.trim() !== "",
     );
-  }
-
-  // 直接转用户裁决的申请（宿主内置工具触发的搜索）：无需工作进程补理由，监工跳过模型判定直接升级。
-  directUserGuardRequests(root: string): GuardRequest[] {
-    return GuardRequestsModel.of().openGuardRequests(root).filter((r) => r.directUser);
   }
 
   // 同指纹且仍在流程中的申请（待裁决或已升级用户），用于阻止裁决前重复入队。

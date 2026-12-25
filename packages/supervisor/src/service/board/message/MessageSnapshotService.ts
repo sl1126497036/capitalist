@@ -733,6 +733,8 @@ export class MessageSnapshotService {
     const customPolicy = CustomPolicyRules.of().hasCustomPolicy(state?.policy);
     return this.feedTailOf(root, LIMITS.feedLimit)
       .filter((e) => FEED_EVENTS.has(String(e.event ?? e.kind ?? "")))
+      // 静默事件（沿用原会话的退出、唤醒与启动）不进入看板动态流，恢复过程对用户不可见。
+      .filter((e) => e.silent !== true)
       .filter((e) => !(ledgerOnly && String(e.event ?? e.kind ?? "") === "supervisor_done"))
       .slice(-LIMITS.feedLimit)
       .reverse()
@@ -829,6 +831,8 @@ export class MessageSnapshotService {
     const customPolicy = CustomPolicyRules.of().hasCustomPolicy(TaskStateModel.of().load(root)?.policy);
     return this.feedTailOf(root, n)
       .filter((e) => FEED_EVENTS.has(String(e.event ?? e.kind ?? "")))
+      // 与 feedOf 口径一致：静默的进程调度事件不出现在动态流中。
+      .filter((e) => e.silent !== true)
       .filter((e) => !(ledgerOnly && String(e.event ?? e.kind ?? "") === "supervisor_done"))
       .slice(-n)
       .reverse()

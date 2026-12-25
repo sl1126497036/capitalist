@@ -27,7 +27,6 @@
         <dt>{{ t("事由") }}</dt>
         <dd>
           <span v-if="reason" class="gtext">{{ reason }}</span>
-          <span v-else-if="cur.directUser" class="gdim">{{ t("宿主内置搜索工具触发，无需工作进程补充理由") }}</span>
           <span v-else class="gdim">{{ t("工作进程未补充理由") }}</span>
         </dd>
       </div>
@@ -41,7 +40,7 @@
       </div>
     </dl>
 
-    <p class="gtip">{{ t("批准只对这一次操作有效；拒绝需写明理由，裁决会写回该申请。") }}</p>
+    <p class="gtip">{{ t("批准只对这一次操作有效；拒绝时写明理由，可帮助工作进程调整做法。") }}</p>
 
     <div v-if="denyId" class="gdeny">
       <label class="glabel" for="guardDenyWhy">{{ t("拒绝理由") }}</label>
@@ -51,12 +50,12 @@
         class="gtextarea"
         rows="3"
         maxlength="400"
-        :placeholder="t('写明拒绝的理由，工作进程会据此调整做法')"
+        :placeholder="t('拒绝理由（选填），帮助工作进程调整做法')"
         :disabled="busy"
       ></textarea>
       <div class="gacts">
         <button class="gbtn" type="button" :disabled="busy" @click="cancelDeny">{{ t("取消") }}</button>
-        <button class="gbtn no" type="button" :disabled="busy || !denyWhy.trim()" @click="decide('deny')">
+        <button class="gbtn no" type="button" :disabled="busy" @click="decide('deny')">
           {{ busy ? t("提交中…") : t("确认拒绝") }}
         </button>
       </div>

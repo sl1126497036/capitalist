@@ -189,7 +189,7 @@ test("Windows 形态：盘符根、where /r 与 cmd dir /s", {skip: !isWindows},
   assert.strictEqual(sub.kind, "outside");
 });
 
-// ---- 记录：search 种类、direct_user 折叠与进行中复用 ----
+// ---- 记录：search 种类折叠与进行中复用 ----
 
 function tmpRoot() {
   const dir = mkdtempSync(join(tmpdir(), "capitalist-search-"));
@@ -202,7 +202,7 @@ function tmpRoot() {
   return dir;
 }
 
-function appendSearch(root, {directUser = false, paths = ["/"], action = "read"} = {}) {
+function appendSearch(root, {paths = ["/"], action = "read"} = {}) {
   const id = GuardLedgerModel.of().newGuardId("5-1");
   GuardLedgerModel.of().appendRequest(root, {
     id,
@@ -215,21 +215,20 @@ function appendSearch(root, {directUser = false, paths = ["/"], action = "read"}
     paths,
     worker: "5-P1",
     dispatch: "5-1",
-    ...(directUser ? {directUser: true} : {}),
   });
   return id;
 }
 
-test("search 申请与 direct_user 标记正确折叠", () => {
+test("search 申请正确折叠，无需补理由即进入裁决集合", () => {
   const root = tmpRoot();
   try {
-    const id = appendSearch(root, {directUser: true});
+    const id = appendSearch(root, {paths: ["/"]});
     const rec = GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === id);
     assert.ok(rec);
     assert.strictEqual(rec.kind, GUARD_KIND.search);
-    assert.strictEqual(rec.directUser, true);
     assert.strictEqual(rec.action, "read");
-    assert.deepStrictEqual(GuardRequestsModel.of().directUserGuardRequests(root).map((r) => r.id), [id]);
+    // 大范围搜索的判定信息在入队时已齐备，无需工作进程补理由即进入可裁决集合。
+    assert.deepStrictEqual(GuardRequestsModel.of().reasonedGuardRequests(root).map((r) => r.id), [id]);
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
@@ -307,16 +306,16 @@ test("searchGate：未批准时拒绝并入队，回执含申请编号与替代�
   }
 });
 
-test("searchGate：宿主工具命中带 direct_user，回执提示等待看板裁决", () => {
+test("searchGate：宿主工具命中统一入队交由监工裁决，回执提示等待监工", () => {
   const root = tmpRoot();
   try {
     const hook = fakeHook();
     const hit = fileTool("Glob", {pattern: "/**/*.ts"}, {root});
     const decision = GuardGateGateway.of().searchGate(baseOf(root, hook, false, {tool: "Glob"}), hit);
     assert.strictEqual(decision.code, 2);
-    assert.match(decision.stdout, /用户裁决/);
+    assert.match(decision.stdout, /等待监工裁决/);
     const rec = GuardRequestsModel.of().openGuardRequests(root)[0];
-    assert.strictEqual(rec.directUser, true);
+    assert.strictEqual(rec.kind, GUARD_KIND.search);
   } finally {
     rmSync(root, {recursive: true, force: true});
   }

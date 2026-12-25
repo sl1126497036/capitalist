@@ -64,7 +64,11 @@ function seedWorker(root, id, dispatch) {
   WorkersModel.of().registerWorker(root, {
     id,
     host: "custom",
-    pid: process.pid,
+    /*
+     * 0 是不会被发信号的占位 pid：killTree 对 <=0 直接返回 gone，而 worker 状态仍按 running 驱动挂起逻辑。
+     * 不得使用 process.pid：活动挂起将实际触发 killTree，可能误杀测试进程组。
+     */
+    pid: 0,
     session: id,
     dispatch,
     stage: "S0",
@@ -136,29 +140,32 @@ test("权限升级只写权限记录，不登记提问，也不影响同任务�
   }
 });
 
-test("工作进程存活时升级不打断进程；退出后才由权限通道挂起，用户裁决后唤醒并恢复原会话", () => {
+test("工作进程存活时升级立即停止并挂起；延迟到达的退出回调不重复回收，用户裁决后静默唤醒", () => {
   const root = sandbox();
   try {
     seedDispatch(root, "3-1", {status: "claimed", worker: "3-P1"});
     seedWorker(root, "3-P1", "3-1");
     const gid = addGuard(root, "3-1", "3-P1");
+    const before = rowOf(root, "3-1");
     const rec = GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === gid);
 
     GuardJudgeService.of().escalate(root, rec, "无法判定");
-    assert.equal(rowOf(root, "3-1").paused_reason, undefined, "进程仍在运行时不得直接挂起");
-    assert.equal(GuardHoldService.of().escalatedForDispatch(root, "3-1").id, gid);
 
-    // 工作进程结束本轮：按等待裁决处理，写 suspended 并挂起派单。
-    WorkerLaunchService.of().onWorkerExit(root, rowOf(root, "3-1"), "3-P1", 0);
-    assert.equal(WorkersModel.of().loadWorker(root, "3-P1").status, "suspended");
+    // 转用户即挂起：存活进程先被停止并收尾，派单立即退回 open、保留名额，不再等待退出回调。
     const held = rowOf(root, "3-1");
     assert.equal(held.status, "open");
     assert.equal(held.paused_reason, `guard:${gid}`);
     assert.equal(held.paused_scope, "guard");
     assert.equal(held.slot_held, true);
     assert.match(String(held.note ?? ""), /该权限申请等待用户裁决/);
+    assert.equal(WorkersModel.of().loadWorker(root, "3-P1").status, "exited", "活动挂起先将进程记录收尾为退出");
+    assert.equal(GuardHoldService.of().escalatedForDispatch(root, "3-1").id, gid);
 
-    // 用户批准：解除挂起、写回放行指令，全程不产生提问记录。
+    // 进程退出事件延迟到达：派单已不是 claimed，退出回收必须提前返回，不写入 dispatch_reaped、不覆盖挂起。
+    WorkerLaunchService.of().onWorkerExit(root, before, "3-P1", 0);
+    assert.equal(rowOf(root, "3-1").paused_reason, `guard:${gid}`, "退出回调不得解除权限挂起");
+
+    // 用户批准：解除挂起、写入回放行指令，全程不产生提问记录，也不写入 dispatch_wake 调度事件。
     GuardDecisionService.of().decideAsUser(root, {id: gid, verdict: "allow"});
     const released = rowOf(root, "3-1");
     assert.equal(released.paused_reason, undefined);
@@ -172,6 +179,10 @@ test("工作进程存活时升级不打断进程；退出后才由权限通道�
     assert.match(directives[0].text, /【用户已批准】/);
     assert.equal(asksOf(root).length, 0, "裁决不得写入提问答复");
 
+    const events = JsonFileUtils.of().readJsonl(join(root, ".capitalist", "ledger", "events.jsonl"));
+    assert.ok(!events.some((e) => e.event === "dispatch_reaped"), "活动挂起后不得按异常退出回收派单");
+    assert.ok(!events.some((e) => e.event === "dispatch_wake"), "权限裁决静默唤醒不写入 dispatch_wake");
+
     assert.throws(
       () => GuardDecisionService.of().decideAsUser(root, {id: gid, verdict: "allow"}),
       /不在等待用户裁决状态/,
@@ -183,16 +194,17 @@ test("工作进程存活时升级不打断进程；退出后才由权限通道�
   }
 });
 
-test("工作进程存活时用户裁决只写一条指令、不挂起派单", () => {
+test("存活进程升级即挂起，用户裁决后只写入一条放行指令并解除挂起", () => {
   const root = sandbox();
   try {
     seedDispatch(root, "3-1", {status: "claimed", worker: "3-P1"});
     seedWorker(root, "3-P1", "3-1");
     const gid = addGuard(root, "3-1", "3-P1");
     GuardJudgeService.of().escalate(root, GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === gid), "无法判定");
+    assert.equal(rowOf(root, "3-1").paused_reason, `guard:${gid}`, "升级后先挂起等待用户裁决");
 
     GuardDecisionService.of().decideAsUser(root, {id: gid, verdict: "allow"});
-    assert.equal(rowOf(root, "3-1").paused_reason, undefined);
+    assert.equal(rowOf(root, "3-1").paused_reason, undefined, "裁决后解除挂起");
     const directives = DirectivesModel.of().listDirectives(root);
     assert.equal(directives.length, 1);
     assert.match(directives[0].text, /按原命令重新执行一次/);
@@ -222,6 +234,46 @@ test("工作进程向监工提问再转用户仍是单条提问单通道，不�
     assert.equal(asks.filter((r) => r.id === qid).length, 1, "转用户只改同一条记录的去向");
     assert.equal(asks.find((r) => r.id === qid).to, "user");
     assert.equal(GuardRequestsModel.of().readGuardRequests(root).length, 0, "提问通道不写权限记录");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("用户拒绝时理由随指令下发工作进程", () => {
+  const root = sandbox();
+  try {
+    seedDispatch(root, "3-1", {status: "claimed", worker: "3-P1"});
+    seedWorker(root, "3-P1", "3-1");
+    const gid = addGuard(root, "3-1", "3-P1");
+    GuardJudgeService.of().escalate(root, GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === gid), "无法判定");
+
+    GuardDecisionService.of().decideAsUser(root, {id: gid, verdict: "deny", why: "禁止目录根外的大范围搜索"});
+    const directives = DirectivesModel.of().listDirectives(root);
+    assert.equal(directives.length, 1, "拒绝只投递一条指令");
+    assert.match(directives[0].text, /【用户已拒绝】/);
+    assert.match(directives[0].text, /理由：禁止目录根外的大范围搜索/, "用户填写的理由必须随指令下发工作进程");
+
+    const rec = GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === gid);
+    assert.equal(rec.why, "禁止目录根外的大范围搜索", "拒绝理由同时写回申请记录");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("拒绝理由可空：不带理由也能拒绝，指令只提示暂停等待说明", () => {
+  const root = sandbox();
+  try {
+    seedDispatch(root, "3-1", {status: "claimed", worker: "3-P1"});
+    seedWorker(root, "3-P1", "3-1");
+    const gid = addGuard(root, "3-1", "3-P1");
+    GuardJudgeService.of().escalate(root, GuardRequestsModel.of().readGuardRequests(root).find((r) => r.id === gid), "无法判定");
+
+    GuardDecisionService.of().decideAsUser(root, {id: gid, verdict: "deny"});
+    const directives = DirectivesModel.of().listDirectives(root);
+    assert.equal(directives.length, 1);
+    assert.match(directives[0].text, /【用户已拒绝】/);
+    assert.ok(!/理由：/.test(directives[0].text), "无理由时不输出空理由行");
+    assert.match(directives[0].text, /暂停操作并等待用户进一步说明/);
   } finally {
     rmSync(root, {recursive: true, force: true});
   }

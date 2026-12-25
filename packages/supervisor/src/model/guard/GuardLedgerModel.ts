@@ -28,7 +28,6 @@ type Row =
   worker: string;
   dispatch: string;
   script?: ScriptPayload;
-  direct_user?: boolean;
 }
   | { type: "reason"; id: string; at_ts: number; reason: string; paths?: string[] }
   | {
@@ -81,13 +80,13 @@ export class GuardLedgerModel {
     return `${kind}|${action}|${norm.join("|")}`;
   }
 
-  // 追加一条申请。脚本审核带载荷，宿主工具直转用户的搜索申请带 direct_user 标记。
+  // 追加一条申请。脚本审核带载荷。
   appendRequest(
     root: string,
     req: Pick<
       GuardRequest,
       "id" | "at" | "atTs" | "kind" | "action" | "tool" | "command" | "paths" | "worker" | "dispatch"
-    > & { script?: ScriptPayload; directUser?: boolean },
+    > & { script?: ScriptPayload },
   ): void {
     JsonFileUtils.of().appendJsonl(GuardRequestsModel.of().guardLedgerPath(root), {
       type: "request",
@@ -102,7 +101,6 @@ export class GuardLedgerModel {
       worker: req.worker,
       dispatch: req.dispatch,
       ...(req.script ? {script: req.script} : {}),
-      ...(req.directUser ? {direct_user: true} : {}),
     });
   }
 

@@ -39,12 +39,14 @@ export class CliMain {
    * 名单与判定在 `PermissionRules`（守卫模块的写入口），本文件只决定提示文案与退出码。
    */
   private supervisorOnlyNotice(cmd: string): number {
+    // 直接从白名单列举，避免提示文案另维护一份会与 WORKER_COMMANDS 漂移的命令清单。
+    const allowed = PermissionRules.of().workerCommands().join(" / ");
     OutputUtils.write(
       Lang.of().t(`Supervisor-only command; workers cannot run it: ${cmd}\n` +
-        `Workers may only report and inspect: report / ask / notify / block / say / record / status / tasks.\n` +
+        `Workers may report, inspect and add guard reasons with: ${allowed}.\n` +
         `To change scheduling (cancel, pause, dispatch), file it with capitalist notify for the supervisor to judge.\n`,
-        `命令仅限监工执行，工作进程不可调用：${cmd}\n` +
-        `工作进程仅可上报与查看：report / ask / notify / block / say / record / status / tasks。\n` +
+        `该命令仅限监工执行，工作进程不可调用：${cmd}\n` +
+        `工作进程可用命令（上报、查看与守卫补理由）：${allowed}。\n` +
         `如需改变调度（取消、暂停、派单），请使用 capitalist notify 说明诉求，由监工裁决。\n`),
     );
     return 3;

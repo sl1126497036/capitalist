@@ -930,13 +930,11 @@ const EN = {
     "The worker asks to run a script pending review",
   "工作进程请求执行一次删除操作":
     "The worker asks to perform a deletion",
-  "宿主内置搜索工具触发，无需工作进程补充理由":
-    "Triggered by the host's built-in search tool; no worker reason is required",
   "监工说明": "Supervisor note",
-  "批准只对这一次操作有效；拒绝需写明理由，裁决会写回该申请。":
-    "Approval covers this operation only; a denial needs a reason, and the verdict is written back to the request.",
-  "写明拒绝的理由，工作进程会据此调整做法":
-    "State why you deny it; the worker adjusts accordingly",
+  "批准只对这一次操作有效；拒绝时写明理由，可帮助工作进程调整做法。":
+    "Approval covers this operation only; giving a reason on denial helps the worker adjust.",
+  "拒绝理由（选填），帮助工作进程调整做法":
+    "Optionally state why you deny it; the worker uses it to adjust",
   "确认拒绝": "Confirm deny",
   "并行度需要正整数": "Concurrency must be a positive integer",
   "请填写并行度数字": "Enter a number for concurrency",

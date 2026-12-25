@@ -150,18 +150,6 @@ export class GuardJudgeService {
   }
 
   /**
-   * 宿主内置搜索工具的直裁通道：不调用监工模型，直接转用户裁决。
-   * 幂等由候选查询保证：裁决后状态变为 escalated，不再进入待裁决候选。
-   */
-  private escalateSearchDirect(root: string, rec: GuardRequest, out: (line: string) => void): boolean {
-    const why = "宿主内置搜索工具触发，按守卫配置直接转用户裁决";
-    const question = `是否允许工作进程发起大范围搜索，起点：${rec.paths.join("、")}`;
-    GuardJudgeService.of().escalate(root, rec, why, question);
-    out(`[监工] 搜索申请 ${rec.id} 直接转用户裁决：${rec.paths.join("、")}`);
-    return true;
-  }
-
-  /**
    * 裁决一条申请。
    *
    * @returns 是否写入了裁决。
@@ -173,11 +161,6 @@ export class GuardJudgeService {
   ): Promise<boolean> {
     // 脚本审核的载荷与判断规则不同，使用单独一条通道。
     if (rec.kind === GUARD_KIND.script) return GuardJudgeService.of().judgeScript(root, rec, out);
-
-    // 宿主内置 Glob/Grep 触发的搜索申请按既定规则不经过监工模型，直接升级用户裁决。
-    if (rec.kind === GUARD_KIND.search && rec.directUser) {
-      return GuardJudgeService.of().escalateSearchDirect(root, rec, out);
-    }
 
     const facts = GuardJudgeService.of().factsOf(root, rec).filter(Boolean);
     const lane = BrainLaneService.of().brainSessionOf(root, "guard");
@@ -377,8 +360,8 @@ export class GuardJudgeService {
 
   /**
    * 处理本轮可裁决的申请。
-   * 仅处理已补充理由的：无理由时无从判断用途，等待补充。脚本审核的载荷在入队时已生成，不受此限。
-   * 宿主直转用户的搜索申请无需理由与模型调用，排在候选最前，避免被分钟级模型裁决阻塞。
+   * 仅处理已补充理由的申请：无理由时无从判断用途，等待补充。脚本审核的载荷与大范围搜索的判定信息在入队时已齐备，
+   * 无需工作进程补充理由。
    * @returns 本轮裁决条数。
    */
   async judgeGuardRequests(args: {
@@ -386,12 +369,7 @@ export class GuardJudgeService {
     out: (line: string) => void;
     max?: number;
   }): Promise<number> {
-    const modelPending = GuardRequestsModel.of().reasonedGuardRequests(args.root);
-    const directPending = GuardRequestsModel.of().directUserGuardRequests(args.root);
-    const merged = [...directPending, ...modelPending].filter(
-      (rec, i, all) => all.findIndex((x) => x.id === rec.id) === i,
-    );
-    const pending = merged.slice(0, args.max ?? LIMITS.maxPerTick);
+    const pending = GuardRequestsModel.of().reasonedGuardRequests(args.root).slice(0, args.max ?? LIMITS.maxPerTick);
     let done = 0;
     for (const rec of pending) {
       try {

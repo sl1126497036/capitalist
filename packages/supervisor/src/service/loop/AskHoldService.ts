@@ -1,8 +1,9 @@
 /** 提问期间的挂起：暂停被提问的任务以等待答复，答复到达后恢复调度。
  *
  *  挂起有两层，代价不同：
- *  - 同一任务：运行中不写暂停标记，仅依靠调度判定“该任务存在未答问题”便不再创建新派单；
- *    工作进程结束回合后，再把原派单写成 ask 挂起并保留名额，答复后原地唤醒。
+ *  - 同一任务：问题转用户后立即活动挂起——仍有存活进程时先停止进程，再把 claimed 退回 open 并保留名额；
+ *    进程已自行退出时由退出回收调用 `hibernateAfterAskExit` 兜底。监工在线受理（to=supervisor）期间不挂起，
+ *    工作进程在 ask 命令内同步等待监工答复。
  *  - 其他任务：监工判定答复会影响其他任务时，使用 `pause-tasks` 显式暂停。这类暂停必须记录：
  *    暂停的派单须能被答复解除，因此将 `paused_reason` 设为 `asked:<问题 id>`，答复时按前缀逐条恢复。
  *
@@ -16,6 +17,7 @@ import {DISPATCH_STATUS, DispatchStatusModel} from "../../model/record/DispatchS
 import {LedgerModel} from "../../model/record/LedgerModel";
 import {TasksModel} from "../../model/record/TasksModel";
 import {DispatchWriteModel} from "../../model/dispatch/DispatchWriteModel";
+import {WORKER_STATUS, WorkersModel} from "../../model/record/WorkersModel";
 import {PauseService} from "./PauseService";
 
 
@@ -137,6 +139,54 @@ export class AskHoldService {
   }
 
   /**
+   * 问题转用户后立即挂起其所属派单：仍有存活进程时先停止，避免提问窗口出现后工作进程继续执行。
+   * 跳过已挂起、已终结或状态不可暂停的派单，使升级入口与每轮补偿重复调用时保持幂等。
+   */
+  holdForUserEscalation(root: string, ask: InboxRecord): boolean {
+    const id = String(ask.dispatch ?? "");
+    const qid = String(ask.id ?? "");
+    if (!id || !qid) return false;
+    const d = DispatchReadsModel.of().readDispatches(root).find((x) => String(x.id) === id);
+    if (!d || DispatchStatusModel.of().isTerminal(String(d.status ?? ""))) return false;
+    if (DispatchReadsModel.of().dispatchPaused(d)) return false;
+    const status = String(d.status ?? "");
+    if (status !== DISPATCH_STATUS.claimed && status !== DISPATCH_STATUS.open) return false;
+    const live = AskHoldService.of().liveWorkers(root, id);
+    // 可见窗口进程由用户管理，监工不得结束；待其结束回合后由退出回收挂起，避免状态与窗口进程脱节。
+    if (live.some((w) => w.mode === "visible")) return false;
+    const alive = status === DISPATCH_STATUS.claimed && live.length > 0;
+    return AskHoldService.of().holdWaitingDispatch(root, id, qid, {stopWorkers: alive, active: alive});
+  }
+
+  /**
+   * 每轮补偿：对所有已转用户但派单尚未挂起的 open 问题统一执行活动挂起。
+   * 覆盖工作进程内 ask 等待超时自行升级、监工重启后遗留的 `to=user` 问题；事件入口即时挂起遗漏时亦由此兜底。
+   */
+  reconcileUserHolds(root: string): number {
+    const asks = InboxModel.of()
+      .openInboxAsks(root)
+      .filter((q) => AskHoldService.of().isUserRoutedAsk(q));
+    let marked = 0;
+    for (const ask of asks) {
+      if (AskHoldService.of().holdForUserEscalation(root, ask)) marked += 1;
+    }
+    return marked;
+  }
+
+  // 派单上状态为 running/starting 的进程记录；与 GuardHoldService 使用同一判定口径。
+  private liveWorkers(root: string, dispatchId: string) {
+    const id = String(dispatchId ?? "");
+    if (!id) return [];
+    return WorkersModel.of()
+      .listWorkers(root)
+      .filter(
+        (w) =>
+          String(w.dispatch ?? "") === id &&
+          (w.status === WORKER_STATUS.running || w.status === WORKER_STATUS.starting),
+      );
+  }
+
+  /**
    * 工作进程按 ask 结束回合后，把原派单就地挂到问题上：状态退回排队但保留并发名额，
    * 不记失败、不换派单号。答复到达后由同一派单、同一会话拉起。
    */
@@ -152,10 +202,18 @@ export class AskHoldService {
   }
 
   /**
-   * 将已退出、等待用户答复的派单写成 ask 挂起。允许 claimed 与 open：前者是进程刚退出，
+   * 将等待用户答复的派单写成 ask 挂起。允许 claimed 与 open：前者是进程仍存活或刚退出，
    * 后者可能已在答复判定期间解除过旧问题标记，随后结论转为继续追问。
+   *
+   * 活动挂起传 `active + stopWorkers`，先停止存活进程再退回 open；退出回收与“再问一句”时进程已不在，
+   * 使用缺省参数仅写暂停标记，事件保持 `hibernated` 形状。
    */
-  holdWaitingDispatch(root: string, dispatchId: string, askId: string): boolean {
+  holdWaitingDispatch(
+    root: string,
+    dispatchId: string,
+    askId: string,
+    opts: {stopWorkers?: boolean; active?: boolean} = {},
+  ): boolean {
     const id = String(dispatchId ?? "");
     const qid = String(askId ?? "");
     if (!id || !qid) return false;
@@ -163,13 +221,14 @@ export class AskHoldService {
     if (!d || DispatchReadsModel.of().dispatchPaused(d)) return false;
     const status = String(d.status ?? "");
     if (status !== DISPATCH_STATUS.claimed && status !== DISPATCH_STATUS.open) return false;
+    const active = opts.active === true;
 
     PauseService.of().pauseDispatches(root, [id], {
       by: "supervisor",
       reason: `${ASK_PAUSE_PREFIX}${qid}`,
       holdSlot: true,
       reserveSlot: true,
-      stopWorkers: false,
+      stopWorkers: opts.stopWorkers === true,
       scope: "ask",
       note: "等待用户答复；答复后沿用原会话继续",
     });
@@ -178,7 +237,7 @@ export class AskHoldService {
       ask: qid,
       tasks: taskNo > 0 ? [taskNo] : [],
       dispatches: [id],
-      hibernated: true,
+      ...(active ? {stopped: true} : {hibernated: true}),
     });
     return true;
   }
