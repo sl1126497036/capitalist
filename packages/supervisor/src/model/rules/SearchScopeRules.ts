@@ -347,7 +347,15 @@ export class SearchScopeRules {
   ): {root: string; kind: SearchScopeKind; unresolved: boolean} | null {
     const strongOnly = opts.strongOnly === true;
     const globPattern = opts.globPattern === true;
-    const token = String(raw ?? "").trim().replace(/^['"]+|['"]+$/g, "");
+    const rawToken = String(raw ?? "").trim().replace(/^['"]+|['"]+$/g, "");
+    /*
+     * Unix 命令族先还原反斜杠转义：`\-exec ... \;` 残留的 `\`、`\.` 等不是路径分隔符；
+     * 盘符与 UNC 形态保持原样，交由后续判定处理。
+     */
+    const token =
+      family === "unix" && !/^(?:[A-Za-z]:|\\\\)/.test(rawToken)
+        ? SearchScopeRules.of().unixUnescape(rawToken)
+        : rawToken;
     if (!token || token === "." || token === "./" || token === "-") return null;
 
     // 变量先于路径归一识别：`$HOME` 不能交给 resolve 当成普通相对目录。
@@ -380,6 +388,24 @@ export class SearchScopeRules {
     // 不能静默放行，避免点段变体绕过。
     if (!np) return {root: "/", kind: "fs_root", unresolved: false};
     return {root: token, kind: "outside", unresolved: false};
+  }
+
+  // 还原 Unix shell 的反斜杠转义：`\x` 取 `x`，行尾孤立的 `\` 丢弃。
+  private unixUnescape(token: string): string {
+    let out = "";
+    for (let i = 0; i < token.length; i += 1) {
+      const ch = token[i] as string;
+      if (ch !== "\\") {
+        out += ch;
+        continue;
+      }
+      const next = token[i + 1];
+      if (next !== undefined) {
+        out += next;
+        i += 1;
+      }
+    }
+    return out;
   }
 
   // 折叠起点中的 . 与 .. 段，得到词法上的有效段：/./、/a/.. 都回到根，避免点段变体绕过根识别。

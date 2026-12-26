@@ -189,7 +189,7 @@ export class GuardJudgeService {
       GuardJudgeService.of().notifyWorker(
         root,
         {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
-        `【权限已批准】${rec.paths.join("、")}\n按原命令重试。${why ? `\n理由：${why}` : ""}`,
+        `【权限已批准】\n${rec.paths.join("、")}\n按原命令重试。${why ? `\n理由：${why}` : ""}`,
       );
       out(`[监工] 权限申请 ${rec.id} 批准：${rec.paths.join("、")}`);
       return true;
@@ -202,7 +202,8 @@ export class GuardJudgeService {
         root,
         {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
         [
-          `【权限被拒】${rec.paths.join("、")}`,
+          "【权限被拒】",
+          rec.paths.join("、"),
           why ? `理由：${why}` : "",
           alternative ? `改用该做法：${alternative}` : "无可替代做法时，停止操作并等待用户裁决。",
         ]

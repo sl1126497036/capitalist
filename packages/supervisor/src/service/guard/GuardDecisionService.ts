@@ -51,9 +51,10 @@ export class GuardDecisionService {
       root,
       {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
       verdict === GUARD_VERDICT.allow
-        ? `【用户已批准】${rec.paths.join("、")}\n按原命令重新执行一次。`
+        ? `【用户已批准】\n${rec.paths.join("、")}\n按原命令重新执行一次。`
         : [
-          `【用户已拒绝】${rec.paths.join("、")}`,
+          "【用户已拒绝】",
+          rec.paths.join("、"),
           why ? `理由：${why}` : "",
           alternative ? `替代方案：${alternative}` : "无替代方案时，暂停操作并等待用户进一步说明。",
         ]

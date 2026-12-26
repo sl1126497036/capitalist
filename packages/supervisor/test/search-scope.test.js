@@ -148,6 +148,26 @@ test("任务根内的常见搜索写法一律放行", () => {
   assert.strictEqual(shell("npm test"), null);
 });
 
+test("Unix 反斜杠转义不误判为根搜索", () => {
+  const execCmd = "find framework-cache/src -name 'ICacheManager.java' -exec sh -c 'echo ---$1; head -30 \"$1\"' _ {} \\;";
+  assert.strictEqual(shell(execCmd), null, "转义分号残留的反斜杠不是搜索起点");
+  assert.strictEqual(shell("find src \\\n  -name x"), null, "行尾续行反斜杠不是搜索起点");
+  assert.strictEqual(shell("find \\. -name x"), null, "转义点号等价于当前目录");
+  assert.strictEqual(shell("find '\\' -name x"), null, "引号内的反斜杠视为普通文件名");
+});
+
+test("反斜杠转义还原后真实全盘搜索仍命中", () => {
+  const escapedRoot = shell("find \\/ -name x");
+  assert.ok(escapedRoot, "转义后的根路径仍命中");
+  assert.strictEqual(escapedRoot.kind, "fs_root");
+  assert.ok(escapedRoot.roots.includes("/"));
+
+  const up = "../".repeat(ROOT.split(/[\\/]/).filter(Boolean).length + 2);
+  const escaped = shell(`find ${up} -name x`);
+  assert.ok(escaped, "相对路径逐级向上到达文件系统根仍命中");
+  if (!isWindows) assert.strictEqual(escaped.kind, "fs_root");
+});
+
 test("重定向目标与 /dev/null 不被误判为搜索起点", () => {
   assert.strictEqual(shell("find . -name x 2> /dev/null"), null);
   assert.strictEqual(shell("find . -name x 2>/dev/null | head"), null);
