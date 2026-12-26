@@ -312,3 +312,27 @@ test("引用与复制按钮：只有带消息编号的真实消息可引用", as
   assert.equal(refableOf({id: "L-m3k2-1", kind: "say"}), false, "本地回显不可引用");
   assert.equal(refableOf({kind: "say"}), false, "没有身份不可引用");
 });
+
+test("dispatch 建新单时消息号的任务号段取 S0，不从 target 反解旧任务号", () => {
+  const root = sandbox("capitalist-dispatch-no-");
+  // `dispatch` 建新单时派单号尚未生成；`target` 仅表示会话上下文中的派单，不得据此反解旧任务号。
+  const disp = DirectService.of().appendSupervisorDirective(root, {
+    text: "dispatch 再派一单做 X",
+    action: "dispatch",
+    arg: "做 X",
+    target: "15-1",
+    via: "capitalist",
+  });
+  assert.equal(disp.ok, true);
+  assert.match(disp.rec.id, /^S0-S2W-\d+(?:-\d+)?$/, "dispatch 建新单时消息号的任务号段取 S0，不从 target 反解旧任务号");
+  // `amend` 追加到既有派单时目标派单不变，任务号段仍由 `target` 反解。
+  const amend = DirectService.of().appendSupervisorDirective(root, {
+    text: "amend 补充",
+    action: "amend",
+    arg: "补充内容",
+    target: "15-1",
+    via: "capitalist",
+  });
+  assert.equal(amend.ok, true);
+  assert.match(amend.rec.id, /^15-S2W-\d+(?:-\d+)?$/, "amend 追加到既有派单时，消息号沿用目标派单的任务号");
+});

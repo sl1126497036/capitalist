@@ -356,7 +356,16 @@ export class DirectService {
   // 指令记录的固定字段：编号、时间、正文、动作。来源与消息号随后补。
   private baseDirectiveOf(input: SupervisorDirectiveInput, action: CommandAction | "", arg: string, text: string): SupervisorDirective {
     const rec: SupervisorDirective = {
-      id: DirectService.of().newId(String(input.target ?? ""), String(input.via ?? "") !== "capitalist"),
+      /*
+       * `dispatch` 建新单时派单号尚未生成，消息号的任务号段取占位 `S0`。
+       * 此处的 `target` 仅表示会话上下文中的派单，不得据此反解旧任务号，
+       * 否则会出现“消息号 #15、派单号 #16-1”的错位。
+       * 其余动作（如 `amend`、`redo`）的目标派单不变，任务号段仍由 `target` 反解。
+       */
+      id: DirectService.of().newId(
+        action === "dispatch" ? "" : String(input.target ?? ""),
+        String(input.via ?? "") !== "capitalist",
+      ),
       at: new Date().toISOString(),
       at_ts: Date.now() / 1000,
       text: text || [action, arg].filter(Boolean).join(" "),

@@ -162,7 +162,8 @@ export class DirectivesPhase {
         [String(d.msg_id ?? ""), String(d.id ?? "")].find((x) => MsgIdModel.of().isUserMsgDirection(MsgIdModel.of().msgDirection(x))) || "";
       LedgerModel.of().recordEvent(args.root, "supervisor_cmd", {
         id: MsgIdModel.of().msgId(
-          TasksModel.of().taskNoOfDispatchId(String(d.target ?? "")) || "S0",
+          // `dispatch` 新建或合并后，回复消息的任务号段由实际派单 `res.dispatch` 反解；指令被拒绝时回退至 `target` 或 `S0`。
+          TasksModel.of().taskNoOfDispatchId(String(res.dispatch ?? d.target ?? "")) || "S0",
           MsgIdModel.of().replyDirectionOf("supervisor"),
         ),
         ...(triggerNo ? {msg_id: triggerNo} : {}),
