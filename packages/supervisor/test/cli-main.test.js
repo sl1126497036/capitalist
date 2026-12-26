@@ -56,6 +56,15 @@ test("单命令帮助：按命令名取到对应命令的规则，退出码 0", 
   }
 });
 
+test("命令缩写：与完整命令名等价分发", () => {
+  for (const [short, full] of Object.entries(GOLDEN.aliases)) {
+    const aliasRun = runCli([short, "--help"], PKG);
+    const fullRun = runCli([full, "--help"], PKG);
+    assert.equal(aliasRun.code, fullRun.code, `${short} 与 ${full} 退出码一致`);
+    assert.equal(aliasRun.stdout, fullRun.stdout, `${short} 与 ${full} 输出一致`);
+  }
+});
+
 test("未知命令：给出可读提示与退出码 1", () => {
   const r = runCli(["nosuchcmd"], PKG);
   assert.equal(r.code, 1, "未知命令退出码 1");

@@ -15,6 +15,7 @@ import {COMMAND_HELP, HELP, VERSION} from "./HelpText";
 import {Lang} from "../../kernel/Lang";
 import {OutputUtils} from "../../kernel/util/OutputUtils";
 import {COMMANDS} from "./CommandTable";
+import {COMMAND_ALIASES} from "./CommandAliases";
 import {RemovedCommand} from "./cmd/RemovedCommand";
 
 export class CliMain {
@@ -58,6 +59,11 @@ export class CliMain {
     return 1;
   }
 
+  // 缩写归一为完整命令名，未知名称原样返回；通过 `hasOwnProperty` 判断，避免 `constructor` 等原型键被误认为缩写。
+  private canonicalCommand(cmd: string): string {
+    return Object.prototype.hasOwnProperty.call(COMMAND_ALIASES, cmd) ? (COMMAND_ALIASES[cmd] ?? cmd) : cmd;
+  }
+
   async main(): Promise<number> {
     // 版本、帮助与语言三个通用开关先归一：单横线写法没有 `--`，解析器会将其视为命令名或位置参数，
     // 进入“未知命令”分支，或被安装器识别为宿主名。
@@ -70,6 +76,8 @@ export class CliMain {
     if (argv.includes("--version") || argv.includes("-v") || argv.includes("-V")) return CliMain.of().printVersion();
 
     const p = CommandArgs.of().parse(argv);
+    // 缩写归一后，单命令帮助、工作进程权限判定与分发均按完整名处理。
+    p.cmd = CliMain.of().canonicalCommand(p.cmd);
     // 显式语言开关对所有命令生效；未给定时保持各命令原有默认，安装器在自身入口另按系统语言判定。
     const lang = CommandArgs.of().flagString(p, "lang");
     if (lang !== undefined) Lang.of().select(lang);

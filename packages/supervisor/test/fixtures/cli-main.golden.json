@@ -61,6 +61,14 @@
     "cancel",
     "reload"
   ],
+  "aliases": {
+    "sup": "supervise",
+    "supstop": "supervise-stop",
+    "rebuild": "rebuild-root",
+    "stopw": "stop-worker",
+    "lcheck": "local-check",
+    "upcheck": "check-update"
+  },
   "unknownCommand": "Unknown command: nosuchcmd",
   "missingRootSuffix": " 下没有可用的 .capitalist/runtime/state.json",
   "hostIds": [

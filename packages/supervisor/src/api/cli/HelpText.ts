@@ -4,6 +4,7 @@
  */
 
 import {PermissionRules} from "../../model/rules/PermissionRules";
+import {COMMAND_ALIASES} from "./CommandAliases";
 
 // 版本号的唯一来源在 core：安装流程属适配层，不能为展示而引用本层字符串。
 import {VERSION} from "../../model/VersionModel";
@@ -77,6 +78,13 @@ const HELP_GROUPS: HelpGroup[] = [
       {cmd: 'set-next "<下一步>"', brief: ["更新下一步动作"]},
       {cmd: "scope <k=v ...>", brief: ["就绪标记，写入 .capitalist/scope.json（如 scope assets=1 rules=1）"]},
     ],
+  },
+  {
+    title: "缩写",
+    items: Object.entries(COMMAND_ALIASES).map(([short, full]) => ({
+      cmd: short,
+      brief: [`等价于 capitalist ${full}`],
+    })),
   },
   {
     title: "记录",
