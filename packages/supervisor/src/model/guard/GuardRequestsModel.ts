@@ -1,7 +1,8 @@
 /** 越界、删除与脚本审核的申请记录（`.capitalist/guard/requests.jsonl`）：只追加、不改写已有行。
  *  五类事件 request / reason / decision / used / void，状态由事件顺序推出，而非字段。
  *  `void` 表示所属派单已取消、结束或不存在，等待中的申请随之作废，不再阻塞调度或弹出裁决窗。
- *  批准按“动作 + 路径集合”绑定、使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
+ *  批准按“动作 + 路径集合”绑定：默认使用一次即作废——时间窗会让一次批准一并放行同目录的写入。
+ *  越界只读的批准可带 `dispatch` 作用域，在本派单内按同一指纹复用，不因单次使用失效。
  *  脚本审核按“文件 + 行 + 形状 + 内容哈希”绑定：文件改动后，原批复失效。 */
 import {GuardLedgerModel} from "./GuardLedgerModel";
 import {JsonFileUtils} from "../../kernel/util/JsonFileUtils";
@@ -53,10 +54,12 @@ export interface ScriptPayload {
 }
 
 
-// 批复的作用域：仅限本次，或本文件本形状有效直到内容改动。
+// 批复的作用域：仅限本次，本文件本形状在内容改动前有效，或本派单内复用（越界只读）。
 export const GUARD_SCOPE = Object.freeze({
   once: "once",
   file: "file",
+  // 本派单内复用：同指纹的越界只读批准可重复命中，不因单次使用作废。写入与删除不设该作用域。
+  dispatch: "dispatch",
 } as const);
 
 
@@ -189,7 +192,14 @@ export class GuardRequestsModel {
         rec.why = String(raw.why ?? "");
         rec.alternative = String(raw.alternative ?? "");
         rec.decidedTs = Number(raw.at_ts ?? 0);
-        rec.scope = raw.scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : raw.scope === GUARD_SCOPE.once ? GUARD_SCOPE.once : "";
+        rec.scope =
+          raw.scope === GUARD_SCOPE.file
+            ? GUARD_SCOPE.file
+            : raw.scope === GUARD_SCOPE.once
+              ? GUARD_SCOPE.once
+              : raw.scope === GUARD_SCOPE.dispatch
+                ? GUARD_SCOPE.dispatch
+                : "";
         continue;
       }
       if (raw.type === "void") {
@@ -313,8 +323,12 @@ export class GuardRequestsModel {
   }
 
   /**
-   * 判断指定动作是否已获批准且未使用。
+   * 判断指定动作是否已获批准。
    *
+   * 一次一用（`once`）的批准使用后即失效；本派单复用（`dispatch`）的批准仅要求派单标识一致，
+   * 不因 `used` 失效——同一命令在本派单内重复执行无需再次询问。越界只读采用复用，写入与删除仍一次一用。
+   *
+   * @param dispatch 当前派单 id；为空时不命中复用作用域，只认一次一用，保证无派单上下文时不放行复用。
    * @returns 命中的申请；无时返回 null。
    */
   approvedFor(
@@ -322,10 +336,16 @@ export class GuardRequestsModel {
     kind: GuardKind,
     action: ActionKind,
     paths: readonly string[],
+    dispatch = "",
   ): GuardRequest | null {
     const fp = GuardLedgerModel.of().fingerprintOf(kind, action, paths);
     for (const rec of GuardRequestsModel.of().readGuardRequests(root)) {
-      if (rec.status !== GUARD_STATUS.allowed || rec.used) continue;
+      if (rec.status !== GUARD_STATUS.allowed) continue;
+      if (rec.scope === GUARD_SCOPE.dispatch) {
+        if (!dispatch || rec.dispatch !== dispatch) continue;
+      } else if (rec.used) {
+        continue;
+      }
       if (GuardLedgerModel.of().fingerprintOf(rec.kind, rec.action, rec.paths) === fp) return rec;
     }
     return null;

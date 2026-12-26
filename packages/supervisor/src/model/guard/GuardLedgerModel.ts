@@ -115,7 +115,7 @@ export class GuardLedgerModel {
     });
   }
 
-  // 追加裁决。`scope` 只对脚本审核有意义；转用户裁决不登记提问，等待与唤醒由权限通道自行承担。
+  // 追加裁决。`scope` 用于脚本审核（file/once）与越界只读复用（dispatch）；转用户裁决不登记提问，等待与唤醒由权限通道自行承担。
   appendDecision(
     root: string,
     id: string,
@@ -133,7 +133,16 @@ export class GuardLedgerModel {
       by,
       why: why.trim(),
       alternative: alternative.trim(),
-      ...(scope ? {scope: scope === GUARD_SCOPE.file ? GUARD_SCOPE.file : GUARD_SCOPE.once} : {}),
+      ...(scope
+        ? {
+          scope:
+            scope === GUARD_SCOPE.file
+              ? GUARD_SCOPE.file
+              : scope === GUARD_SCOPE.dispatch
+                ? GUARD_SCOPE.dispatch
+                : GUARD_SCOPE.once,
+        }
+        : {}),
     });
   }
 

@@ -134,3 +134,30 @@ test("删除申请与越界申请互不覆盖", () => {
   assert.ok(GuardRequestsModel.of().approvedFor(root, "delete", "delete", ["/tmp/a"]));
   assert.strictEqual(GuardRequestsModel.of().approvedFor(root, "outside", "delete", ["/tmp/a"]), null);
 });
+
+test("越界只读批准本派单内复用：同派单重复命中，跨派单与无上下文不命中", () => {
+  const root = tmpRoot();
+  const id = add(root, ["/usr/libexec/java_home"], "read", "outside");
+  GuardLedgerModel.of().appendDecision(root, id, "allow", "supervisor", "工具链只读", "", "dispatch");
+  // 同派单命中
+  assert.ok(GuardRequestsModel.of().approvedFor(root, "outside", "read", ["/usr/libexec/java_home"], "d1"));
+  // 使用一次后仍命中（本派单复用，不因 `used` 失效）
+  GuardLedgerModel.of().markGuardUsed(root, id);
+  assert.ok(GuardRequestsModel.of().approvedFor(root, "outside", "read", ["/usr/libexec/java_home"], "d1"));
+  // 跨派单不命中
+  assert.strictEqual(
+    GuardRequestsModel.of().approvedFor(root, "outside", "read", ["/usr/libexec/java_home"], "d2"),
+    null,
+  );
+  // 无派单上下文不命中复用
+  assert.strictEqual(GuardRequestsModel.of().approvedFor(root, "outside", "read", ["/usr/libexec/java_home"]), null);
+});
+
+test("写入批准仍一次一用，不因作用域放宽", () => {
+  const root = tmpRoot();
+  const id = add(root, ["/tmp/a"], "write", "outside");
+  GuardLedgerModel.of().appendDecision(root, id, "allow", "supervisor", "与目标一致");
+  assert.ok(GuardRequestsModel.of().approvedFor(root, "outside", "write", ["/tmp/a"], "d1"));
+  GuardLedgerModel.of().markGuardUsed(root, id);
+  assert.strictEqual(GuardRequestsModel.of().approvedFor(root, "outside", "write", ["/tmp/a"], "d1"), null);
+});

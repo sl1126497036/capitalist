@@ -136,7 +136,7 @@ export class GuardGateGateway {
       `已登记申请 ${id}，目标：${paths.join("、")}`,
       `补充理由：capitalist justify "${sample}" "<为什么必须做该操作>" --id ${id}`,
       "多处访问合并成一次申请：多个路径用逗号分隔，写入同一条命令。",
-      "批准只对本次动作有效，按原命令重试一次即可；未批准的命令不要反复重试。",
+      "越界只读的批准在本派单内可复用；其余批准仅对本次动作有效，按原命令重试。未批准的命令不应反复重试。",
       "理由只写用途与影响，不要将凭据内容粘贴进来。",
     ].join("\n");
   }
@@ -152,9 +152,18 @@ export class GuardGateGateway {
   // 越界申请的统一出口：先核对批准记录，再判断监工是否在线，最后入队并拒绝本次调用。
   outsideGate(base: GuardBase, paths: string[], act: ActionKind, tool: string): HookDecision {
     const {hook, event} = base;
-    const approved = GuardRequestsModel.of().approvedFor(base.root, GUARD_KIND.outside, act, paths);
+    const approved = GuardRequestsModel.of().approvedFor(
+      base.root,
+      GUARD_KIND.outside,
+      act,
+      paths,
+      process.env.CAPITALIST_DISPATCH_ID ?? "",
+    );
     if (approved) {
-      GuardLedgerModel.of().markGuardUsed(base.root, approved.id);
+      // 本派单内复用的批准不因本次使用作废；仅一次一用的批准标记已使用。
+      if (approved.scope !== GUARD_SCOPE.dispatch) {
+        GuardLedgerModel.of().markGuardUsed(base.root, approved.id);
+      }
       ReviewLedgerModel.of().recordReview(base.root, {
         rule: "LOCAL-OUTSIDE",
         label: `越界批准（${tool}）`,

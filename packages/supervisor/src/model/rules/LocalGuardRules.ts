@@ -57,6 +57,20 @@ interface SensitiveVerdict {
 const WRITE_RX =
   /(?:>{1,2}\s*\S|tee\s|touch\s|mkdir\s|cp\s|mv\s|write_text|\.write\(|Set-Content|Out-File)/i;
 
+// 不落盘的重定向：丢弃输出（>/dev/null、&>/dev/null）、复制或关闭文件描述符（2>&1、2>&-）。
+// 这些写法仅改变输出去向，不写文件，不能据此判定为 write；其余指向真实文件的重定向（含 &>file，
+// 等价 >file 2>&1）仍由 WRITE_RX 判定。
+const HARMLESS_REDIRECT_RX =
+  /(?:\d*>&\d+|\d*>&-|\d*>\s*\/dev\/null|&\s*>\s*\/dev\/null)/g;
+
+// 说明类参数的值：capitalist 的 --note / --evidence 是备注与产出物描述，其中提及的路径不是本机访问目标。
+// 仅在确认命令段为 capitalist 时使用（见 stripPatternArgs），不得全局剥离。
+const TEXT_OPT_RX = /--(?:note|evidence)\b[= ]+(?:"[^"]*"|'[^']*'|[^\s'";|&)]+)/g;
+
+// grep 族的模式参数值：-e / --regexp 后是正则模式，不是被读取的文件。仅在 grep/rg 命令段内使用，
+// 避免 node -e / ruby -e / perl -e 的内联代码被误作 grep 模式剥离而漏掉其中的文件访问。
+const GREP_E_RX = /(?:^|[\s;|&])(?:-e|--regexp)\b[= ]+(?:"[^"]*"|'[^']*'|[^\s'";|&)]+)/g;
+
 const DELETE_COMMAND_RX = /^(?:rm|rmdir|del|erase|remove-item|unlink)$/i;
 
 const WINDOWS_DELETE_RX = /^(?:del|erase|rmdir)$/i;
@@ -101,6 +115,10 @@ const QUOTED_RX = /(['"])((?:~|\/|[A-Za-z]:[\\/])[^'"]*)\1/g;
  */
 const PATH_RX =
   /(?:^|[\s'"=:(\[,])(~[\\/][^\s'";|&)]*|[A-Za-z]:[\\/][^\s'";|&)]*|\/[^\s'";|&)]+)/g;
+
+// shell 中反斜杠转义的空格（如 `/Library/Internet\ Plug-Ins/...`）属于路径本身。提取前先替换为占位符，
+// 否则 PATH_RX 在空白处截断，只取到 `/Library/Internet\`；提取成路径后再还原为空格。占位符不是空白字符。
+const ESCAPED_SPACE = "\u0000";
 
 
 /**
@@ -424,7 +442,10 @@ export class LocalGuardRules {
   detectAction(text: string): ActionKind {
     const s = String(text ?? "");
     if (LocalGuardRules.of().parseDelete(s).matched) return "delete";
-    if (WRITE_RX.test(s)) return "write";
+    // 先剔除不落盘的重定向，再判定写入：`./mvnw -v 2>&1 | head`、`ls 2>/dev/null` 这类只读探测
+    // 不应因输出重定向被误判为 write，否则只读白名单无法生效。
+    const stripped = s.replace(HARMLESS_REDIRECT_RX, " ");
+    if (WRITE_RX.test(stripped)) return "write";
     return "read";
   }
 
@@ -629,21 +650,42 @@ export class LocalGuardRules {
     return out.length > 0 ? {decision: "deny", hits: out} : {decision: "allow", hits: []};
   }
 
+  // 剥离“非访问参数”：grep 族的模式参数与 capitalist 的说明参数。这些参数中的路径是正则或说明文字，
+  // 并非本机访问目标。按命令段识别命令名后再剥离，避免 node -e / ruby -e / perl -e 的内联代码被误作
+  // grep 模式剥离，从而漏掉其中的文件访问。
+  private stripPatternArgs(text: string): string {
+    const segs = ShellSyntaxRules.of().segments(String(text ?? ""));
+    if (segs.length === 0) return String(text ?? "");
+    return segs
+      .map((seg) => {
+        const tokens = ShellSyntaxRules.of().tokens(seg);
+        const headIndex = LocalGuardRules.of().commandHeadIndex(tokens);
+        if (headIndex < 0) return seg;
+        const name = ShellSyntaxRules.of().baseName(tokens[headIndex] ?? "");
+        if (/^(?:grep|rg|egrep|fgrep)$/.test(name)) return seg.replace(GREP_E_RX, " ");
+        if (name === "capitalist") return seg.replace(TEXT_OPT_RX, " ");
+        return seg;
+      })
+      .join(" ");
+  }
+
   // 从命令文本里提取本机路径，供边界判定。
   extractLocalPaths(text: string, root: string | null): string[] {
-    const s = String(text ?? "").replace(URL_RX, " ");
+    const restoreSpaces = (v: string): string => v.split(ESCAPED_SPACE).join(" ");
+    const raw = String(text ?? "").replace(URL_RX, " ").replace(/\\ /g, ESCAPED_SPACE);
+    const s = LocalGuardRules.of().stripPatternArgs(raw);
     const cands: string[] = [];
 
     QUOTED_RX.lastIndex = 0;
     for (let m = QUOTED_RX.exec(s); m; m = QUOTED_RX.exec(s)) {
-      const v = String(m[2] ?? "").trim();
+      const v = restoreSpaces(String(m[2] ?? "")).trim();
       if (v.length >= 2) cands.push(v);
     }
 
     const rest = s.replace(QUOTED_RX, " ");
     PATH_RX.lastIndex = 0;
     for (let m = PATH_RX.exec(rest); m; m = PATH_RX.exec(rest)) {
-      const p = String(m[1] ?? "").replace(/[.,)\]}]+$/, "");
+      const p = restoreSpaces(String(m[1] ?? "")).replace(/[.,)\]}]+$/, "");
       // 右邻是管道或正则元字符时，该串属于表达式而不是路径：正则里的分支 `/12153|Offline/`
       // 会被 PATH_RX 截出 `/12153`，该串不可能是真实路径，纳入只会误拦整条命令。
       // 真实路径的右邻是空白、引号、行尾或标点，不会是此类运算符。

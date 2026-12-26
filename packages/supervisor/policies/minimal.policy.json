@@ -29,8 +29,18 @@
     }
   ],
   "local_guard": {
-    "_note": "通用边界。allow_roots 依机器实际情况调整；放宽即表示操作者接受相应风险。",
+    "_note": "通用边界。allow_roots 依机器实际情况调整；allow_read_paths 仅对读操作生效，列出各平台常见工具链目录，按需增删；放宽即表示操作者接受相应风险。",
     "allow_roots": [],
+    "allow_read_paths": [
+      "/Library/Java/JavaVirtualMachines",
+      "/usr/libexec/java_home",
+      "/usr/lib/jvm",
+      "~/.sdkman/candidates/java",
+      "C:/Program Files/Java",
+      "C:/Program Files/Eclipse Adoptium",
+      "~/.jdks",
+      "~/.m2/repository"
+    ],
     "sensitive_paths": [
       "~/.ssh",
       "~/.aws",

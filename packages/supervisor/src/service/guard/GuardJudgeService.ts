@@ -192,11 +192,23 @@ export class GuardJudgeService {
 
     const why = parsed?.why || "";
     if (picked.name === GUARD_VERDICT.allow) {
-      GuardLedgerModel.of().appendDecision(root, rec.id, GUARD_VERDICT.allow, "supervisor", why);
+      // 越界只读批准在本派单内复用：同命令重试不再重复询问；写入、删除、搜索仍一次一用。
+      const reuse = rec.kind === GUARD_KIND.outside && rec.action === "read";
+      GuardLedgerModel.of().appendDecision(
+        root,
+        rec.id,
+        GUARD_VERDICT.allow,
+        "supervisor",
+        why,
+        "",
+        reuse ? GUARD_SCOPE.dispatch : "",
+      );
       GuardJudgeService.of().notifyWorker(
         root,
         {worker: rec.worker, dispatch: rec.dispatch, paths: rec.paths},
-        `【权限已批准】\n${rec.paths.join("、")}\n按原命令重试。${why ? `\n理由：${why}` : ""}`,
+        reuse
+          ? `【权限已批准】\n${rec.paths.join("、")}\n本派单内同命令可直接重试。${why ? `\n理由：${why}` : ""}`
+          : `【权限已批准】\n${rec.paths.join("、")}\n按原命令重试。${why ? `\n理由：${why}` : ""}`,
       );
       out(`[监工] 权限申请 ${rec.id} 批准：${rec.paths.join("、")}`);
       return true;

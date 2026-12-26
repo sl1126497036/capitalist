@@ -4,6 +4,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
+const {mkdirSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {join} = require("node:path");
 
@@ -34,6 +35,13 @@ test("引号里的带空格路径整体取出，不被空白截断", () => {
   assert.deepEqual(LocalGuardRules.of().extractLocalPaths('cp "C:/Users/a/User Data/x" .', ROOT), [
     "C:/Users/a/User Data/x",
   ]);
+});
+
+test("shell 反斜杠转义的空格不截断路径", () => {
+  const spaced = join(tmpdir(), "capitalist guard space");
+  mkdirSync(spaced, {recursive: true});
+  const escaped = spaced.replace(/ /g, "\\ ");
+  assert.deepEqual(LocalGuardRules.of().extractLocalPaths(`ls ${escaped}`, ROOT), [spaced]);
 });
 
 test("URL 里的路径不算本机路径", () => {
@@ -103,6 +111,32 @@ test("删除目标不确定时拒绝：通配符与缺失目标语义不同，�
   assert.equal(LocalGuardRules.of().detectAction("ls"), "read");
 });
 
+test("输出重定向不把只读命令误判为写入", () => {
+  // 丢弃输出与描述符复制不算写入：`2>&1`、`2>/dev/null`、`&>/dev/null`
+  assert.equal(LocalGuardRules.of().detectAction("./mvnw -v 2>&1 | head -12"), "read");
+  assert.equal(LocalGuardRules.of().detectAction("ls /x 2>/dev/null"), "read");
+  assert.equal(LocalGuardRules.of().detectAction("cmd &>/dev/null"), "read");
+  // 指向真实文件的重定向仍是写入：覆盖、追加、&> 文件、混合 2>&1
+  assert.equal(LocalGuardRules.of().detectAction("cmd > out.txt"), "write");
+  assert.equal(LocalGuardRules.of().detectAction("cmd >> log 2>&1"), "write");
+  assert.equal(LocalGuardRules.of().detectAction("cmd &> /tmp/log"), "write");
+});
+
+test("说明参数与 grep 模式中的路径不作为访问目标", () => {
+  // --note 说明中提及的路径不是访问目标
+  assert.deepEqual(
+    LocalGuardRules.of().extractLocalPaths('capitalist report 1-1 done --note "/usr/libexec/java_home"', ROOT),
+    [],
+  );
+  // grep 的 -e 模式为正则表达式，而非文件路径
+  assert.deepEqual(LocalGuardRules.of().extractLocalPaths("grep -e '/target/' file", ROOT), []);
+  // node -e 内联代码中的文件访问不得被误剥离（防回归）
+  assert.deepEqual(
+    LocalGuardRules.of().extractLocalPaths('node -e "require(\'fs\').readFileSync(\'/etc/passwd\')"', ROOT),
+    ["/etc/passwd"],
+  );
+});
+
 test("脚本删除 API 也能抽出目标（否则理由会错成“没给出目标”）", () => {
   assert.deepEqual(LocalGuardRules.of().extractDeleteArgs("python -c \"shutil.rmtree('/home/user')\"").targets, [
     "/home/user",
@@ -170,4 +204,41 @@ test("带 defer 的红线不参与最严计算（删除放行与否交给路径�
 test("skip_if 让只读检索不误判", () => {
   assert.equal(PolicyGateRules.of().evaluate(minimal, "grep -r 'DROP TABLE' ./migrations").decision, "PASS");
   assert.equal(PolicyGateRules.of().evaluate(minimal, "mysql -e 'DROP TABLE t'").decision, "BLOCK");
+});
+
+test("工具链只读白名单：命中放行、写入不放行、敏感文件名仍拦截", () => {
+  // 命中 allow_read_paths 的只读访问放行
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["/usr/libexec/java_home"], "read").decision,
+    "allow",
+  );
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["/Library/Java/JavaVirtualMachines/temurin-21/bin/java"], "read").decision,
+    "allow",
+  );
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["~/.m2/repository/org/example/lib.jar"], "read").decision,
+    "allow",
+  );
+  // Linux / Windows 的 JDK 目录同样放行
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["/usr/lib/jvm/temurin-8-jdk/bin/java"], "read").decision,
+    "allow",
+  );
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["C:/Program Files/Eclipse Adoptium/jdk-8/bin/java.exe"], "read").decision,
+    "allow",
+  );
+  // 读取未纳入白名单的 settings.xml 仍需申请（已排除，可能含凭据）
+  assert.equal(LocalGuardRules.of().localCheck(minimal, ROOT, ["~/.m2/settings.xml"], "read").decision, "justify");
+  // 写入不因白名单放行
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["~/.m2/repository/org/example/lib.jar"], "write").decision,
+    "justify",
+  );
+  // 白名单不豁免敏感文件名（sensitive_globs 的 `*.key` 优先于白名单）
+  assert.equal(
+    LocalGuardRules.of().localCheck(minimal, ROOT, ["/Library/Java/JavaVirtualMachines/server.key"], "read").decision,
+    "deny",
+  );
 });

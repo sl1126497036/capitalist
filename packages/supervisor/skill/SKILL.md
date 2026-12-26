@@ -295,7 +295,7 @@ N 棵树（未完工 M 条派单）”。存在带父节点的未完工派单时
 
 大范围搜索（`find /`、从盘符根或用户主目录递归、`locate` 等全盘索引工具，以及宿主 Glob/Grep 从根或主目录检索）默认拦截，按申请处理而非直接拒绝：
 
-- shell 命令被拦截后，按回执执行 `capitalist justify "<起点>" "<理由>" --id <编号>` 提交理由，由监工裁决；批准只对本次动作有效，未批准前不要重试同一命令。
+- shell 命令被拦截后，按回执执行 `capitalist justify "<起点>" "<理由>" --id <编号>` 提交理由，由监工裁决；越界只读的批准在本派单内对同命令可复用，写入与删除的批准只对本次动作有效；未批准前不要重试同一命令。
 - 宿主内置 Glob/Grep 触发时不经过监工模型，直接在看板弹出用户裁决。
 - 起点在任务根或 `local_guard.allow_roots` 内的搜索不拦截；`search_guard.allow_roots` 可单独追加允许搜索的根，缺省回退 `local_guard.allow_roots`；`block_home: false` 关闭主目录根管控，`enabled: false` 关闭整项。敏感路径（`~/.ssh`、系统目录等）仍由 `local_guard` 硬拒，不提供申请通道。
 

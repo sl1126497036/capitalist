@@ -856,10 +856,34 @@ export class ThreadMessageProjection {
     return String(r.action ?? "") || this.ctx.batchActions.get(batchKeyOf(r)) || "";
   }
 
+  // 监工自动裁决的批准通知：越界或脚本审核获准的 direct 记录（notice=guard、audience=worker，且正文为批准）。
+  // 此类通知无需用户操作，逐条投影为气泡会形成信息噪音，故按派单聚合；拒绝通知不在此列，仍逐条显示。
+  private isGuardApproval(r: DirectiveRecord): boolean {
+    if (String(r.notice ?? "") !== "guard") return false;
+    if (r.audience !== "worker") return false;
+    const body = String(r.text ?? "");
+    return body.startsWith("【权限已批准】") || body.startsWith("【脚本审核已批准】");
+  }
+
+  // 批准通知的聚合键：同一条链（重派共用链首 lineage）的批准合并为一条，缺少链首时按发起派单。
+  private guardApprovalKey(r: DirectiveRecord): string {
+    return String(r.lineage ?? "").trim() || String(r.target ?? "").trim();
+  }
+
   // 插话气泡：收件人为工作进程、且确实送达的发言改写为转告表述，用户发言与未送达的保留原文。
   private pushDirectiveCards(): void {
+    // 监工自动裁决的批准通知按派单聚合成单条摘要，不逐条投影为气泡；拒绝通知仍逐条显示。
+    const approvals = new Map<string, {target: string; at: string; sec: number; count: number}>();
     for (const r of this.ctx.directives) {
       if (!this.directiveShown(r)) continue;
+      if (this.isGuardApproval(r)) {
+        const key = this.guardApprovalKey(r);
+        const sec = SourcesService.of().atTs(String(r.at ?? "")) || Number(r.at_ts ?? 0);
+        const cur = approvals.get(key);
+        if (cur) cur.count += 1;
+        else approvals.set(key, {target: String(r.target ?? ""), at: String(r.at ?? ""), sec, count: 1});
+        continue;
+      }
       const took = r.consumed === true ? String((r as { consumed_by?: unknown }).consumed_by ?? "").trim() : "";
       const tookNo = took ? this.ctx.nos.get(took) ?? "" : "";
       // 收件人为工作进程的发言是调度指令，不直接展示，界面改为转告表述。
@@ -912,6 +936,21 @@ export class ThreadMessageProjection {
         thread: this.tid,
         ...(atts.length ? {atts} : {}),
         ...(skills.length ? {skills} : {}),
+      });
+    }
+    // 按派单聚合并投影批准摘要：每条派单仅生成一条，避免用户逐条阅读自动裁决通知。
+    for (const g of approvals.values()) {
+      this.msgs.push({
+        id: this.blockOf(this.nextProcNo(this.taskNoOfRef(g.target), Math.round(g.sec * 1000)), PROC_SEGMENTS.say),
+        view: true,
+        at: g.at,
+        role: "supervisor",
+        kind: "say",
+        text: `本派单已自动批准 ${g.count} 次权限申请，明细见看板权限记录。`,
+        tool: "",
+        cmd: "",
+        status: "",
+        thread: this.tid,
       });
     }
   }
