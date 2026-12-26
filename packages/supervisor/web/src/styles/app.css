@@ -184,10 +184,10 @@ body {
   display: inline;
   margin: 0 1px;
   padding: 0 var(--s4);
-  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
   font-family: var(--num);
   font-size: 0.94em;
   line-height: 1.5;
