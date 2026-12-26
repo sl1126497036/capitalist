@@ -22,7 +22,7 @@ function sandbox() {
   return base;
 }
 
-function seed(root, id) {
+function seed(root, id, extra = {}) {
   DispatchWriteModel.of().appendDispatch(root, {
     id,
     at: new Date().toISOString(),
@@ -31,6 +31,7 @@ function seed(root, id) {
     action: `做 ${id}`,
     status: "claimed",
     lineage: id,
+    ...extra,
   });
 }
 
@@ -218,6 +219,8 @@ test("openDirectivesOf 只列目标派单送出、且尚无结论的", () => {
 });
 
 const {spawnSync} = require("node:child_process");
+const {MqService} = require("../dist/service/loop/MqService.js");
+const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 
 function runCli(args) {
   const r = spawnSync(process.execPath, [join(__dirname, "..", "dist", "api", "cli", "CliEntry.js"), ...args], {
@@ -309,4 +312,62 @@ test("收工闸：outcome 格式写错当场报错，不静默当成没写", () 
   ]);
   assert.equal(bad.code, 1);
   assert.match(bad.out, /格式不对/);
+});
+
+test("同链重试派单不继承上一派单已送达的插话", () => {
+  const root = sandbox();
+  seed(root, "D-1", {status: "failed"});
+  seed(root, "D-2", {lineage: "D-1"});
+  const rec = put(root, "只给上一单的遗留要求", {target: "D-1", lineage: "D-1"});
+  claim(root, "D-1");
+  assert.equal(DirectiveRefRules.of().directiveByRef(root, DirectiveRefRules.of().directiveRef(rec)).delivered_by, "D-1");
+
+  const open = DirectivesModel.of().openDirectivesOf(root, "D-2").map((d) => DirectiveRefRules.of().directiveRef(d));
+  assert.ok(!open.includes(DirectiveRefRules.of().directiveRef(rec)), "已送达上一派单的插话不得计入重试派单的待办");
+
+  const rejected = DirectivesService.of().markDirectiveOutcome(root, DirectiveRefRules.of().directiveRef(rec), "done", {by: "D-2"});
+  assert.equal(rejected.ok, false, "非送达派单不得修改上一派单插话的结论");
+
+  const res = runCli(["report", "D-2", "--status", "done", "--note", "完成", "--root", root]);
+  assert.equal(res.code, 0, `上一派单已终结的遗留插话不得阻断同链重试派单收工：${res.out}`);
+});
+
+test("权限通知不纳入收工闸、验收列表与对账材料", () => {
+  const root = sandbox();
+  seed(root, "D-n");
+  const rec = put(root, "【权限已批准】允许执行", {notice: "guard"});
+  claim(root, "D-n");
+
+  assert.equal(DirectivesModel.of().openDirectivesOf(root, "D-n").length, 0, "权限通知不属于待落实要求");
+  const dispatch = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "D-n");
+  assert.equal(MqService.of().directiveLedgerFor(root, dispatch).length, 0, "权限通知不纳入对账材料");
+
+  const res = runCli(["report", "D-n", "--status", "done", "--note", "完成", "--root", root]);
+  assert.equal(res.code, 0, `权限通知不得阻断收工：${res.out}`);
+  assert.ok(!res.out.includes(DirectiveRefRules.of().directiveRef(rec)));
+});
+
+test("权限通知拼入正文时不编号、无需逐条回报结论", () => {
+  const root = sandbox();
+  seed(root, "D-splice");
+  const rec = put(root, "【权限已批准】允许执行", {notice: "guard"});
+  const taken = claim(root, "D-splice");
+  assert.equal(taken.length, 1, "权限通知应可被领取并随派单传入");
+  const action = DirectivesModel.of().spliceDirectives("做 D-splice", taken);
+  const ref = DirectiveRefRules.of().directiveShortRef(rec);
+  assert.ok(action.includes("【权限已批准】允许执行"), "通知正文不得丢失");
+  assert.ok(!action.includes(`[${ref}]`), "权限通知不编号");
+  assert.ok(!action.includes("每条均须给出结论"), "纯通知无需逐条回报结论");
+});
+
+test("权限通知不纳入用户指令", () => {
+  const root = sandbox();
+  seed(root, "D-words");
+  put(root, "用户提的要求", {target: "D-words"});
+  put(root, "【权限已批准】允许执行", {notice: "guard", target: "D-words"});
+  claim(root, "D-words");
+  const dispatch = DispatchReadsModel.of().readDispatches(root).find((x) => x.id === "D-words");
+  const words = MqService.of().userWordsFor(root, dispatch);
+  assert.ok(words.some((w) => w.includes("用户提的要求")), "用户指令应列入用户消息列表");
+  assert.ok(!words.some((w) => w.includes("权限已批准")), "权限通知不得列入用户消息列表");
 });

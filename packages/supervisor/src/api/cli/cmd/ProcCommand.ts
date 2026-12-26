@@ -2,7 +2,7 @@ import {ClockUtils} from "../../../kernel/util/ClockUtils";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {DispatchTreeRules} from "../../../model/rules/DispatchTreeRules";
 import {DispatchPatchModel} from "../../../model/dispatch/DispatchPatchModel";
-import {ACTOR, DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
+import {ACTOR, DISPATCH_STATUS, DispatchStatusModel} from "../../../model/record/DispatchStatusModel";
 import {existsSync, rmSync} from "node:fs";
 import {TailUtils} from "../../../kernel/util/TailUtils";
 import {JsonFileUtils} from "../../../kernel/util/JsonFileUtils";
@@ -274,18 +274,33 @@ export class ProcCommand {
 
   private reportPendingGate(root: string, id: string): number | null {
     const target = this.loadDispatchScope(root, id);
-    // 收工闸与送达用同一套匹配（`directiveMatches`），不各写一份。
     const me = String(process.env.CAPITALIST_WORKER_ID ?? "");
+    const statusOf = new Map(
+      DispatchReadsModel.of().readDispatches(root).map((d) => [String(d.id ?? ""), String(d.status ?? "")]),
+    );
     const pending = DirectivesModel.of().listDirectives(root).filter((x) => {
       // “尚未落实”而不是“尚未被领取”。
       if (!DirectiveRefRules.of().isDirectiveOpen(x)) return false;
-      const mine = DirectiveRefRules.of().directiveMatches(x, {
-        shard: target.shard,
-        dispatchId: id,
-        lineage: target.lineage,
-        ...(me ? {workerId: me} : {}),
-      });
-      if (!mine) return false;
+      // 监工通知（权限裁决等）属于执行通知，无需落实结论。
+      if (!DirectiveRefRules.of().requiresOutcome(x)) return false;
+      /*
+       * 已送达的插话仅归属实际接收派单：收工闸沿用该归属规则，避免将上一派单的遗留插话计入同链重试派单，
+       * 而写入结论时又因送达方不符被拒绝。未送达的插话仍按送达条件匹配，拦截刚登记且可能被下一派单接收的条目。
+       */
+      const owner = DirectiveRefRules.of().ownerOf(x);
+      if (owner) {
+        if (owner !== id) return false;
+        const status = statusOf.get(owner);
+        if (status && !DispatchStatusModel.of().isOpen(status)) return false;
+      } else {
+        const mine = DirectiveRefRules.of().directiveMatches(x, {
+          shard: target.shard,
+          dispatchId: id,
+          lineage: target.lineage,
+          ...(me ? {workerId: me} : {}),
+        });
+        if (!mine) return false;
+      }
       /*
        * 送达太久尚无结论：不再因超时阻断收工。
        *

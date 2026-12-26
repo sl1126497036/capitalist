@@ -151,23 +151,29 @@ export class MqService {
 
   /**
    * 验收对账材料：取送达过目标派单的记录（delivered_by，老记录回退 target），附 capitalist report --outcome 的逐条结论。
-   * 无结论的记为“未给结论”，验收按未完成处理。
+   * 无结论的记为“未给结论”，验收按未完成处理。监工通知（权限裁决等）不属于待落实要求，不纳入。
    */
   directiveLedgerFor(root: string, d: Dispatch | undefined): string[] {
     if (!d) return [];
-    const rows = DirectivesModel.of().directivesOfDispatch(DirectivesModel.of().listDirectives(root), d);
+    const rows = DirectivesModel.of()
+      .directivesOfDispatch(DirectivesModel.of().listDirectives(root), d)
+      .filter((r) => DirectiveRefRules.of().requiresOutcome(r));
     return rows.slice(-12).map((r) => {
       const ref = DirectiveRefRules.of().directiveShortRef(r);
       const note = String((r as { outcome_note?: string }).outcome_note ?? "").trim();
       const outcome = String((r as { outcome?: string }).outcome ?? "").trim();
       const verdict = outcome ? `${outcome}${note ? `（${note}）` : ""}` : "未给结论";
-      return `[${ref}] ${String(r.text ?? "").replace(/\s+/g, " ").slice(0, 180)} ｜ 结论：${verdict}`;
+      const owner = DirectiveRefRules.of().ownerOf(r) || "未送达";
+      return `[${ref}] ${String(r.text ?? "").replace(/\s+/g, " ").slice(0, 180)} ｜ 归属：${owner} ｜ 结论：${verdict}`;
     });
   }
 
   userWordsFor(root: string, d: Dispatch | undefined): string[] {
     if (!d) return [];
-    const hit = DirectivesModel.of().directivesOfDispatch(DirectivesModel.of().listDirectives(root), d);
+    // 监工通知（权限裁决等）由监工下发，并非用户指令，不纳入“用户最近的定向消息”，避免被当作用户要求提供给监工。
+    const hit = DirectivesModel.of()
+      .directivesOfDispatch(DirectivesModel.of().listDirectives(root), d)
+      .filter((r) => DirectiveRefRules.of().requiresOutcome(r));
     return hit
       .slice(-6)
       // 用本地时间，与界面一致；见 core/clock.ts。

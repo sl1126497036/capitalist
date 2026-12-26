@@ -19,6 +19,8 @@ const {GuardDecisionService} = require("../dist/service/guard/GuardDecisionServi
 const {GuardHoldService} = require("../dist/service/guard/GuardHoldService.js");
 const {InboxModel} = require("../dist/model/dispatch/InboxModel.js");
 const {DirectivesModel} = require("../dist/model/dispatch/DirectivesModel.js");
+const {DirectiveRefRules} = require("../dist/model/rules/DirectiveRefRules.js");
+const {DirectivesService} = require("../dist/service/loop/DirectivesService.js");
 const {DispatchReadsModel} = require("../dist/model/record/DispatchReadsModel.js");
 const {WorkersModel} = require("../dist/model/record/WorkersModel.js");
 const {SlotPlanningService} = require("../dist/service/loop/phases/scheduling/SlotPlanningService.js");
@@ -274,6 +276,45 @@ test("拒绝理由可空：不带理由也能拒绝，指令只提示暂停等�
     assert.match(directives[0].text, /【用户已拒绝】/);
     assert.ok(!/理由：/.test(directives[0].text), "无理由时不输出空理由行");
     assert.match(directives[0].text, /暂停操作并等待用户进一步说明/);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("权限通知的 lineage 写入链首派单 id，target 指向发起派单", () => {
+  const root = sandbox();
+  try {
+    seedDispatch(root, "10-1", {status: "claimed", worker: "10-P1", lineage: "10-1"});
+    seedDispatch(root, "10-2", {status: "claimed", worker: "10-P2", lineage: "10-1"});
+    // 重派派单 10-2 的裁决通知：lineage 应写入链首派单 10-1（而非当前派单 10-2），target 指向发起派单 10-2。
+    GuardJudgeService.of().notifyWorker(root, {worker: "10-P2", dispatch: "10-2", paths: ["/tmp/outside/a.txt"]}, "【权限已批准】\n按原命令重试。");
+    const d = DirectivesModel.of().listDirectives(root);
+    assert.equal(d.length, 1);
+    assert.equal(d[0].lineage, "10-1", "链归属应写入链首派单 id，而非当前派单 10-2");
+    assert.equal(d[0].target, "10-2", "target 指向发起派单");
+    assert.equal(d[0].notice, "guard");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("发起派单的裁决通知由同链重派派单经链归并领取", () => {
+  const root = sandbox();
+  try {
+    seedDispatch(root, "10-1", {status: "failed", worker: "10-P1", lineage: "10-1"});
+    seedDispatch(root, "10-2", {status: "claimed", worker: "10-P2", lineage: "10-1"});
+    // 10-1 失败后，10-1 的裁决通知 target 指向链首 10-1；同链重派派单 10-2 经链归并领取（申请按链继承，进程号变化，不得绑定进程号）。
+    GuardJudgeService.of().notifyWorker(root, {worker: "10-P1", dispatch: "10-1", paths: ["/tmp/outside/a.txt"]}, "【权限已批准】\n按原命令重试。");
+    const taken = DirectivesService.of().claimDirectives(root, {
+      shard: "s1",
+      dispatchId: "10-2",
+      lineage: "10-1",
+      workerId: "10-P2",
+      lane: DirectiveRefRules.of().laneKeyOf({shard: "s1", lineage: "10-1"}),
+      via: "hook",
+    });
+    assert.equal(taken.length, 1, "发起派单的裁决通知应由同链重派派单经链归并领取");
+    assert.equal(taken[0].delivered_by, "10-2");
   } finally {
     rmSync(root, {recursive: true, force: true});
   }

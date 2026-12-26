@@ -18,6 +18,16 @@ export class DirectiveRefRules {
     return r.consumed !== true;
   }
 
+  /** 插话的归属派单：送达后固定为实际接收的派单，未送达时为空。 */
+  ownerOf(r: Directive): string {
+    return String(r.delivered_by || r.consumed_by || "").trim();
+  }
+
+  /** 是否需要工作进程在 `capitalist report --outcome` 中给出落实结论；监工通知无需。 */
+  requiresOutcome(r: Directive): boolean {
+    return !String(r.notice ?? "").trim();
+  }
+
   /**
    * 一条插话的对外编号：回报结论、拼入派单、界面回显均使用该编号。
    *

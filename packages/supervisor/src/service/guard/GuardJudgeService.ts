@@ -19,6 +19,7 @@ import {
 import {GuardHoldService} from "./GuardHoldService";
 import {GuardLifecycleService} from "./GuardLifecycleService";
 import {LocalGuardRules} from "../../model/rules/LocalGuardRules";
+import {PrerequisitesRules} from "../../model/rules/PrerequisitesRules";
 import {PathsModel} from "../../model/record/PathsModel";
 import {DispatchReadsModel} from "../../model/record/DispatchReadsModel";
 import {ChatAskService} from "../channel/ChatAskService";
@@ -123,14 +124,20 @@ export class GuardJudgeService {
     text: string,
   ): void {
     const dispatch = DispatchReadsModel.of().readDispatches(root).find((d) => d.id === target.dispatch);
+    // 链归属写入实际链首派单 id：原实现写入 target.dispatch，对重派单会将当前派单（如 `10-2`）作为链首写入，
+    // 而链首应为首次派单（如 `10-1`）。派单记录不存在时，回退为申请记录中的发起派单 id。
+    const lineage = dispatch ? PrerequisitesRules.of().lineageOf(dispatch) : String(target.dispatch || "");
     DirectivesService.of().appendDirective(root, {
       text,
       shard: dispatch?.shard ?? null,
-      ...(target.dispatch ? {lineage: target.dispatch} : {}),
+      ...(lineage ? {lineage} : {}),
+      // `target` 保持指向发起派单（worker 缺失时作为回退）：权限申请按“链”继承，重派派单经链归并领取；
+      // 唤醒续接时派单不变而进程号变化，故不得绑定 worker 进程号，否则唤醒后的新进程无法接收通知。
       ...(target.dispatch || target.worker ? {target: target.dispatch || target.worker} : {}),
       via: "capitalist",
-      // 权限通知发给工作进程，界面按转告口吻显示。
+      // 权限通知发往工作进程，界面按转告口吻显示；该通知属于执行通知，不纳入落实结论链路。
       audience: "worker",
+      notice: "guard",
     });
   }
 

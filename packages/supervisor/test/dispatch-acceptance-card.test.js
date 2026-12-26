@@ -180,3 +180,25 @@ test("其他派单收到的插话不计入目标派单", () => {
   });
   assert.equal(cardOf(root).open_directives, undefined, "没有未给结论的插话时不下发空数组");
 });
+
+test("权限通知不纳入验收面板，已终结派单不展示未给结论的插话", () => {
+  const root = scenario();
+  DirectivesService.of().appendDirective(root, {
+    text: "【权限已批准】允许执行",
+    shard: SHARD,
+    stage: "S0",
+    notice: "guard",
+  });
+  put(root, "需要落实的插话");
+  claim(root);
+
+  const rows = cardOf(root).open_directives ?? [];
+  assert.equal(rows.length, 1, "权限通知不属于待落实要求");
+  assert.ok(String(rows[0].text).includes("需要落实"));
+
+  const ended = scenario();
+  put(ended, "派单结束后仍未给结论的插话");
+  claim(ended);
+  DispatchPatchModel.of().patchDispatch(ended, DISPATCH, {status: "done"});
+  assert.equal(cardOf(ended).open_directives, undefined, "已终结派单不再展示未给结论的插话");
+});

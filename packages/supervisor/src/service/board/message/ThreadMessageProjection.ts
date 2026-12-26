@@ -10,7 +10,7 @@ import {MessageSnapshotService, ThreadMessage} from "./MessageSnapshotService";
 import {DirectiveRefRules} from "../../../model/rules/DirectiveRefRules";
 import {AttachmentsRules} from "../../../model/rules/AttachmentsRules";
 import {DIRECTIVE_OUTCOME, Directive, DirectivesModel} from "../../../model/dispatch/DirectivesModel";
-import {DISPATCH_STATUS} from "../../../model/record/DispatchStatusModel";
+import {DISPATCH_STATUS, DispatchStatusModel} from "../../../model/record/DispatchStatusModel";
 import {MsgIdModel} from "../../../model/message/MsgIdModel";
 import {MqModel} from "../../../model/dispatch/MqModel";
 import {TextUtils} from "../../../kernel/util/TextUtils";
@@ -246,18 +246,21 @@ export class ThreadMessageProjection {
        * 前端不再从正文解析编号条目，也不读 `/api/state` 里的检查项。
        */
       const acceptance = TextUtils.oneLine(String(d.acceptance ?? ""), ACCEPT_LIMITS.acceptanceChars, {ellipsis: "free"});
-      const openDirectives = DirectivesModel.of()
-        .directivesOfDispatch(this.ctx.directives, d)
-        .filter((r) => DirectiveRefRules.of().isDirectiveOpen(r))
-        .slice(-ACCEPT_LIMITS.directiveRows)
-        .map((r) => ({
-          ref: DirectiveRefRules.of().directiveShortRef(r),
-          text: TextUtils.oneLine(
-            AttachmentsRules.of().stripAttachments(String(r.text ?? "")),
-            ACCEPT_LIMITS.directiveChars,
-            {ellipsis: "free"},
-          ),
-        }));
+      // 派单终结后，未给结论的插话无法再由该派单给出结论，故不再作为待落实项展示于验收面板。
+      const openDirectives = DispatchStatusModel.of().isTerminal(String(d.status ?? ""))
+        ? []
+        : DirectivesModel.of()
+          .directivesOfDispatch(this.ctx.directives, d)
+          .filter((r) => DirectiveRefRules.of().requiresOutcome(r) && DirectiveRefRules.of().isDirectiveOpen(r))
+          .slice(-ACCEPT_LIMITS.directiveRows)
+          .map((r) => ({
+            ref: DirectiveRefRules.of().directiveShortRef(r),
+            text: TextUtils.oneLine(
+              AttachmentsRules.of().stripAttachments(String(r.text ?? "")),
+              ACCEPT_LIMITS.directiveChars,
+              {ellipsis: "free"},
+            ),
+          }));
       // 派单卡的身份是派单 id（`19-1`），不是消息编号：派单 id 代表一个派单，不代表一条消息。
       // 无消息号就不提供引用与复制，由前端按 `isMsgNo` 判定，这里不伪造消息号。
       const dispatchTurn = String(d.src_msg ?? "").trim();

@@ -70,6 +70,8 @@ export class DirectivesService {
       via?: "user" | "capitalist";
       // 收件人：`worker` 表示监工发给工作进程的调度指令，界面按转告口吻显示。
       audience?: "user" | "worker";
+      // 监工通知标记（如 `guard` 权限裁决）；此类记录不属于待落实要求。
+      notice?: string;
       // 执行动作：界面据此在气泡上标出当前插话的动作类型，不从正文反推。
       action?: string;
       // 批量追加的批次与序号（同一处追加展开成的多条记录共享批次）。
@@ -99,6 +101,8 @@ export class DirectivesService {
     if (input.via === "capitalist" || input.via === "user") rec.via = input.via;
     // 仅当收件人为工作进程时写入该字段。用户发言与旧记录均不含此字段，读取时按 `user` 处理。
     if (input.audience === "worker") rec.audience = "worker";
+    const notice = String(input.notice ?? "").trim();
+    if (notice) rec.notice = notice;
     if (input.action) rec.action = String(input.action);
     // 批量追加的批次与序号：既有自动派单（`amend`）也带，便于按批回滚与查顺序。
     const batchId = String(input.batchId ?? "").trim();
@@ -293,9 +297,9 @@ export class DirectivesService {
         reason: `找不到编号 ${key} 的插话（编号写在派单正文的 [编号] 或 [@行号] 行首方括号里）`
       };
       const rec = rows[hit] as Directive;
-      const owner = String(rec.delivered_by ?? rec.consumed_by ?? "");
+      const owner = DirectiveRefRules.of().ownerOf(rec);
       if (by && owner && owner !== by) {
-        return {ok: false as const, reason: `这条插话送达给 ${owner}，并非本派单，不能修改这条插话的结论`};
+        return {ok: false as const, reason: `该插话已送达派单 ${owner}，不属于本派单，不得修改该插话的结论`};
       }
       rec.outcome = outcome;
       rec.outcome_at = new Date().toISOString();

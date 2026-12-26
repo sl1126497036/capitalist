@@ -47,6 +47,11 @@ export interface Directive {
    */
   audience?: "user" | "worker";
   /**
+   * 监工通知的来源标记（如 `guard` 权限裁决）。此类记录属于发往工作进程的执行通知，不属于待落实要求，
+   * 不纳入收工闸与验收对账。
+   */
+  notice?: string;
+  /**
    * 当前插话的执行动作（`amend`、`instruct` 等），与监工指令卡上的 `action` 同一套名字。
    *
    * 只有调度层写的记录才有该字段：界面据此在气泡上标出动作类型，不必从正文反推。
@@ -195,7 +200,8 @@ export class DirectivesModel {
   // 将指令拼入 action。空指令原样返回，不产生空段落。
   spliceDirectives(action: string, directives: Directive[]): string {
     if (directives.length === 0) return action;
-    const lines = directives.map((d) => {
+    const lines: string[] = [];
+    for (const d of directives) {
       const body = AttachmentsRules.of().stripAttachments(d.text).replace(/\s*\n\s*/g, " ").trim();
       /*
        * 附件仅依据该插话自身的字段。字段缺失（旧记录）时才从正文解析，正文是拼接产物，
@@ -203,26 +209,33 @@ export class DirectivesModel {
        */
       const files = Array.isArray(d.atts) ? d.atts.map((p) => String(p)) : AttachmentsRules.of().attachmentsIn(d.text);
       /*
-       * 每条前置编号：收工闸要求工作进程逐条回报结论，回报时按编号指认对应条目
-       * （见 `capitalist report --outcome`）。编号优先取消息号，旧记录退回落盘时间。
+       * 监工通知（如 `guard` 权限裁决）属于执行通知，无需工作进程回报结论，因此不编号，也不列入
+       * 逐条回报提示。仅需要落实结论的插话进行编号，供工作进程按编号回报（见 `capitalist report --outcome`）。
        */
-      const head = body ? `- [${DirectiveRefRules.of().directiveShortRef(d)}] ${body}` : `- [${DirectiveRefRules.of().directiveShortRef(d)}]`;
-      const quoteLine = d.quote
+      const notice = !DirectiveRefRules.of().requiresOutcome(d);
+      const head = notice
+        ? (body ? `- ${body}` : "")
+        : (body ? `- [${DirectiveRefRules.of().directiveShortRef(d)}] ${body}` : `- [${DirectiveRefRules.of().directiveShortRef(d)}]`);
+      const quoteLine = !notice && d.quote
         ? `  [引用 #${d.quote}] ${d.quote_text || "（原文未取回，仅编号）"}`
         : "";
       /*
        * 技能只写名字：派单提示词的技能块按正文点名的技能补出 SKILL.md 路径，
        * 与执行期投递时补的绝对路径同源，都由 SkillsService 解析。
        */
-      const skills = Array.isArray(d.skills) ? d.skills.map((s) => String(s)).filter(Boolean) : [];
-      const skillLine = skills.length ? `  [技能] ${skills.join("、")}` : "";
-      return [head, ...(quoteLine ? [quoteLine] : []), ...(skillLine ? [skillLine] : []), ...files.map((p) => `  [附件] ${p}`)].join("\n");
-    });
-    // 先判定，再执行；判定结论必须逐条回报。
-    const hint =
-      "（逐条处理，每条均须给出结论，收尾时用 capitalist report 的 --outcome 逐条回报：" +
-      "本派单完成写 `<编号>=done`；判定不属于本派单写 `<编号>=not_mine` 并说明归属派单；" +
-      "无法完成写 `<编号>=blocked` 并说明受阻原因。存在未给结论的条目时无法收工，届时将列出缺失编号。）";
+      const skills = !notice && Array.isArray(d.skills) ? d.skills.map((s) => String(s)).filter(Boolean) : [];
+      const skillLine = !notice && skills.length ? `  [技能] ${skills.join("、")}` : "";
+      const line = [head, ...(quoteLine ? [quoteLine] : []), ...(skillLine ? [skillLine] : []), ...files.map((p) => `  [附件] ${p}`)]
+        .filter((l) => String(l).trim() !== "")
+        .join("\n");
+      if (line) lines.push(line);
+    }
+    // 先判定，再执行；判定结论必须逐条回报。仅当存在需要落实结论的插话时附加该提示，监工通知不在此列。
+    const hint = directives.some((d) => DirectiveRefRules.of().requiresOutcome(d))
+      ? "（逐条处理，每条均须给出结论，收尾时用 capitalist report 的 --outcome 逐条回报：" +
+        "本派单完成写 `<编号>=done`；判定不属于本派单写 `<编号>=not_mine` 并说明归属派单；" +
+        "无法完成写 `<编号>=blocked` 并说明受阻原因。存在未给结论的条目时无法收工，届时将列出缺失编号。）"
+      : "";
     return DirectivesModel.of().appendSection(action, DIRECTIVE_SECTION_HEADER, [hint, ...lines]);
   }
 
@@ -255,16 +268,17 @@ export class DirectivesModel {
 
   /**
    * 送达或指向某个派单的插话，按记录顺序返回；是否已给结论由调用方按 isDirectiveOpen 过滤。
-   * 收工闸、验收对账与界面验收面板共用同一套归属判定；三处重复实现，会让收工闸放行而验收判定仍未闭环。
-   * `delivered_by` 是实际投递记录，`target` 覆盖指向链首或旧实例的追加。
+   *
+   * 归属判定：已送达的记录仅归属 `delivered_by` 所指派单，同链其他派单不再计入；未送达的记录仅在
+   * `target` 指向本派单或链首时归属本派单，供重派后的新派单领取。收工闸、验收对账与界面验收面板共用该规则。
    */
   directivesOfDispatch(rows: Directive[], dispatch: { id?: string; lineage?: string }): Directive[] {
     const id = String(dispatch.id ?? "");
     if (!id) return [];
     const lineage = String(dispatch.lineage ?? id);
     return rows.filter((r) => {
-      const deliveredBy = String(r.delivered_by ?? "");
-      if (deliveredBy && deliveredBy === id) return true;
+      const owner = DirectiveRefRules.of().ownerOf(r);
+      if (owner) return owner === id;
       const target = String(r.target ?? "");
       return Boolean(target) && (target === id || target === lineage);
     });
@@ -279,7 +293,7 @@ export class DirectivesModel {
   openDirectivesOf(root: string, dispatchId: string): Directive[] {
     return DirectivesModel.of()
       .directivesOfDispatch(DirectivesModel.of().listDirectives(root), {id: dispatchId})
-      .filter((r) => DirectiveRefRules.of().isDirectiveOpen(r));
+      .filter((r) => DirectiveRefRules.of().requiresOutcome(r) && DirectiveRefRules.of().isDirectiveOpen(r));
   }
 
   // 在派单正文末尾追加一段带标题的说明。
