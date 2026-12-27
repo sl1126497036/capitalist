@@ -945,11 +945,13 @@ export class ThreadMessageProjection {
         view: true,
         at: g.at,
         role: "supervisor",
-        kind: "say",
+        // 自动批准汇总不是监工在对话层的消息，按事件卡投影，避免误标为“对话层”气泡。
+        kind: "verdict",
         text: `本派单已自动批准 ${g.count} 次权限申请，明细见看板权限记录。`,
         tool: "",
         cmd: "",
-        status: "",
+        status: "guard_auto_approved",
+        event: "guard_auto_approved",
         thread: this.tid,
       });
     }

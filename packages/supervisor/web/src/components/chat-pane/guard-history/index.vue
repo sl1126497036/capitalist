@@ -79,7 +79,7 @@ function decidedBy(r) {
 async function load() {
   loading.value = true;
   error.value = "";
-  const taskNo = String(props.taskNo || "").trim();
+  const taskNo = String(props.taskNo || "").trim().replace(/^0+(?=\d)/, "");
   if (!taskNo) {
     records.value = [];
     loading.value = false;

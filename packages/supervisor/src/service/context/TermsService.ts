@@ -53,6 +53,8 @@ export const EVENT_ZH: Readonly<Record<string, string>> = Object.freeze({
   supervisor_answer: "回答",
   supervisor_chat_ask: "用户指令",
   supervisor_reply: "监工回复",
+  // 权限自动批准：按派单聚合后的批准汇总，在消息流中作为事件卡展示。
+  guard_auto_approved: "权限自动批准",
   // 上下文压缩：重载（source=reload）与数值推断（source=inferred）共用同一标签。
   context_compacted: "已压缩",
   // 任务根的会话记录缺失：判定为新的生命周期，创建新会话。

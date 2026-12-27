@@ -114,12 +114,12 @@ test("批准通知按派单聚合为摘要，拒绝通知仍逐条显示", async
   await withBoard(root, async (served) => {
     const msgs = await threadMessages(served, root);
     const says = msgs.filter((m) => m.kind === "say");
+    const summary = msgs.find((m) => m.event === "guard_auto_approved" && String(m.text).includes("本派单已自动批准 2 次权限申请"));
 
-    // 两条批准合并为一条摘要，不再逐条出现。
-    assert.ok(
-      says.some((m) => String(m.text).includes("本派单已自动批准 2 次权限申请")),
-      "应有一条聚合摘要，注明批准次数",
-    );
+    // 两条批准合并为一条事件卡，不再逐条出现气泡。
+    assert.ok(summary, "应有一条聚合摘要，注明批准次数");
+    assert.strictEqual(summary.kind, "verdict", "自动批准汇总按事件卡投影，不属于对话层消息气泡");
+    assert.strictEqual(summary.role, "supervisor");
     assert.ok(
       !says.some((m) => String(m.text).includes("【权限已批准】")),
       "批准通知不得再逐条投影为气泡",

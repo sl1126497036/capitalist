@@ -55,13 +55,20 @@ export class GuardApi {
     });
   }
 
+  // 任务号统一为不带前导零的数字串：界面任务号补零显示（如 `#04`），记录前缀为不补零的 `4-`。
+  private bareTaskNo(v: unknown): string {
+    const s = String(v ?? "").trim();
+    if (!/^\d+$/.test(s)) return "";
+    return String(Number(s));
+  }
+
   // 权限记录归属的任务号：派单号前缀是任务号，缺失时依次退回 worker 与申请编号前缀。
   private taskNoOf(rec: GuardRequest): string {
     const dispatch = /^(\d+)-/.exec(String(rec.dispatch || ""))?.[1];
-    if (dispatch) return dispatch;
+    if (dispatch) return GuardApi.of().bareTaskNo(dispatch);
     const worker = /^(\d+)-P\d+(?:-|$)/.exec(String(rec.worker || ""))?.[1];
-    if (worker) return worker;
-    return /^(\d+)-[GS]-/.exec(String(rec.id || ""))?.[1] ?? "";
+    if (worker) return GuardApi.of().bareTaskNo(worker);
+    return GuardApi.of().bareTaskNo(/^(\d+)-[GS]-/.exec(String(rec.id || ""))?.[1]);
   }
 
   /**
@@ -71,8 +78,9 @@ export class GuardApi {
    * 按最近发生时间倒序，已裁决取裁决时间，未裁决取申请时间；带 `task` 时仅返回归属该任务号的记录。
    */
   handleGuardHistory(ctx: BoardCtx): void {
-    const task = BoardHttp.of().queryText(ctx, "task");
-    const rows = GuardRequestsModel.of().readGuardRequests(ctx.opts.root).filter((r) => !task || GuardApi.of().taskNoOf(r) === task);
+    const rawTask = BoardHttp.of().queryText(ctx, "task");
+    const task = GuardApi.of().bareTaskNo(rawTask);
+    const rows = GuardRequestsModel.of().readGuardRequests(ctx.opts.root).filter((r) => !rawTask || (task !== "" && GuardApi.of().taskNoOf(r) === task));
     const nos = ThreadNoService.of().dispatchNoTable(ctx.opts.root);
     const atOf = (r: GuardRequest): number => Number(r.decidedTs || r.atTs || 0);
     const records = rows
@@ -80,9 +88,19 @@ export class GuardApi {
       .sort((a, b) => atOf(b) - atOf(a))
       .map((r) => {
         const closedOpen = r.status === GUARD_STATUS.open && GuardLifecycleService.of().closedDispatch(ctx.opts.root, r.dispatch);
+        // 越界与删除申请须先补理由；未补理由的 open 申请不会进入裁决，按已作废状态展示，避免被误认为仍在处理中。
+        const unreasonedOpen =
+          r.status === GUARD_STATUS.open &&
+          (r.kind === "outside" || r.kind === "delete") &&
+          !String(r.reason || "").trim();
+        const view = GuardApi.of().view(r, nos);
+        if (unreasonedOpen && !closedOpen) {
+          view.status = GUARD_STATUS.void;
+          view.why = "未提交理由，申请已作废";
+        }
         return {
-          ...GuardApi.of().view(r, nos),
-          status: closedOpen ? GUARD_STATUS.void : r.status,
+          ...view,
+          status: closedOpen || unreasonedOpen ? GUARD_STATUS.void : r.status,
           by: r.by,
           decidedTs: r.decidedTs,
           scope: r.scope,

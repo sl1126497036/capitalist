@@ -938,6 +938,7 @@ const EN = {
   "确认拒绝": "Confirm deny",
   // ---- 权限记录 ----
   "权限记录": "Permission records",
+  "权限自动批准": "Permission auto-approved",
   "查看权限申请与裁决明细": "View permission requests and decisions",
   "共 {n} 条": "{n} records",
   "正在读取权限记录…": "Loading permission records…",
