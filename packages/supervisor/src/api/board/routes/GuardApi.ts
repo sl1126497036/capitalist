@@ -55,6 +55,43 @@ export class GuardApi {
     });
   }
 
+  // 权限记录归属的任务号：派单号前缀是任务号，缺失时依次退回 worker 与申请编号前缀。
+  private taskNoOf(rec: GuardRequest): string {
+    const dispatch = /^(\d+)-/.exec(String(rec.dispatch || ""))?.[1];
+    if (dispatch) return dispatch;
+    const worker = /^(\d+)-P\d+(?:-|$)/.exec(String(rec.worker || ""))?.[1];
+    if (worker) return worker;
+    return /^(\d+)-[GS]-/.exec(String(rec.id || ""))?.[1] ?? "";
+  }
+
+  /**
+   * 全部权限记录，供看板“权限记录”查看历史裁决明细。
+   *
+   * 与待裁决列表分开：历史记录仅在用户打开权限记录时读取，避免轮询反复下发全部记录；
+   * 按最近发生时间倒序，已裁决取裁决时间，未裁决取申请时间；带 `task` 时仅返回归属该任务号的记录。
+   */
+  handleGuardHistory(ctx: BoardCtx): void {
+    const task = BoardHttp.of().queryText(ctx, "task");
+    const rows = GuardRequestsModel.of().readGuardRequests(ctx.opts.root).filter((r) => !task || GuardApi.of().taskNoOf(r) === task);
+    const nos = ThreadNoService.of().dispatchNoTable(ctx.opts.root);
+    const atOf = (r: GuardRequest): number => Number(r.decidedTs || r.atTs || 0);
+    const records = rows
+      .slice()
+      .sort((a, b) => atOf(b) - atOf(a))
+      .map((r) => {
+        const closedOpen = r.status === GUARD_STATUS.open && GuardLifecycleService.of().closedDispatch(ctx.opts.root, r.dispatch);
+        return {
+          ...GuardApi.of().view(r, nos),
+          status: closedOpen ? GUARD_STATUS.void : r.status,
+          by: r.by,
+          decidedTs: r.decidedTs,
+          scope: r.scope,
+          used: r.used,
+        };
+      });
+    BoardHttp.of().sendJson(ctx, {records});
+  }
+
   // 用户裁决：批准仅对本次动作有效，与监工批准具有同等效力。
   handleGuardDecision(ctx: BoardCtx): void {
     const body = (ctx.body ?? {}) as { id?: string; verdict?: string; why?: string; alternative?: string };
@@ -70,6 +107,14 @@ export const handleGuardRoute: RouteDef = {
   method: "GET",
   localOnly: "all",
   handler: GuardApi.of().handleGuard
+};
+
+export const handleGuardHistoryRoute: RouteDef = {
+  path: "/api/guard/history",
+  exact: true,
+  method: "GET",
+  localOnly: "all",
+  handler: GuardApi.of().handleGuardHistory
 };
 
 export const handleGuardDecisionRoute: RouteDef = {

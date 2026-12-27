@@ -1,7 +1,7 @@
 /**
  * 路由表与分发前置：`board/http.ts` 的 `boardRoutes` / `handleBoardRequest`。
  *
- * 结构断言读表本身（30 条、精确匹配、仅本机与体档集合），鉴权顺序用替身上下文逐
+ * 结构断言读表本身（37 条、精确匹配、仅本机与体档集合），鉴权顺序用替身上下文逐
  * 步核对失败返回；端到端用例起真实端口，核对匹配兼容与统一信封。
  */
 
@@ -95,9 +95,9 @@ const BOARD_HEADERS = {"x-capitalist-client": "board"};
 
 /* ---------- T1 结构：表本身 ---------- */
 
-test("路由表：36 条、路径唯一、除历史详情外全部精确匹配", () => {
+test("路由表：37 条、路径唯一、除历史详情外全部精确匹配", () => {
   const routes = BoardHttp.of().boardRoutes(deps);
-  assert.equal(routes.length, 36, "条目数与路由约定一致");
+  assert.equal(routes.length, 37, "条目数与路由约定一致");
   const paths = routes.map((r) => r.path);
   assert.equal(new Set(paths).size, paths.length, "path 不允许重复");
   for (const r of routes) {
@@ -109,7 +109,7 @@ test("路由表：36 条、路径唯一、除历史详情外全部精确匹配",
   }
 });
 
-test("路由表：仅本机 15 条，准入取值与约定一致", () => {
+test("路由表：仅本机 16 条，准入取值与约定一致", () => {
   const got = BoardHttp.of().boardRoutes(deps)
     .filter((r) => r.localOnly)
     .map((r) => `${r.path}=${r.localOnly}`)
@@ -125,6 +125,7 @@ test("路由表：仅本机 15 条，准入取值与约定一致", () => {
     "/api/ctx-window=all",
     "/api/fs-list=all",
     "/api/guard/decision=all",
+    "/api/guard/history=all",
     "/api/guard=all",
     "/api/memory=write",
     "/api/mq=all",

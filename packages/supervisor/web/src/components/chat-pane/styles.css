@@ -237,6 +237,23 @@
   background: var(--fill-weak);
 }
 
+/* 权限记录入口与验收判据并列：空间不足时先省略文字，在最低页头级别仅保留图标。 */
+.gri {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.gri .ptlabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gri :deep(.anticon) {
+  flex: 0 0 auto;
+}
+
 .pblk {
   display: flex;
   flex-direction: column;

@@ -1,0 +1,56 @@
+<!-- 覆盖于消息面板内；点击遮罩或关闭按钮退出，不打断左侧任务队列与其他面板。 -->
+<div class="ghveil" @click.self="emit('close')">
+  <section class="ghmodal" role="dialog" aria-modal="true" aria-labelledby="guardHistoryTitle">
+    <header class="ghhead">
+      <h2 id="guardHistoryTitle">{{ t("权限记录") }}</h2>
+      <span class="ghcount">{{ countText }}</span>
+      <button class="ghx" type="button" :aria-label="t('关闭')" @click="emit('close')">×</button>
+    </header>
+
+    <div class="ghbody">
+      <div v-if="loading" class="ghempty">{{ t("正在读取权限记录…") }}</div>
+      <div v-else-if="error" class="ghempty bad">
+        <span>{{ t("读取失败：{e}", {e: error}) }}</span>
+        <button class="ghretry" type="button" @click="load">{{ t("刷新") }}</button>
+      </div>
+      <div v-else-if="!records.length" class="ghempty">{{ t("暂无权限记录") }}</div>
+      <template v-else>
+        <article v-for="r in records" :key="r.id" class="ghrow">
+        <div class="ghrowhead">
+          <span class="ghstatus" :class="statusTone(r.status)">{{ statusLabel(r.status) }}</span>
+          <span class="ghkind">{{ kindLabel(r.kind) }}</span>
+          <span class="ghact">{{ actionLabel(r.action) }}</span>
+          <span v-if="r.tool" class="ghtool">{{ r.tool }}</span>
+          <span class="ghmeta">
+            <code class="ghid" :title="guardNo(r.id)">{{ guardNo(r.id) }}</code>
+            <span v-if="decidedBy(r)" class="ghby">{{ decidedBy(r) }}</span>
+          </span>
+          <time class="ghtime">{{ whenOf(r) }}</time>
+        </div>
+        <p v-if="r.reason" class="ghline">
+          <em>{{ t("事由") }}</em>
+          <span>{{ r.reason }}</span>
+        </p>
+        <p v-if="r.why" class="ghline">
+          <em>{{ t("裁决说明") }}</em>
+          <span>{{ r.why }}</span>
+        </p>
+        <p v-if="r.alternative" class="ghline">
+          <em>{{ t("替代做法") }}</em>
+          <span>{{ r.alternative }}</span>
+        </p>
+        <p v-if="r.paths && r.paths.length" class="ghline">
+          <em>{{ t("涉及对象") }}</em>
+          <span class="ghpaths">
+            <code v-for="p in r.paths" :key="p">{{ p }}</code>
+          </span>
+        </p>
+        <p v-if="r.command" class="ghline">
+          <em>{{ t("命令") }}</em>
+          <code class="ghcmd">{{ r.command }}</code>
+        </p>
+        </article>
+      </template>
+    </div>
+  </section>
+</div>

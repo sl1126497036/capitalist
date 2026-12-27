@@ -24,7 +24,7 @@ import {handleCapitalistCommandRoute, handleCommandRoute, handleConfirmDispatchR
 
 import {handleAttachmentRoute, handleAttachmentsRoute, handleFsListRoute, handleUploadRoute} from "./routes/FilesApi";
 
-import {handleGuardDecisionRoute, handleGuardRoute} from "./routes/GuardApi";
+import {handleGuardDecisionRoute, handleGuardHistoryRoute, handleGuardRoute} from "./routes/GuardApi";
 
 import {handleHistoryDetailRoute, handleHistoryListRoute, handleHistoryRoute} from "./routes/HistoryApi";
 
@@ -294,6 +294,7 @@ export class BoardHttp {
       handleFsListRoute,
       handleSkillsRoute,
       handleGuardDecisionRoute,
+      handleGuardHistoryRoute,
       handleGuardRoute,
       handleAsksRoute,
       handleAskDecisionRoute,

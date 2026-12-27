@@ -1,6 +1,6 @@
-/** 权限申请生命周期：等待用户裁决的申请随所属派单结束而作废。
- *  取消任务、清空归档时按派单范围关闭，收尾核对按状态兜底；否则失效申请会一直阻塞该任务号
- *  并让看板保持只读授权窗。无派单归属的申请不在此处理。 */
+/** 权限申请生命周期：等待裁决的申请随所属派单结束而作废。
+ *  取消任务、清空归档时按派单范围关闭，收尾核对按状态兜底（含未补理由、未裁决的 open 申请）；
+ *  否则失效申请会长期滞留于记录中，并可能阻塞后续同指纹申请。无派单归属的申请不在此处理。 */
 
 import {GUARD_STATUS, GuardRequestsModel, type GuardRequest} from "../../model/guard/GuardRequestsModel";
 import {GuardLedgerModel} from "../../model/guard/GuardLedgerModel";
@@ -42,12 +42,12 @@ export class GuardLifecycleService {
     });
   }
 
-  // 收尾核对：作废所属派单已结束、已取消或已不在记录中的等待裁决申请。
+  // 收尾核对：作废所属派单已结束、已取消或已不在记录中的等待裁决申请（含未裁决的 open 申请）。
   sweep(root: string, out: (line: string) => void): number {
     const rows = DispatchReadsModel.of().readDispatches(root);
     const status = new Map(rows.map((d) => [String(d.id ?? ""), String(d.status ?? "")]));
     const dead = GuardRequestsModel.of().readGuardRequests(root).filter((r) => {
-      if (r.status !== GUARD_STATUS.escalated) return false;
+      if (r.status !== GUARD_STATUS.escalated && r.status !== GUARD_STATUS.open) return false;
       const id = String(r.dispatch ?? "").trim();
       if (!id) return false;
       const st = status.get(id);

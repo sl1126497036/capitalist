@@ -119,6 +119,19 @@ test("终态或已清空派单的遗留申请：读取即不阻塞，收尾核�
   }
 });
 
+test("终态派单的未裁决 open 申请：收尾核对一并作废", () => {
+  const root = sandbox();
+  try {
+    seedDispatch(root, "7-1", {status: "done"});
+    const gid = addGuard(root, "7-1");
+    assert.equal(guardOf(root, gid).status, "open");
+    assert.equal(GuardLifecycleService.of().sweep(root, () => {}), 1);
+    assert.equal(guardOf(root, gid).status, "void");
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 test("终态派单升级：直接作废，不进入用户裁决队列", () => {
   const root = sandbox();
   try {

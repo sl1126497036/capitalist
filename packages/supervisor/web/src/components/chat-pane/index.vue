@@ -2,7 +2,13 @@
 import {computed, inject, nextTick, onMounted, onUnmounted, ref, watch} from "vue";
 import {XProvider} from "ant-design-x-vue";
 import theme from "ant-design-vue/es/theme";
-import {DeleteOutlined, EditOutlined, MenuFoldOutlined, MenuUnfoldOutlined} from "@ant-design/icons-vue";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  SafetyCertificateOutlined,
+} from "@ant-design/icons-vue";
 import {modelOf} from "../../lib/usage.js";
 import {day, shortRoot} from "../../lib/fmt.js";
 import {refNo} from "../../lib/no.js";
@@ -15,6 +21,7 @@ import MetricBar from "../metric-bar";
 import MessageStream from "./message-stream";
 import Composer from "./composer";
 import GuardModal from "./guard-modal";
+import GuardHistory from "./guard-history";
 import AskModal from "./ask-modal";
 import {useIntervention} from "./useIntervention.js";
 import {useModelPick} from "./useModelPick.js";
@@ -265,6 +272,8 @@ const held = computed(() => Boolean(props.thread?.held));
  * 否则会把上一个会话的确认带到另一个会话上。
  */
 const ask = ref(null);
+// 权限记录弹窗开关：由页头“权限记录”入口打开，切换会话或根时关闭。
+const guardOpen = ref(false);
 
 /*
  * 切换窗口时清除仅属于当前窗口的状态：过程文案、介入、关闭确认与引用条。
@@ -282,6 +291,7 @@ watch(
     supervisorActClose();
     resetIntervention();
     ask.value = null;
+    guardOpen.value = false;
     quote.value = null;
   },
 );
@@ -398,6 +408,7 @@ watch(squeezed, (v) => {
 watch(isSupervisor, () => {
   auxOpen.value = false;
   dispOpen.value = false;
+  guardOpen.value = false;
   /*
    * 切回监工窗口时立即退出介入：介入是“在工作进程会话中请监工代为答复”的临时状态，
    * 若保留介入状态，下一条消息仍会按工作进程会话下发，监工窗口中的派单会被当作会话内要求折算为追加。
